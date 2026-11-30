@@ -7,6 +7,48 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V2.5.0（2026-11-30）交互控件族下沉：图标按钮 / 工具组 / 导航胶囊 / 环形图（Sinan 宿主反哺）
+
+> 宿主 Sinan 主界面把"顶栏三个圆钮 + 底部导航胶囊 + 首页环形图"三块手写件一次性沉进库。
+> 共同病根：视觉与交互都写在宿主 XAML 里，颜色写死宿主主题键，换项目只能整段抄走再改键名。
+> 本轮把状态机与交互收进控件，颜色全部改为调用方注入，**库内零主题键**。
+
+### Kaleidoscope.UI（V2.5.0）
+
+- **`KxIconButton`**（`Views/KxIconButton.cs` + `Themes/Generic.xaml`）：圆形图标按钮。
+  - `Icon`（Geometry）+ `IconSize`/`IconThickness`；`ClickMotion` = None / Spin / Wobble / Flip；
+  - 悬停柔光 + 图标放大 1.1、按压缩放 0.86（BackEase 回弹）、点击涟漪；`ShowMotionArc` 旋转光弧；
+  - 颜色口 `GlowBrush` / `RingBrush` / `RippleBrush` / `ArcBrush`，为空时按 `Foreground` 降透明度兜底
+    （`OpacityBrushConverter`：柔光 14%、描边 45%、涟漪/光弧 100%），不再出现"悬停变成黄色一坨"的实心覆盖。
+- **`KxToolGroup`**（`Views/KxToolGroup.cs`）：玻璃胶囊工具组。`KxCapsuleBorder` 外壳 + 横向排列 + `Spacing`；
+  `IsItemItsOwnContainerOverride` 直接以子控件为容器，并覆盖 AutomationPeer 声明为 Group——
+  修掉 ItemsControl 默认 ListItem 吞掉按钮 InvokePattern、语义点击落空的问题。
+- **`KxNavButton`**（`Views/KxNavButton.cs`）：导航胶囊。`IsActive` 选中态替代 `Tag="True"` 约定；
+  `HoverBackground` / `HoverForeground` / `ActiveBackground` / `ActiveForeground` / `ActiveFontWeight` 全可注入，
+  为空时按 Foreground 10% / 16% 降透明度兜底。状态优先级：选中 > 悬停 > 常态；
+  文字色挂 ContentPresenter，不改 `Button.Foreground`（宿主 DynamicResource 主题绑定不被破坏）。
+- **`KxDonutChart`**（`Views/KxDonutChart.cs`）：交互式环形图 + 环绕气泡（自宿主 `DonutChart` 迁移）。
+  - 段数据弱类型反射：`Value` / `Brush` / `PaletteKey` / `Label` / `Detail` / `PercentText`；
+  - 段色优先级 `Brush` > `PaletteKey` 查宿主字典 > `FallbackBrush`；
+  - 悬停浮起 5px + 提亮 18% + 其余段压暗 42%；入场 180ms 扫入；`HoverChanged` / `SetHoverAt` 图例双向联动；
+  - 气泡 5 个颜色 DP（Background / BorderBrush / Foreground / MutedForeground / AccentBrush），为空回落系统色；
+  - 气泡仍挂**窗口级 AdornerLayer**（不用 Popup，防窗口移动/DPI 变化后飞左上角），环绕定位 + 窗口边界钳制。
+- **`OpacityBrushConverter`**（`Converters/OpacityBrushConverter.cs`）：克隆 Brush 并压不透明度，供上述控件兜底。
+- **net472 兼容修复**：`Math.Clamp` 与 `string.Contains(…, StringComparison)` 在 net472 不存在，
+  新控件改用 `Math.Min/Max`、`KxRadiusAudit` 改用 `IndexOf(...) >= 0`；此前 net472 目标实际编译不过
+  （本轮双目标验证时暴露）。
+- **`Properties/AssemblyInfo.cs`**：补 `[assembly: ThemeInfo(ResourceDictionaryLocation.None, ResourceDictionaryLocation.SourceAssembly)]`——
+  缺它 WPF 找不到 `Themes/Generic.xaml`，自绘控件全部不显示（本轮踩坑）。
+- README「控件复用索引」新增图标按钮 / 工具组 / 导航胶囊 / 环形图四个场景行，检索命令补 `Generic.xaml`。
+
+### 验证（宿主 Sinan）
+
+- 库 `dotnet build` 0 警告 0 错误；Sinan 全解决方案 0 警告 0 错误；`dotnet test` 256 通过；
+- 实机 1440×900 明/暗主题截图：顶栏三圆钮（UIA 已暴露为三个按钮，语义点击生效）、
+  底部导航切换选中态、环形图渲染正常；
+- 离屏探针渲染悬停气泡：themed 柔光 `#1FD97706`、fallback 半透明灰；
+  气泡白色卡片 10480 像素、位置在环外侧、未飞出窗口。
+
 ## V2.4.8（2026-11-28）KxBackground 后台执行门面：异常必达 + 有界并发 + UI 封送（AIris 启动卡顿事故沉淀）
 
 > 宿主 AIris 重启时窗口"鼠标转圈"假死 30 秒，根因是两处**同步网络 IO 跑在 UI 线程**：

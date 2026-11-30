@@ -35,6 +35,7 @@
 | 转换器 | `Converters/UiConverters.cs` | `InverseBoolConverter` / `StringEqualsConverter` / `CapsuleRadiusConverter`（真胶囊）/ NullToVisibility / TrueToVisibility + 静态便捷单例 |
 | 圆角裁剪附加属性 | `Views/KxRoundedClip.cs` | **V2.3.1 新增**（宿主 ProductionStatistics 反哺）：任意 FrameworkElement 一行 XAML 挂圆角矩形裁剪 `ui:KxRoundedClip.Radius="12"`——`Border.CornerRadius` 只裁自身背景不裁子元素的补位（卡片里放 DataGrid/图片等自带方角背景的子元素、四角盖过圆弧时的标准解法）；Loaded/SizeChanged 按实际尺寸同步（几何实例按元素复用，缩放零分配），Radius=0 摘除恢复方角；语义同 `ChromeBorderlessWindow.UpdateRootClip`（元素自身坐标整体裁剪），与 `ChromeDialogWindow` 的"卡片内容内缘裁剪"是两种口径，按需选用 |
 | 缺省键板 | `Themes/DefaultLight.xaml` / `DefaultDark.xaml` | 全键集缺省值（V2.1.0 扩容：Fresh 36 键+Shell 族 45 键；**V2.3.0 补业务壳族 9 键**；**V2.3.1 补 `Fn.ShellRadiusBottom`（底缘圆角，与 ShellRadiusTop 成对）**；**V2.3.5 补取像舞台三键 `Brush.Shell.Stage*`**，两板键集一致）；新宿主开箱即用 |
+| 交互控件族 | `Views/KxIconButton.cs` / `Views/KxToolGroup.cs` / `Views/KxNavButton.cs` / `Views/KxDonutChart.cs` | **V2.5.0 新增**（宿主 Sinan 反哺）：`KxIconButton` 圆形图标按钮（`Icon` Geometry + `ClickMotion`=None/Spin/Wobble/Flip + 悬停柔光/放大 + 按压缩放 + 涟漪 + `ShowMotionArc` 光弧）；`KxToolGroup` 玻璃胶囊工具组（`KxCapsuleBorder` 外壳 + 横向排列 + `Spacing`，UIA 暴露为 Group）；`KxNavButton` 导航胶囊（`IsActive` 选中态 + `Hover*`/`Active*` 四色注入 + 选中加粗）；`KxDonutChart` 环形图（段数据 `Value`/`Brush`/`PaletteKey`/`Label`/`Detail`/`PercentText`，悬停浮起 + 环绕气泡 + 入场扫入 + 图例 `SetHoverAt` 联动）。四者默认样式在 `Themes/Generic.xaml`，**颜色全由调用方注入，库内零主题键** |
 | 取像舞台控件 | `Views/KxImageStage.cs` | **V2.3.5 新增 / V2.3.6 内置帧显示管线**（宿主 AIris 反哺）：相机画面显示区"舞台"三件（舞台底/网格底纹/主色扫描光带动效 4.2s 循环）一行 XAML 替换普通 Grid 即得；继承 Grid——宿主 XAML 子元素直接落 Children，code-behind 的 ActualWidth/Height、SizeChanged 用法零改动；三色可配置 DP `StageBackground`/`GridLineBrush`/`ScanBrush`（默认 null=主题键 `Brush.Shell.Stage*` 自动配色随深浅换肤，设本地值=项目自定义原色）+ `ScanEnabled`/`GridStep`(18)/`ScanDuration`(4.2s) 行为 DP；生命周期防空转（IsVisible=false/Unloaded 停动画）+ 库级总闸 `KxShellDefaults.EnableStageScanMotion`。**V2.3.6 喂帧傻瓜式**：内置帧图/空态文本/叠加画布 `Overlay`（画面上扫描带下）三件，宿主一行绑定即得——绑定式 `FrameSource="{Binding FrameImage}"`（MVVM）或命令式 `ShowFrame()/ClearFrame()`（**任意线程安全**，帧线程直调不崩）；`IdleText` 空态文本、`FrameStretch` 拉伸（默认 Uniform）可配；**扫描联动内建：有帧自动停扫描、清帧回空态自动恢复（宿主零接线）**；纯装饰用法零破坏（不喂帧=内置件全隐藏）。**二选一红线**：同实例禁混用两种喂帧方式。**适用边界：纯 WPF 项目**（半透明画刷直写，无 HWND 合成丢 α 问题）；WinForms/HWND airspace 场景（ActiveX 等 HWND 盖住 WPF 元素）不适用——网格须 WinForms 侧自绘、半透明须预混实色（HJVision 口径） |
 
 **兄弟工程**：`../Kaleidoscope.UI.WinForms`（V1.0.0 骨架）——WinForms 侧双栈 UI 基类储备
@@ -54,7 +55,11 @@
 | 无边框主窗 / 自绘标题栏窗 | 继承 `ChromeBorderlessWindow` | 纯行为骨架（零键板），视觉宿主自绘；WindowChrome+最大化修正内置 |
 | 窗体标题条 | `TitleBar` 控件 或 `WinTitleBar`/`WinTitleText`/`WinSysBtn`/`WinSysClose` 样式 | 直连窗手抄用样式版 |
 | **窗体右上三系统钮（—/▢/✕）** | `KxTitleMinButton` / `KxTitleMaxButton` / `KxTitleCloseButton` | hover 内置（关闭=红底），glyph 由宿主 Content 给（—/▢·❐/✕）；勿自绘 |
-| **顶部/侧栏导航胶囊项** | `KxLangButton`（RadioButton 胶囊导航形态） | 选中态胶囊语言现成；宿主换主题键即换皮。AIris 曾漏查自绘（本节缘由） |
+| **顶部/侧栏导航胶囊项** | `KxLangButton`（RadioButton 胶囊导航形态）；命令式导航（点击切页、需要 `IsActive` 选中态）用 **`KxNavButton`（V2.5.0）** | `KxLangButton` 适合单选组语义；`KxNavButton` 适合底部 Dock/侧栏命令导航，四色由宿主注入、选中加粗内置。AIris 曾漏查自绘（本节缘由） |
+| **顶栏/工具栏圆形图标按钮（26px 圆钮，悬停柔光 + 点击动效）** | **`KxIconButton`（V2.5.0）** | `Icon` 给 Geometry；`ClickMotion`=None/Spin/Wobble/Flip，`ShowMotionArc` 开旋转光弧；悬停柔光/放大、按压缩放、点击涟漪内置。颜色走 `Foreground` 或显式 `GlowBrush`/`RingBrush`，库内零主题键 |
+| **一组图标按钮装进玻璃胶囊（配对/刷新/主题这类工具组）** | **`KxToolGroup`（V2.5.0）** | `KxCapsuleBorder` 外壳 + 横向排列 + `Spacing`；Background/BorderBrush/BorderThickness/Padding 由宿主给。UIA 暴露为 Group，内部按钮各自可点（不再套 ListItem 吞 Invoke） |
+| **底部/侧栏导航胶囊项（选中实底 + 加粗）** | **`KxNavButton`（V2.5.0）** | `IsActive` 选中态；`HoverBackground`/`HoverForeground`/`ActiveBackground`/`ActiveForeground` 四色注入，为空时按 Foreground 降透明度兜底。**不再用 `Tag="True"` 约定** |
+| **环形图 / 占比分布 + 悬停气泡** | **`KxDonutChart`（V2.5.0）** | 段数据弱类型：`Value`/`Brush`/`PaletteKey`/`Label`/`Detail`/`PercentText`；段色 `Brush` &gt; `PaletteKey` &gt; `FallbackBrush`；气泡 5 个颜色 DP；气泡挂窗口级 Adorner（不用 Popup，防飞出屏幕）；中心文字由宿主叠 TextBlock，`HoverChanged` / `SetHoverAt` 双向联动 |
 | 页签/Tab | `BrandTabItem` + `BrandTabControl`；班次双行页签用 `KxShiftTab`（ToggleButton） | |
 | 右键/下拉菜单 | `WinContextMenu`/`WinMenuItem`/`WinMenuItemSub`/`WinMenuSeparator` | |
 | 普通按钮（主/次/成功/警告/危险/成功） | Kx 族：`KxPrimaryButton`/`KxSecondaryButton`/`KxOkButton`/`KxWarnButton`/`KxDangerButton`/`KxSuccessButton`；Fresh 族：`FreshPrimaryButton`/`FreshButton`/`FreshDangerButton`/`FreshSuccessButton`；幽灵钮：`GhostButton`/`PrimaryGhostButton` | 两族并存选择：同宿主视觉语言统一选一族，勿混用 |
@@ -104,6 +109,8 @@
 grep -o 'x:Key="[^"]*"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/Themes/ShellStyles.xaml | sort
 grep -o 'x:Key="[^"]*"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/Themes/FreshStyles.xaml | sort
 grep -o 'x:Key="[^"]*"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/Themes/ChromeStyles.xaml | sort
+# 自绘控件（KxIconButton/KxToolGroup/KxNavButton/KxDonutChart 等）的默认样式在 Generic.xaml
+grep -o 'TargetType="[^"]*"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/Themes/Generic.xaml | sort
 # 看某键完整定义（模板结构/触发器/Tag 契约）
 grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/Themes/ShellStyles.xaml
 ```
