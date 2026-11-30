@@ -106,9 +106,13 @@
                 <Path x:Name="PART_Arc" Data="M13,1 A12,12 0 0 1 25,13"
                       Stroke="{TemplateBinding RippleBrush}" StrokeThickness="1.4"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                      Opacity="0" RenderTransformOrigin="0.5,0.5">
+                      Opacity="0" RenderTransformOrigin="0,0">
+                  <!-- 绕按钮圆心 (13,13) 旋转，而不是绕 Path 自身包围盒中心：
+                       Path 的几何边界是 (13,1)-(25,13)，包围盒中心在 (19,7)，
+                       绕它旋转会让光弧整圈甩出按钮、扫过图标，看起来像"图标在变形"
+                       （Sinan 2026-11-30 实机反馈）。CenterX/CenterY 必须给圆心值。 -->
                   <Path.RenderTransform>
-                    <RotateTransform Angle="0"/>
+                    <RotateTransform Angle="0" CenterX="13" CenterY="13"/>
                   </Path.RenderTransform>
                 </Path>
               </Canvas>

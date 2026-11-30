@@ -7,6 +7,27 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V2.5.2（2026-11-30）刷新按钮旋转观感修正（Sinan 宿主三次反哺）
+
+> 宿主把顶栏刷新按钮从 `Wobble` 换成 `Spin` 后连续两轮实机反馈"看着不像转了一圈"：
+> ① 缓动用 `EaseOut`，起手瞬间甩掉大半圈、后面黏住慢慢挪，眼睛读到的是"抖一下"；
+> ② 光弧绕自身包围盒中心旋转，圆心根本不在按钮中心，扫过时像图标被拉扯变形。
+
+### Kaleidoscope.UI（V2.5.2）
+
+- **`KxIconButton.PlayRotation` 缓动改为 `QuadraticEase EaseInOut`**：
+  - 起手/收尾都留加速与减速、中段匀速通过，360° 的起点与落点角度严格重合；
+  - 原先 `CubicEase EaseOut` 是第一帧就冲到接近终点再长时间停滞，14px 图标上
+    读不出"转了一圈"（Sinan 2026-11-30 实机反馈，两轮否决）。
+- **`ShowMotionArc` 光弧旋转圆心修正为按钮圆心 `(13,13)`**：
+  - `Themes/Generic.xaml` 的 `PART_Arc` 是 `M13,1 A12,12 0 0 1 25,13`（1/4 圆弧），
+    几何包围盒 `(13,1)-(25,13)` 的中心在 `(19,7)`；旧模板 `RotateTransform` 没给
+    `CenterX/CenterY`，光弧绕包围盒中心整圈甩出按钮，扫过图标时看起来像"图标在变形"；
+  - 模板改为 `RotateTransform CenterX="13" CenterY="13"` 且 `RenderTransformOrigin="0,0"`；
+  - `OnApplyTemplate` 用代码重建光弧变换的路径同样给圆心，并显式清零
+    `RenderTransformOrigin`——否则它会与 `CenterX/CenterY` 二次叠加，圆心再次偏移
+    （与宿主页面模板的约定一致，两边都改才不复发）。
+
 ## V2.5.1（2026-11-30）循环提醒 / 背景水波 / 环形图命中重写（Sinan 宿主二次反哺）
 
 > 同一批宿主实机反馈：① 气泡提示时按钮只每 2.4 秒轻摆一下，用户看不出"在喊我"；

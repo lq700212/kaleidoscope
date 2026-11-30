@@ -312,7 +312,12 @@ public class KxIconButton : Button
         }
 
         if (_arc != null)
-            _arc.RenderTransform = new RotateTransform(0);
+        {
+            // 光弧绕按钮圆心旋转（26 网格 → 13,13）。RenderTransformOrigin 必须清零，
+            // 否则它会和 CenterX/CenterY 叠加，把圆心再偏移一次（模板里的 Path 同理）。
+            _arc.RenderTransformOrigin = new Point(0, 0);
+            _arc.RenderTransform = new RotateTransform(0) { CenterX = 13, CenterY = 13 };
+        }
 
         // 提醒循环复用上面的图标变换：模板重应用后 _motionRotate/_ripple 已换成新的，
         // 计时器不用重建；如果仍在提醒状态，立即补一帧（否则要等下一个 tick 才看到动）。
@@ -438,7 +443,11 @@ public class KxIconButton : Button
         }
     }
 
-    /// <summary>图标旋转一圈；FillBehavior.Stop 让角度回到 0，下一次点击才能重新转。</summary>
+    /// <summary>
+    /// 图标旋转一圈；FillBehavior.Stop 让角度回到 0，下一次点击才能重新转。
+    /// 缓动用 EaseInOut：起手和收尾都留一点加速/减速，中段匀速通过——
+    /// 之前用 EaseOut（瞬间甩出半圈再黏住），Sinan 2026-11-30 实机反馈"看着不像转了一圈"。
+    /// </summary>
     private void PlayRotation(double angle, TimeSpan duration)
     {
         if (_motionRotate == null)
@@ -448,7 +457,7 @@ public class KxIconButton : Button
             RotateTransform.AngleProperty,
             new DoubleAnimation(0, angle, duration)
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
                 FillBehavior = FillBehavior.Stop
             });
     }
