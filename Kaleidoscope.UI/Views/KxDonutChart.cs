@@ -19,7 +19,7 @@ namespace Kaleidoscope.UI.Views;
 public delegate void SegmentHoverEventHandler(object? sender, int? sourceIndex);
 
 /// <summary>
-/// KxDonutChart —— 交互式环形图 + 环绕气泡【V2.5.0】。
+/// KxDonutChart —— 交互式环形图 + 环绕气泡【V2.5.0 / V2.5.1 命中滞回】。
 ///
 /// 【干什么】
 ///   按值把一圈环切成若干段，段间留白；鼠标悬停某段时该段沿中角浮起、提亮，
@@ -119,6 +119,26 @@ public sealed class KxDonutChart : FrameworkElement
 
     /// <summary>悬停段浮起距离（像素）。</summary>
     private const double LiftDistance = 5;
+
+    // ---- 命中滞回（2026-11-30 宿主实测"边缘疯狂抖动"后加） ----
+    // 现象：鼠标从圆心向外推到环内缘，刚选中扇区就沿中角外浮 5px，视觉内缘跳开，
+    // 人手会下意识追着边缘微调；1px 的移动就让命中在"段内/段外"之间反复，
+    // 扇区随之每帧浮起/回落，看起来就是疯狂切换。从圆外向内推没这个问题——
+    // 浮起是迎着鼠标跳，鼠标更深地落在段里。
+    // 解法：进入用严格边界（内侧只放 1px，外侧放 3px），退出用更宽的滞回带
+    // （径向 9px、角度 3°）。边界变成"单向门"，鼠标停在边缘不再来回切换。
+
+    /// <summary>进入环带时内侧的容差：必须真正压到环体才亮，空心区不误选。</summary>
+    private const double EnterInnerSlack = 1;
+
+    /// <summary>进入环带时外侧的容差：外缘略微宽容，从外向内好点中。</summary>
+    private const double EnterOuterSlack = 3;
+
+    /// <summary>已选中段的径向退出容差：超出环体 ±9px 才取消，覆盖浮起位移。</summary>
+    private const double ExitRadialSlack = 9;
+
+    /// <summary>已选中段的角度退出容差：越过段边界 3° 内仍保持，防切线方向抖动。</summary>
+    private const double ExitAngleSlack = 3;
 
     /// <summary>非悬停段的透明度（聚焦效果：其他段让位给悬停段）。</summary>
     private const double DimmedAlpha = 0.42;
@@ -372,6 +392,37 @@ public sealed class KxDonutChart : FrameworkElement
     }
 
     /// <summary>
+    /// 自绘命中测试：按"环带"判定，不依赖绘制几何的描边命中。
+    ///
+    /// 【为什么必须重写】宿主 2026-11-30 实测：WPF 对 StreamGeometry 弧线 + 粗 Pen 的
+    /// <c>StrokeContains</c> 在环带边缘不稳定——鼠标物理位置完全不动，<c>Mouse.DirectlyOver</c>
+    /// 却在"图表"和下层卡片 Border 之间每 2~3ms 跳一次，触发 OnMouseLeave/OnMouseMove
+    /// 无限循环，表现正是"贴内缘微调疯狂切换"。日志证据：MouseLeave 时
+    /// <c>over=Border#</c>（卡片）、<c>selfOver=False</c>，而 <c>d=68</c> 明明在 64~85 的环体上。
+    ///
+    /// 【判定口径】与绘制共用同一组 <see cref="_center"/>/<see cref="_radius"/>/<see cref="_thickness"/>，
+    /// 视觉与命中严格一致；范围含退出滞回带（径向 ±<see cref="ExitRadialSlack"/>），
+    /// 保证从圆心向外推、或浮起动画期间鼠标短暂处于内缘附近时控件持续收到 MouseMove，
+    /// 由 <see cref="HitTest"/> 的滞回逻辑决定"选中/保持/取消"。
+    /// 空心区（r &lt; inner - 滞回）不命中，中心文字与卡片可正常接收鼠标。
+    /// </summary>
+    protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters)
+    {
+        if (_segments is { Count: > 0 })
+        {
+            var p = hitTestParameters.HitPoint;
+            double dx = p.X - _center.X;
+            double dy = p.Y - _center.Y;
+            double d = Math.Sqrt(dx * dx + dy * dy);
+            double inner = _radius - _thickness / 2;
+            double outer = _radius + _thickness / 2;
+            if (d >= inner - ExitRadialSlack && d <= outer + ExitRadialSlack)
+                return new PointHitTestResult(this, p);
+        }
+        return base.HitTestCore(hitTestParameters);
+    }
+
+    /// <summary>
     /// 图例联动入口：按数据源行下标设置悬停（反射在 <see cref="BuildSegments"/> 时已缓存 SourceIndex）。
     /// 图例侧不弹气泡（气泡只跟鼠标走），只做扇区浮起与中心联动。
     /// </summary>
@@ -393,7 +444,8 @@ public sealed class KxDonutChart : FrameworkElement
         if (_hoverIndex == index) return;
         _hoverIndex = index;
         InvalidateVisual();
-        HoverChanged?.Invoke(this, index < 0 ? null : _segments![index].SourceIndex);
+        HoverChanged?.Invoke(this,
+            index >= 0 && index < (_segments?.Count ?? 0) ? _segments![index].SourceIndex : null);
 
         if (index < 0)
         {
@@ -500,6 +552,8 @@ public sealed class KxDonutChart : FrameworkElement
         _center = new Point(w / 2, h / 2);
 
         _segments = BuildSegments();
+        // 数据变化后段数可能减少：旧的悬停下标可能越界，先归一，避免渲染/气泡取错段。
+        if (_hoverIndex >= _segments.Count) _hoverIndex = -1;
         if (_segments.Count == 0)
         {
             // 全 0 时画一圈空槽，避免中心文字悬空。
@@ -520,7 +574,8 @@ public sealed class KxDonutChart : FrameworkElement
             double visible = Math.Min(seg.Sweep, Math.Max(0, sweepBudget - (seg.Start + 90)));
             if (visible < 0.2) continue;
 
-            bool isHover = _hoverIndex >= 0 && seg == _segments[_hoverIndex];
+            bool isHover = _hoverIndex >= 0 && _hoverIndex < _segments.Count
+                           && seg == _segments[_hoverIndex];
             var brush = isHover ? seg.HoverBrush
                 : anyHover ? WithAlpha(seg.BaseBrush, _normalAlpha)
                 : seg.BaseBrush;
@@ -563,6 +618,19 @@ public sealed class KxDonutChart : FrameworkElement
     // 命中测试
     // ------------------------------------------------------------------
 
+    /// <summary>
+    /// 命中测试（带滞回）。返回值是 <see cref="_segments"/> 的下标，-1 = 不在任何段上。
+    ///
+    /// 判定顺序：
+    /// ① 当前悬停段仍落在"退出带"内（径向 ±9px、角度自适应且 ≥3°）→ 原样保持。
+    ///    这是防抖动的核心：鼠标停在浮起扇区的边缘时，即使静态几何已判出界，
+    ///    也不会立刻取消，避免"选中→扇区外跳→视觉出界→再选中"的每帧振荡。
+    ///    退出角度按半径放大到 atan2(浮起距离+2, 内缘半径)：内缘半径小，5px 平移
+    ///    会让端点视觉旋转 4~7°，固定 3° 只够外缘用。
+    /// ② 否则按严格进入边界（内侧 +1px、外侧 +3px）重新找段；
+    /// ③ 段的有效角度扣掉半个绘制缝隙（缝隙中线即切换边界），
+    ///    鼠标越过视觉缝隙的一半才换段，与眼睛看到的边界一致。
+    /// </summary>
     private int HitTest(Point pos)
     {
         if (_segments == null || _segments.Count == 0) return -1;
@@ -570,22 +638,67 @@ public sealed class KxDonutChart : FrameworkElement
         var dx = pos.X - _center.X;
         var dy = pos.Y - _center.Y;
         double distance = Math.Sqrt(dx * dx + dy * dy);
-        // 命中带：环体 ±3px，比几何精确判定宽容，手指/触控板场景不"点不中"。
-        double inner = _radius - _thickness / 2 - 3;
-        double outer = _radius + _thickness / 2 + 3;
-        if (distance < inner || distance > outer) return -1;
 
         // 屏幕 Y 向下，atan2 直接给屏幕角；换算成"12 点顺时针"角度再配段。
         double angle = Math.Atan2(dy, dx) * 180 / Math.PI; // -180..180，0 = 3 点方向
-        double clock = angle - (-90);                      // 相对 12 点
-        clock = ((clock % 360) + 360) % 360;               // 0..360
+        double clock = ((angle + 90) % 360 + 360) % 360;   // 0..360，0 = 12 点
 
-        foreach (var seg in _segments)
+        double inner = _radius - _thickness / 2;
+        double outer = _radius + _thickness / 2;
+
+        // ① 滞回保持：已选中段只要还在放宽后的带内就继续选中。
+        if (_hoverIndex >= 0 && _hoverIndex < _segments.Count)
         {
-            double relative = ((clock - (seg.Start + 90)) % 360 + 360) % 360;
-            if (relative <= seg.Sweep) return _segments.IndexOf(seg);
+            var current = _segments[_hoverIndex];
+
+            // 退出角度按当前半径自适应：浮起是"沿中角平移 5px"，内缘半径只有 ~55-70px，
+            // 平移会把扇区内缘端点视觉旋转 ≈ atan(lift / inner)（约 4~7°）；
+            // 固定 3° 在外缘够用、在内缘不够——这正是"贴内缘微调还抖"的根因。
+            double exitAngle = Math.Max(
+                ExitAngleSlack,
+                Math.Atan2(_liftOffset + 2, Math.Max(1, inner)) * 180 / Math.PI);
+
+            if (distance >= inner - ExitRadialSlack
+                && distance <= outer + ExitRadialSlack
+                && IsWithinSegment(current, clock, exitAngle))
+            {
+                return _hoverIndex;
+            }
+        }
+
+        // ② 进入判定：内侧不放宽（空心区不误选），外侧略宽容。
+        if (distance < inner + EnterInnerSlack || distance > outer + EnterOuterSlack)
+            return -1;
+
+        // ③ 按角度找段：段尾缝隙的中线是切换边界。
+        for (int i = 0; i < _segments.Count; i++)
+        {
+            if (IsWithinSegment(_segments[i], clock, 0))
+                return i;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// 判断"12 点顺时针角度"是否落在段内。
+    ///
+    /// 【区间定义】绘制时每段尾部留了 <see cref="GapDegrees"/> 的缝，命中把缝从中线劈开：
+    /// 段的有效区间 = <c>[Start - Gap/2, Start + Sweep - Gap/2]</c>，相邻两段在缝隙中线
+    /// 无缝衔接。旧实现只扣尾部、不补头部，缝隙后半是"谁都不选"的空洞——鼠标沿内缘
+    /// 切线移动时会"选中→取消→选中"地闪，视觉上也是抖动。
+    ///
+    /// 【退出滞回】<paramref name="extraDegrees"/> 只由"已选中"的退出判定传入，头尾都要放宽：
+    /// 浮起沿中角平移 5px，内缘半径小，端点会被视觉旋转 4~7°；只放尾不放头，
+    /// 从段头一侧越界仍会立刻退出。
+    /// </summary>
+    private bool IsWithinSegment(Segment seg, double clock, double extraDegrees)
+    {
+        double relative = ((clock - (seg.Start + 90) + GapDegrees / 2) % 360 + 360) % 360;
+        if (relative <= seg.Sweep + extraDegrees)
+            return true;
+
+        // 从段头方向越界：relative 接近 360，等价于负的小角度。
+        return extraDegrees > 0 && relative >= 360 - extraDegrees;
     }
 
     // ------------------------------------------------------------------
@@ -643,11 +756,27 @@ public sealed class KxDonutChart : FrameworkElement
 
         public TooltipAdorner(KxDonutChart adorned) : base(adorned)
         {
+            // 气泡必须整体鼠标穿透（2026-11-30 宿主实测）：
+            // Adorner 的 ArrangeOverride 覆盖整个被装饰控件，只要它参与命中测试，鼠标一选中
+            // 扇区气泡弹出就会把鼠标从图表上抢走（MouseLeave → 气泡隐藏 → 再选中）。
+            // 注意：本轮"贴内缘疯狂切换"的真正根因是自绘弧线 StrokeContains 不稳定（见
+            // KxDonutChart.HitTestCore 注释），关闭气泡后仍会抖；气泡穿透是必要防御而非根因修复。
+            // 这里三保险：Adorner 级穿透 + Shell 级穿透 + HitTestCore 返回 null。
+            IsHitTestVisible = false;
+            Focusable = false;
             _shell = adorned.BuildTooltipShell();
-            _shell.IsHitTestVisible = false; // 鼠标穿透：气泡不截获 Move，避免显隐抖动
+            _shell.IsHitTestVisible = false;
+            _shell.Focusable = false;
             _shell.Visibility = Visibility.Collapsed;
             AddVisualChild(_shell);
         }
+
+        /// <summary>
+        /// 命中测试直接返回 null：VisualTreeHelper.HitTest 不检查 IsHitTestVisible，
+        /// 只设属性仍可能被命中外层 Adorner 边界，这里从源头保证气泡绝不参与鼠标命中。
+        /// 气泡是纯装饰，任何鼠标事件都应落到下方图表/卡片。
+        /// </summary>
+        protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters) => null;
 
         /// <summary>
         /// 环绕定位。先强制 Measure 拿气泡实测尺寸（首帧 DesiredSize 在 Arrange 前就能用）；

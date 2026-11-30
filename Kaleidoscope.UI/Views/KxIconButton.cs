@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Kaleidoscope.UI.Converters;
 
 namespace Kaleidoscope.UI.Views;
@@ -30,7 +31,7 @@ public enum KxIconMotion
 }
 
 /// <summary>
-/// KxIconButton —— 带语义动效的 26px 圆形图标按钮【V2.5.0】。
+/// KxIconButton —— 带语义动效的 26px 圆形图标按钮【V2.5.1】。
 ///
 /// 【干什么】
 ///   一个"图标按钮"的完整壳：透明圆底 + 悬停主色柔光 + 描边点亮 + 图标放大 +
@@ -125,6 +126,17 @@ public class KxIconButton : Button
         nameof(RippleBrush), typeof(Brush), typeof(KxIconButton),
         new PropertyMetadata(null, OnBrushChanged));
 
+    /// <summary>
+    /// 是否循环播放点击动效（默认 false）。
+    /// 置 true 后按 <see cref="ClickMotion"/> 的节奏反复播放"点击时的那一套"
+    /// （图标动效 + 涟漪），用于气泡/未读提示出现时把用户视线引到该按钮；
+    /// 置 false 立即停止并复位。用户点击按钮本身（<see cref="OnClick"/>）也会自动停止——
+    /// 点击即视为"已确认收到提示"。
+    /// </summary>
+    public static readonly DependencyProperty IsNudgingProperty = DependencyProperty.Register(
+        nameof(IsNudging), typeof(bool), typeof(KxIconButton),
+        new PropertyMetadata(false, OnIsNudgingChanged));
+
     /// <summary>模板中的图标宿主（承载 Icon 的 Path 或调用方的 Content）。</summary>
     private FrameworkElement? _glyph;
 
@@ -146,6 +158,16 @@ public class KxIconButton : Button
     /// <summary>图标自身的旋转变换（Spin / Wobble / Flip 共用）。</summary>
     private RotateTransform? _motionRotate;
 
+    /// <summary>
+    /// 提醒循环的计时器：<see cref="IsNudging"/> 为 true 时按点击动效的节奏反复播放。
+    /// 用 DispatcherTimer 而不是另写一套 Storyboard——直接复用 <see cref="PlayClickMotion"/>，
+    /// 才能保证"提醒时看到的"与"用户点下去看到的"完全一致，不会两套动效慢慢走偏。
+    /// </summary>
+    private DispatcherTimer? _nudgeTimer;
+
+    /// <summary>提醒循环当前是否已启动，避免重复 Start 打乱节奏。</summary>
+    private bool _nudging;
+
     /// <summary>涟漪的缩放变换（每次点击从 0.6 扩散到 1.45）。</summary>
     private ScaleTransform? _rippleScale;
 
@@ -161,6 +183,21 @@ public class KxIconButton : Button
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(KxIconButton),
             new FrameworkPropertyMetadata(typeof(KxIconButton)));
+    }
+
+    /// <summary>
+    /// 实例构造只挂两个生命周期钩子：
+    /// · Unloaded：切页/关窗时停掉提醒循环，避免 DispatcherTimer 在后台继续跑；
+    /// · Loaded：如果 IsNudging 仍为 true（比如被临时移出视觉树），恢复循环。
+    /// 点击动效本身由 OnClick 触发，不依赖这两个钩子。
+    /// </summary>
+    public KxIconButton()
+    {
+        Unloaded += (_, _) => StopNudgePlayback();
+        Loaded += (_, _) =>
+        {
+            if (IsNudging) UpdateNudge();
+        };
     }
 
     /// <summary>24×24 网格矢量图标；为空时改用 <see cref="ContentControl.Content"/>。</summary>
@@ -227,6 +264,16 @@ public class KxIconButton : Button
     }
 
     /// <summary>
+    /// 是否持续播放提醒晃动（默认 false）。典型用法：提示气泡弹出时置 true，
+    /// 气泡关闭时置 false——用户一眼就能看出气泡指的是哪个按钮。
+    /// </summary>
+    public bool IsNudging
+    {
+        get => (bool)GetValue(IsNudgingProperty);
+        set => SetValue(IsNudgingProperty, value);
+    }
+
+    /// <summary>
     /// 模板应用后缓存动效需要的元素与变换。
     /// 每次换模板（主题切换、重新应用样式）都会重新取，避免持有旧模板对象。
     /// </summary>
@@ -240,15 +287,37 @@ public class KxIconButton : Button
         _arc = GetTemplateChild("PART_Arc") as Shape;
         _ripple = GetTemplateChild("PART_Ripple") as Shape;
 
+        // 模板 Seal 时会把模板内的 Freezable（ScaleTransform/RotateTransform 等）自动冻结，
+        // 冻结对象再 BeginAnimation 会抛"无法在 RotateTransform 上激活 Angle 属性，因为该对象
+        // 已密封或已冻结"（Sinan 2026-11-30 点刷新按钮复现，整个 AsyncRelayCommand 兜底弹窗）。
+        // 模板里的变换因此只能用于 XAML 触发器，代码动效必须换成自己 new 的可动画实例：
+        // 数值按模板默认值重建（图标缩放 1 / 旋转 0、涟漪 0.6 倍、光弧 0°），行为不变。
         _motionScale = null;
         _motionRotate = null;
-        if (_glyph?.RenderTransform is TransformGroup group && group.Children.Count >= 2)
+        if (_glyph != null)
         {
-            _motionScale = group.Children[0] as ScaleTransform;
-            _motionRotate = group.Children[1] as RotateTransform;
+            _motionScale = new ScaleTransform(1, 1);
+            _motionRotate = new RotateTransform(0);
+            var group = new TransformGroup();
+            group.Children.Add(_motionScale);
+            group.Children.Add(_motionRotate);
+            _glyph.RenderTransform = group;
         }
 
-        _rippleScale = _ripple?.RenderTransform as ScaleTransform;
+        _rippleScale = null;
+        if (_ripple != null)
+        {
+            _rippleScale = new ScaleTransform(0.6, 0.6);
+            _ripple.RenderTransform = _rippleScale;
+        }
+
+        if (_arc != null)
+            _arc.RenderTransform = new RotateTransform(0);
+
+        // 提醒循环复用上面的图标变换：模板重应用后 _motionRotate/_ripple 已换成新的，
+        // 计时器不用重建；如果仍在提醒状态，立即补一帧（否则要等下一个 tick 才看到动）。
+        if (_nudging) PlayClickMotion();
+
         UpdateBrushBindings();
     }
 
@@ -333,6 +402,9 @@ public class KxIconButton : Button
     /// </summary>
     protected override void OnClick()
     {
+        // 用户点这个按钮 = 已确认收到提示：先收掉提醒循环（它会把图标清零复位），
+        // 再播一次正常的点击动效，最后交给 Command。
+        if (IsNudging) IsNudging = false;
         PlayClickMotion();
         base.OnClick();
     }
@@ -381,10 +453,8 @@ public class KxIconButton : Button
             });
     }
 
-    /// <summary>
-    /// 图标左右摇摆：-14° → 12° → -7° → 0。
-    /// 关键帧按总时长百分比分布，宿主改 MotionDuration 时节奏整体缩放。
-    /// </summary>
+    /// <summary>图标左右摇摆：-14° → 12° → -7° → 0。
+    /// 关键帧按总时长百分比分布，宿主改 MotionDuration 时节奏整体缩放。</summary>
     private void PlayWobble(TimeSpan duration)
     {
         if (_motionRotate == null)
@@ -405,6 +475,81 @@ public class KxIconButton : Button
             0, KeyTime.FromPercent(0.90), new CubicEase { EasingMode = EasingMode.EaseOut }));
 
         _motionRotate.BeginAnimation(RotateTransform.AngleProperty, animation);
+    }
+
+    // ------------------------------------------------------------------
+    // 提醒晃动（IsNudging）：气泡提示挂在本按钮上时，把视线"晃"过来
+    // ------------------------------------------------------------------
+
+    /// <summary><see cref="IsNudging"/> 变更时启动/停止提醒循环。</summary>
+    private static void OnIsNudgingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((KxIconButton)d).UpdateNudge();
+
+    /// <summary>
+    /// 按 <see cref="IsNudging"/> 启停提醒循环。
+    /// "提醒"直接复用 <see cref="PlayClickMotion"/>：气泡里写着"扫码联机"，
+    /// 按钮就按点击时的样子（摇摆 + 涟漪）一直演示这个动作，用户不用猜该点哪。
+    /// </summary>
+    private void UpdateNudge()
+    {
+        if (IsNudging)
+        {
+            if (_nudging) return;
+            _nudging = true;
+
+            EnsureNudgeTimer();
+            // 立即播一次：气泡刚出现就看到按钮在动，不用等第一个间隔。
+            PlayClickMotion();
+            _nudgeTimer!.Start();
+        }
+        else
+        {
+            if (!_nudging) return;
+            StopNudgePlayback();
+        }
+    }
+
+    /// <summary>
+    /// 懒创建提醒计时器，并按当前 <see cref="MotionDuration"/> 重算间隔。
+    /// 间隔 = 点击动效时长 + 0.15s 留白：上一轮摇摆刚收尾，下一轮才起步，
+    /// 节奏清楚；留白太短会糊成连续抽搐，太长又不够"在喊你"。
+    /// </summary>
+    private void EnsureNudgeTimer()
+    {
+        if (_nudgeTimer == null)
+        {
+            _nudgeTimer = new DispatcherTimer(DispatcherPriority.Render);
+            _nudgeTimer.Tick += (_, _) => PlayClickMotion();
+        }
+
+        _nudgeTimer.Interval = TimeSpan.FromSeconds(Math.Max(0.2, MotionDuration) + 0.15);
+    }
+
+    /// <summary>
+    /// 停止提醒循环并把图标层复位。
+    /// 必须显式清动画：FillBehavior.Stop 只保证动画结束回到基值，
+    /// 中途停掉时 WPF 仍会把当前帧的值留在属性上（按钮会歪着停住）。
+    /// </summary>
+    private void StopNudgePlayback()
+    {
+        _nudgeTimer?.Stop();
+        _nudging = false;
+        StopIconMotion();
+        StopRipple();
+    }
+
+    /// <summary>清除图标层动画，回到模板基值（旋转 0 / 缩放 1）。</summary>
+    private void StopIconMotion()
+    {
+        _motionRotate?.BeginAnimation(RotateTransform.AngleProperty, null);
+        _motionScale?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _motionScale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+    }
+
+    /// <summary>清除涟漪动画；模板里 PART_Ripple 默认 Opacity=0，清除后自然消失。</summary>
+    private void StopRipple()
+    {
+        _ripple?.BeginAnimation(OpacityProperty, null);
     }
 
     /// <summary>
