@@ -79,14 +79,14 @@ namespace Kaleidoscope.Security
         public const ushort ProductHuaJiVision = 0xFFFF;
         /// <summary>产品 ID：CureLine（0x434C = ASCII 'C''L'）。</summary>
         public const ushort ProductCureLine = 0x434C;
-        /// <summary>产品 ID：IrisVision（0x4952 = ASCII 'I''R'；光阑视界，V2.19.0 起接入）。</summary>
+        /// <summary>产品 ID：IrisVision（0x4952 = ASCII 'I''R'；光阑视界，V2.18.4 起接入）。</summary>
         public const ushort ProductIrisVision = 0x4952;
 
         /// <summary>HuaJiVision 设备码前缀（历史口径，勿改——改前缀会让现场旧设备码无法识别）。</summary>
         public const string DeviceCodePrefix = "HUAJI";
         /// <summary>CureLine 设备码前缀。</summary>
         public const string DeviceCodePrefixCureLine = "CURE";
-        /// <summary>IrisVision 设备码前缀（V2.19.0；三产品前缀互不为前缀，解析可任意顺序判定）。</summary>
+        /// <summary>IrisVision 设备码前缀（V2.18.4；三产品前缀互不为前缀，解析可任意顺序判定）。</summary>
         public const string DeviceCodePrefixIrisVision = "IRIS";
 
         /// <summary>产品 ID → 设备码前缀；未知产品返回 null（调用方按非法处理）。</summary>
