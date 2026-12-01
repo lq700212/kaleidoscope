@@ -114,8 +114,10 @@ kaleidoscope/
 │   ├── Cameras/           #   三品牌工业相机层（V1.12.0：中性帧 KxCamFrame/发现/改IP/大恒+海康2D+海康3D）
 │   ├── Flowing/           #   业务流编排（V1.9.0 流组调度 + V1.10.0 状态机原语 EntityTracker 等）
 │   ├── Utils/             #   日志出口 / Mock 桥 / 串口识别 / TCP KeepAlive
-│   ├── Security/          #   激活体系（V1.8.9 沉库：LicenseCodec/LicenseGate/LicenseBridges/LicenseStateIni）
+│   ├── Security/          #   授权体系（V1.8.9 沉库：LicenseCodec/LicenseGate/LicenseBridges/LicenseStateIni；
+│   │                      #   V2.6.0 增 LicenseIssuerCore 签发核心，私钥 DPAPI 保护）
 │   └── libs/              #   NModbus / NModbus.Serial / NModbus4 / HslCommunication / System.Data.SQLite(+x64\x86 interop) / 三相机 SDK wrapper
+├── Tools/LicenseIssuer/   # 授权签发工具（厂商内部，不随主程序分发；GUI + CLI，单 exe 零 DLL）
 ├── Vision/                # 视觉检测域（V1.11.0 自 YoloDetector 沉淀）
 │   └── Detection/         #   YOLO 检测核心库（多目标 net472/netstandard2.0，dotnet build；
 │                          #   检测器/帧源/接口/互转/可视化/ROI/日志，命名空间 YoloDetection）
@@ -212,6 +214,81 @@ hub.ApplyConfig(newConfig);
 **宿主桥接**：演示模式短路、日志出口全部走注入桥（`MockBridge` 三委托 / `LogHelper.LogAction`
 / `DeviceServiceBase.LogSink`）——库不依赖任何业务工程；推荐在宿主日志与 Mock 类的静态构造里接线，
 进程内首次触碰即生效。
+
+## 软件授权（激活 + 签发，`Security/`，V2.6.0 扩面）
+
+> 一套 ECDsa P-256 签名授权，多产品共用同一把密钥、靠 payload 产品 ID 隔离。
+> 主程序侧只有**公钥**（`LicenseCodec.PubKeyB64`）——没有私钥在数学上无法伪造激活码。
+
+| 位置 | 职责 | 随主程序分发 |
+| --- | --- | --- |
+| `LicenseGate` | 主程序门禁：多因子指纹、era 挑战、验签、防重放、防时钟回拨、五态状态机 | ✅ |
+| `LicenseCodec` | 编解码：产品 ID / 设备码 / payload 布局 / Base32 / 公钥验签 | ✅ |
+| `LicenseStateIni` | 授权状态独立文件 `MainSetting\LicenseState.ini`（不写宿主主配置） | ✅ 运行时生成 |
+| `LicenseIssuerCore` | **签发核心**：设备码 → payload → ECDsa 签名 → 激活码；私钥 DPAPI 保护 | ❌ 厂商内部 |
+| `Tools/LicenseIssuer` | 签发工具（GUI + CLI，源码链接上面两个文件，单 exe 零 DLL） | ❌ 厂商内部 |
+
+### 主程序接入（四步）
+
+```csharp
+// ① 指定产品身份（多产品共库必做，否则默认按 HuaJiVision 判定）
+LicenseGate.HostProductId = LicenseCodec.ProductIrisVision;    // 0x4952，设备码前缀 IRIS-
+LicenseGate.RegRootOverride = @"Software\你的产品\License";     // 防回拨水位注册表根
+LicenseGate.BuiltOnOverride = "2026-12-01 00:00";              // 构建日期水位下限
+
+// ② 启动：后台预热指纹（WMI 几百毫秒），再重算一次状态
+Task.Run(() => LicenseGate.Warmup());
+LicenseGate.Refresh();
+
+// ③ 生产路径一律只认这一个判据（Mock 短路已内置）
+if (!LicenseGate.IsProductionAllowed()) { /* 置灰需授权的入口，勿自己读 ini 判断 */ }
+
+// ④ 激活窗：展示设备码 → 收码激活
+string fp8, err;
+LicenseGate.TryGetFingerprint(out fp8, out err);
+string deviceCode = LicenseCodec.BuildDeviceCode(fp8, LicenseGate.NewChallenge());
+string failReason = LicenseGate.TryActivate(userInputCode, LicenseGate.NewChallenge());  // null=成功
+```
+
+- **设备码在同一个 30 天档内恒定**（era 挑战）：窗口重开 / 软件重启不用重新抄码；跨档后旧激活码
+  自动失效，提示客户重新抄码。设备码同时是防重放凭据，别在公开渠道贴。
+- **授权状态独立文件**：部署升级后需重新激活一次；测试时用 `LicenseGate.StateIniPathOverride`
+  指到沙箱临时目录，不碰真机授权记录。
+- **Debug 构建兜底**：`#if DEBUG` 下无有效授权时按 exe 编译时间自动给内存态试用（重编即续期），
+  Release 编译期整段剥除；回归探针用 `KX_DEV_LICENSE=0` 关闭兜底跑真实状态机。
+- 换宿主接入只需覆盖上面几个字段 + 回填公钥，判定链/状态机零改动。
+
+### 签发工具（厂商内部）
+
+```text
+ThirdParty/kaleidoscope/Tools/LicenseIssuer/
+  LicenseIssuer.csproj      # 源码链接库内 LicenseCodec + LicenseIssuerCore（单 exe、零 DLL、零 SunnyUI）
+  Program.cs                # GUI / --issue / --generate / --status / --protect / --export-key / --import-key
+  IssuerForm.cs             # 粘贴设备码 → 实时解析 → 选永久/试用 → 生成/复制激活码
+```
+
+- **私钥文件 `LicenseSignKey.dat`** = 全部激活码的信任根：**绝不入库、绝不随部署包分发**；
+  丢失 = 无法再续签（已发出的码仍有效）。`.gitignore` 已忽略。
+- 默认 **DPAPI(CurrentUser) 保护**：文件拷到别的 Windows 用户/机器解不开；旧明文私钥可用
+  `--protect` 原地升级。备份/迁移用 `--export-key`（明文导出，须离线保管、用完即删）。
+- **防破解边界（诚实声明）**：主程序只有公钥，无私钥无法伪造激活码；签发工具不随主程序分发、
+  不内置私钥。不做反调试/反注入（易绕过、误伤售后）；主程序侧防"重打包绕过验签"依赖宿主发布链的
+  代码混淆 + 字符串加密。
+
+```powershell
+# 首次初始化（仅全新产品 / 确认泄漏必须换钥时执行；会让已发激活码全部失效）
+LicenseIssuer.exe --generate
+# 日常签发
+LicenseIssuer.exe --issue IRIS-XXXXXXXX-XXXXXXXX-XXXX P          # 永久
+LicenseIssuer.exe --issue IRIS-XXXXXXXX-XXXXXXXX-XXXX T 30       # 30 天试用
+# 私钥维护
+LicenseIssuer.exe --status
+LicenseIssuer.exe --protect
+LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份，用完即删
+```
+
+产品 ID 现登记：`HuaJiVision=0xFFFF`（HUAJI-）/ `CureLine=0x434C`（CURE-）/ `IrisVision=0x4952`（IRIS-）。
+新增产品 = `LicenseCodec` 加一个常量 + 前缀 + 展示名，验签链路零改动。
 
 ## 设备对接速览
 

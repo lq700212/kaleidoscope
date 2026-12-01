@@ -163,6 +163,27 @@ IBarometerReader(气压表 Modbus RTU) / IIoController(IO 耦合器 Modbus TCP) 
   在 `Vision/Detection/libs/`（托管 + native 双平台），更换 OpenCvSharp/OnnxRuntime/SkiaSharp
   版本后需同步替换并验证双目标编译。
 
+## 软件授权（激活 / 签发）关键点（V2.6.0 起）
+
+- **分层**：`Security/LicenseGate`（门禁/指纹/挑战/水位）→ `LicenseCodec`（编解码 + 公钥验签）
+  → `LicenseStateIni`（`MainSetting\LicenseState.ini`）；**签发侧** `LicenseIssuerCore` 只在
+  `Tools/LicenseIssuer` 里用，**主程序绝不引用它**（引用=私钥路径进主程序，发布链一旦抄错就泄根）。
+- **产品身份**：`ProductHuaJiVision=0xFFFF`（HUAJI-）/ `ProductCureLine=0x434C`（CURE-）/
+  `ProductIrisVision=0x4952`（IRIS-）。新增产品 = 三处同步（常量、前缀、展示名）+ 解析分支，
+  然后覆盖宿主 `LicenseGate.HostProductId`。**改前缀会让现场旧设备码无法识别，历史前缀勿动。**
+- **私钥红线**：`LicenseSignKey.dat` = 全部激活码的信任根，**绝不入库、绝不随主程序或部署包分发**；
+  `.gitignore` 已忽略（含 `.tmp` 与 `*.plainkey`）。签名私钥丢失 = 以后无法续签（已发码仍有效），
+  必须多处离线备份；换钥（`--generate`）会让已发激活码全部失效，是重决策。
+- **签发核心与工具同源**：工具工程用**源码链接**（`<Compile Include="..\..\Kaleidoscope\Security\...">`）
+  而非引用 DLL——单 exe、零 DLL 依赖；改 payload 布局/编码只改库一处，工具重编即跟上。
+- **防破解边界（别过度承诺）**：主程序只有公钥，无私钥无法伪造激活码；签发工具不随主程序分发、
+  不内置私钥；私钥文件 DPAPI(CurrentUser) 绑定当前 Windows 用户。不做反调试/反注入（易绕过、
+  误伤售后）；主程序侧防重打包依赖宿主发布链的混淆 + 字符串加密。
+- **Debug 兜底**：`#if DEBUG` 下无有效授权按 exe 编译时间自动给 90 天内存态 Trial（重编续期），
+  Release 编译期剥除；回归探针设 `KX_DEV_LICENSE=0` 关闭兜底。
+- **测试隔离**：任何自动化测试一律用 `LicenseGate.StateIniPathOverride` + `LicenseIssuerCore.KeyFilePath`
+  指到临时目录，**严禁指向真实 `MainSetting\LicenseState.ini` 或真实私钥**（防误删信任根、防污染开发机授权）。
+
 ## 已知通讯关键点（改之前先读对应文件注释）
 
 - **PLC 从站网络释放（V2.14.23 血泪）**：重建/Dispose 时除 `_cts.Cancel()`/`_listener.Stop()` 外**必须 `_network?.Dispose()`**（NModbus `ModbusTcpSlaveNetwork` 实现了 IDisposable，会停止 TcpListener 并关闭所有已连入的 master TCP 会话；只 Stop listener 会让 PLC 主站认为旧连接还活着、不重连新从站 → 通讯假死）。三处清理点统一补。

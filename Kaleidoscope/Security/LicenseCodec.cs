@@ -27,6 +27,7 @@ namespace Kaleidoscope.Security
     /// 保留位 [14..15] 的产品 ID 区分：
     ///   HuaJiVision = 0xFFFF（历史原值，已签发激活码继续有效）
     ///   CureLine    = 0x434C（ASCII 'C''L'）
+    ///   IrisVision  = 0x4952（ASCII 'I''R'）
     /// 主程序验签后必须再比对产品 ID（LicenseGate.HostProductId 负责——库内的新产品接入
     /// 这里只需一个覆盖点）：A 产品 (0xFFFF) 的码不能激活 B 产品 (0x434C)，反之亦然。
     /// 设备码前缀同步区分（HUAJI / CURE）。
@@ -78,11 +79,15 @@ namespace Kaleidoscope.Security
         public const ushort ProductHuaJiVision = 0xFFFF;
         /// <summary>产品 ID：CureLine（0x434C = ASCII 'C''L'）。</summary>
         public const ushort ProductCureLine = 0x434C;
+        /// <summary>产品 ID：IrisVision（0x4952 = ASCII 'I''R'；光阑视界，V2.19.0 起接入）。</summary>
+        public const ushort ProductIrisVision = 0x4952;
 
         /// <summary>HuaJiVision 设备码前缀（历史口径，勿改——改前缀会让现场旧设备码无法识别）。</summary>
         public const string DeviceCodePrefix = "HUAJI";
         /// <summary>CureLine 设备码前缀。</summary>
         public const string DeviceCodePrefixCureLine = "CURE";
+        /// <summary>IrisVision 设备码前缀（V2.19.0；三产品前缀互不为前缀，解析可任意顺序判定）。</summary>
+        public const string DeviceCodePrefixIrisVision = "IRIS";
 
         /// <summary>产品 ID → 设备码前缀；未知产品返回 null（调用方按非法处理）。</summary>
         public static string GetDeviceCodePrefix(ushort productId)
@@ -91,6 +96,7 @@ namespace Kaleidoscope.Security
             {
                 case ProductHuaJiVision: return DeviceCodePrefix;
                 case ProductCureLine: return DeviceCodePrefixCureLine;
+                case ProductIrisVision: return DeviceCodePrefixIrisVision;
                 default: return null;
             }
         }
@@ -102,6 +108,7 @@ namespace Kaleidoscope.Security
             {
                 case ProductHuaJiVision: return "HJVision";
                 case ProductCureLine: return "CureLine";
+                case ProductIrisVision: return "IrisVision";
                 default: return "未知产品";
             }
         }
@@ -315,6 +322,11 @@ namespace Kaleidoscope.Security
             {
                 matched = ProductCureLine;
                 prefix = DeviceCodePrefixCureLine;
+            }
+            else if (s.StartsWith(DeviceCodePrefixIrisVision + "-", StringComparison.Ordinal))
+            {
+                matched = ProductIrisVision;
+                prefix = DeviceCodePrefixIrisVision;
             }
             else return false;
 

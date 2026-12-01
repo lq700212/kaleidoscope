@@ -7,6 +7,45 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V2.6.0（2026-12-01）授权体系扩面：IrisVision 产品身份 + 签发核心沉库 + 通用签发工具（私钥 DPAPI 保护）
+
+> 背景：IrisVision（光阑视界）接入同一套 ECDsa 授权，而原体系只认 HuaJiVision / CureLine 两个产品身份；
+> 签发逻辑此前是每个产品各抄一份 `SignCore.cs`（HJVision `Tools/LicenseIssuer` 为独立副本），
+> payload 布局一旦调整两端就会漂移。本次把"签发"下沉进库，并补第三个产品身份与通用签发工具。
+
+### 授权核心（`Security/`）
+
+- **新增产品身份 `ProductIrisVision = 0x4952`（ASCII 'I''R'）**：设备码前缀 `IRIS-`、展示名 `IrisVision`；
+  `GetDeviceCodePrefix` / `GetProductName` / `TryParseDeviceCode` 三处同步。三产品共用同一把密钥、
+  靠 payload 产品 ID 隔离，跨产品激活码互不可用（原有"该激活码属于 X"拒绝分支自动生效）。
+- **新增 `Security/LicenseIssuerCore.cs`（签发核心沉库，厂商内部用）**：
+  - `IssueActivationCode(设备码, 永久|试用, 天数[, 签发日])` → 激活码；payload 布局/Base32/签名
+    与 `LicenseCodec` 单一事实源，签发端与验签端永远同源；
+  - 私钥文件默认 **DPAPI(CurrentUser)** 保护（`KXLSK2:` + Base64），拷到别的 Windows 用户/机器解不开；
+    兼容旧明文 Base64，`ProtectKeyFile()` 走"临时文件→回读验证→原子替换"原地升级（失败绝不动原文件）；
+  - `ExportPlainKey` / `ImportPlainKey` 供离线备份与迁移（导入拒绝覆盖已有私钥、落盘前先验证可用）；
+  - `GenerateKeyPair` 拒绝覆盖已有私钥——换钥会让已发激活码全部失效，必须显式确认后手工删旧文件；
+  - 私钥读取收口一处：缺失/解密失败/文件损坏一律抛明确异常，绝不静默签出空码。
+- **csproj 增 `System.Security` 引用**（DPAPI `ProtectedData`）。
+
+### 通用签发工具（`Tools/LicenseIssuer/`，厂商内部，不随主程序分发）
+
+- 原生 WinForms GUI：粘贴设备码 → 实时解析（产品/指纹/挑战，抄错当场发现）→ 选永久/试用 →
+  生成/复制激活码；底部常驻私钥状态（路径/是否存在/是否 DPAPI 保护）。
+- 命令行：`--issue` / `--generate` / `--status` / `--protect` / `--export-key` / `--import-key`；
+  WinExe 带参启动时 `AttachConsole` 附加父控制台（P/Invoke 显式 `EntryPoint`）。
+- 工程用**源码链接** `LicenseCodec.cs` / `LicenseIssuerCore.cs`：单 exe、零 DLL 依赖、零 SunnyUI，
+  库改布局工具自动跟上（重新编译即可）。
+- **`.gitignore` 补 `LicenseSignKey.dat` / `LicenseSignKey.dat.tmp` / `*.plainkey`**：
+  私钥是全部激活码的信任根，绝不入库、绝不随部署包分发。
+
+### 防破解边界（写进注释，避免过度承诺）
+
+- 主程序只有公钥：**无私钥在数学上无法伪造激活码**，这是本体系的核心保证；
+- 签发工具不随主程序分发、不内置私钥；私钥文件 DPAPI 绑定当前 Windows 用户；
+- 不做反调试/反注入（易绕过、误伤售后、无可证收益）；主程序侧防"重打包绕过验签"依赖宿主发布链的
+  代码混淆 + 字符串加密，不在本库职责内。
+
 ## V2.5.3（2026-11-30）背景水面重做：静态同心圆 → 透视波脊 + 波光，点击出落水水花（Sinan 宿主）
 
 > 宿主登录页原先的"常驻同心圆 + 点击涟漪"在实机被读成无线电波/等高线/指纹：完整圆环没有光、

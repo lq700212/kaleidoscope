@@ -46,6 +46,8 @@
     <Reference Include="System.Drawing" />
     <!-- WMI 串口识别（SerialPortHelper / 扫码枪自动识别，System.Management） -->
     <Reference Include="System.Management" />
+    <!-- DPAPI（LicenseIssuerCore 私钥文件保护：ProtectedData，CurrentUser 绑定） -->
+    <Reference Include="System.Security" />
     <!-- 配置持久化（Configuration\ConfigSerializer：DataContractJsonSerializer 序列化 DeviceHubConfig，
          net472 内置零第三方依赖；JsonReaderWriterFactory 返回 XmlDictionaryWriter 需 System.Xml） -->
     <Reference Include="System.Runtime.Serialization" />
@@ -179,6 +181,9 @@
     <Compile Include="Security\LicenseGate.cs" />
     <Compile Include="Security\LicenseBridges.cs" />
     <Compile Include="Security\LicenseStateIni.cs" />
+    <!-- 签发核心（V2.6.0）：厂商内部签发工具用——设备码→payload→ECDsa 签名→激活码，
+         私钥文件默认 DPAPI(CurrentUser) 保护；布局与 LicenseCodec 单一事实源，见文件头注释 -->
+    <Compile Include="Security\LicenseIssuerCore.cs" />
     <!-- 业务流编排（Flowing，V1.9.0）：宿主业务流调度器下沉——多组常驻轮询线程统一管理
          （专属命名线程/防重入/独占资源冲突 fail-fast/异常隔离节流/健康报告），见文件头注释 -->
     <Compile Include="Flowing\FlowGroupRunner.cs" />
