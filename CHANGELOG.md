@@ -7,6 +7,32 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V2.6.1（2026-12-02）语义图标按钮子类族（主题/刷新/配对三件套）+ RFIDPostPro 产品身份
+
+> 背景：宿主反复手抄同一套「KxIconButton + Path 图形 + 一条 async 动画」，
+> 每抄一次动效时序与配色就走样一次（Sinan 2026-11-30 主题按钮三次返工）。
+> 本次把三个固定语义图标按钮收成子类，宿主只声明业务绑定。
+
+### UI 控件（`Kaleidoscope.UI/Views/`）
+
+- **新增 `KxThemeSwitchButton`**：深/浅主题切换，26px 圆形图标按钮；月亮↔太阳形变
+  （注墨圆 → 实心圆 → 空心圆 → 四芒太阳），`IsDarkTheme` 双向绑定即自带状态机，
+  宿主不得再绑任何切主题命令（与控件内部动画互相覆盖会"闪一下又变回去"）。
+- **新增 `KxRefreshButton`**：刷新当前页，图标顺时针转一圈（不扫光弧）。
+- **新增 `KxPairPhoneButton`**：手机扫码配对，图标左右摇摆。
+- **新增 `MoonPhaseGlyph`**：主题按钮内部月相图形，不单独实例化。
+- 尺寸、图标路径、动效时序、`ToolTip`、无障碍名全部固定在控件构造函数里，
+  宿主只声明 `Command` / `IsDarkTheme` + 配色五件套
+  （`Foreground` / `HoverForeground` / `GlowBrush` / `RingBrush` / `RippleBrush`）。
+- `Themes/Generic.xaml` 补三条隐式样式（默认走 `Brush.Shell.*` 键板）；三个子类静态构造
+  均重设 `DefaultStyleKeyProperty`，否则会继承 `KxIconButton` 的样式键、失去弱化层次。
+
+### 授权核心（`Security/LicenseCodec.cs`）
+
+- **新增产品身份 `ProductRfid = 0x5246`（ASCII 'R''F'）**：设备码前缀 `RFID-`、
+  展示名 `RFIDPostPro`；`GetDeviceCodePrefix` / `GetProductName` / `TryParseDeviceCode`
+  三处同步。四产品共用同一把密钥，靠 payload 产品 ID 隔离。
+
 ## V2.6.0（2026-12-01）授权体系扩面：IrisVision 产品身份 + 签发核心沉库 + 通用签发工具（私钥 DPAPI 保护）
 
 > 背景：IrisVision（光阑视界）接入同一套 ECDsa 授权，而原体系只认 HuaJiVision / CureLine 两个产品身份；
@@ -18,6 +44,9 @@
 - **新增产品身份 `ProductIrisVision = 0x4952`（ASCII 'I''R'）**：设备码前缀 `IRIS-`、展示名 `IrisVision`；
   `GetDeviceCodePrefix` / `GetProductName` / `TryParseDeviceCode` 三处同步。三产品共用同一把密钥、
   靠 payload 产品 ID 隔离，跨产品激活码互不可用（原有"该激活码属于 X"拒绝分支自动生效）。
+- **新增产品身份 `ProductRfid = 0x5246`（ASCII 'R''F'）**：设备码前缀 `RFID-`、展示名 `RFIDPostPro`；
+  `GetDeviceCodePrefix` / `GetProductName` / `TryParseDeviceCode` 三处同步。四产品共用同一把密钥、
+  靠 payload 产品 ID 隔离，跨产品激活码互不可用。（RFIDPostPro 宿主接入，V2.6.0 内追加）
 - **新增 `Security/LicenseIssuerCore.cs`（签发核心沉库，厂商内部用）**：
   - `IssueActivationCode(设备码, 永久|试用, 天数[, 签发日])` → 激活码；payload 布局/Base32/签名
     与 `LicenseCodec` 单一事实源，签发端与验签端永远同源；

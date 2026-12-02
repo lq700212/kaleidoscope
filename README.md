@@ -287,8 +287,8 @@ LicenseIssuer.exe --protect
 LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份，用完即删
 ```
 
-产品 ID 现登记：`HuaJiVision=0xFFFF`（HUAJI-）/ `CureLine=0x434C`（CURE-）/ `IrisVision=0x4952`（IRIS-）。
-新增产品 = `LicenseCodec` 加一个常量 + 前缀 + 展示名，验签链路零改动。
+产品 ID 现登记：`HuaJiVision=0xFFFF`（HUAJI-）/ `CureLine=0x434C`（CURE-）/ `IrisVision=0x4952`（IRIS-）/
+`Rfid=0x5246`（RFID-）。新增产品 = `LicenseCodec` 加一个常量 + 前缀 + 展示名，验签链路零改动。
 
 ## 设备对接速览
 

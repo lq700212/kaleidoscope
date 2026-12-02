@@ -169,7 +169,7 @@ IBarometerReader(气压表 Modbus RTU) / IIoController(IO 耦合器 Modbus TCP) 
   → `LicenseStateIni`（`MainSetting\LicenseState.ini`）；**签发侧** `LicenseIssuerCore` 只在
   `Tools/LicenseIssuer` 里用，**主程序绝不引用它**（引用=私钥路径进主程序，发布链一旦抄错就泄根）。
 - **产品身份**：`ProductHuaJiVision=0xFFFF`（HUAJI-）/ `ProductCureLine=0x434C`（CURE-）/
-  `ProductIrisVision=0x4952`（IRIS-）。新增产品 = 三处同步（常量、前缀、展示名）+ 解析分支，
+  `ProductIrisVision=0x4952`（IRIS-）/ `ProductRfid=0x5246`（RFID-）。新增产品 = 三处同步（常量、前缀、展示名）+ 解析分支，
   然后覆盖宿主 `LicenseGate.HostProductId`。**改前缀会让现场旧设备码无法识别，历史前缀勿动。**
 - **私钥红线**：`LicenseSignKey.dat` = 全部激活码的信任根，**绝不入库、绝不随主程序或部署包分发**；
   `.gitignore` 已忽略（含 `.tmp` 与 `*.plainkey`）。签名私钥丢失 = 以后无法续签（已发码仍有效），

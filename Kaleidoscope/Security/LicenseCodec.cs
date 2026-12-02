@@ -81,6 +81,8 @@ namespace Kaleidoscope.Security
         public const ushort ProductCureLine = 0x434C;
         /// <summary>产品 ID：IrisVision（0x4952 = ASCII 'I''R'；光阑视界，V2.18.4 起接入）。</summary>
         public const ushort ProductIrisVision = 0x4952;
+        /// <summary>产品 ID：RFIDPostPro（0x5246 = ASCII 'R''F'；RFID 产线数据采集，V2.6.0 起接入）。</summary>
+        public const ushort ProductRfid = 0x5246;
 
         /// <summary>HuaJiVision 设备码前缀（历史口径，勿改——改前缀会让现场旧设备码无法识别）。</summary>
         public const string DeviceCodePrefix = "HUAJI";
@@ -88,6 +90,8 @@ namespace Kaleidoscope.Security
         public const string DeviceCodePrefixCureLine = "CURE";
         /// <summary>IrisVision 设备码前缀（V2.18.4；三产品前缀互不为前缀，解析可任意顺序判定）。</summary>
         public const string DeviceCodePrefixIrisVision = "IRIS";
+        /// <summary>RFIDPostPro 设备码前缀（V2.6.0；与 IRIS 首字母同 R 但第二字符 F≠I，互不为前缀）。</summary>
+        public const string DeviceCodePrefixRfid = "RFID";
 
         /// <summary>产品 ID → 设备码前缀；未知产品返回 null（调用方按非法处理）。</summary>
         public static string GetDeviceCodePrefix(ushort productId)
@@ -97,6 +101,7 @@ namespace Kaleidoscope.Security
                 case ProductHuaJiVision: return DeviceCodePrefix;
                 case ProductCureLine: return DeviceCodePrefixCureLine;
                 case ProductIrisVision: return DeviceCodePrefixIrisVision;
+                case ProductRfid: return DeviceCodePrefixRfid;
                 default: return null;
             }
         }
@@ -109,6 +114,7 @@ namespace Kaleidoscope.Security
                 case ProductHuaJiVision: return "HJVision";
                 case ProductCureLine: return "CureLine";
                 case ProductIrisVision: return "IrisVision";
+                case ProductRfid: return "RFIDPostPro";
                 default: return "未知产品";
             }
         }
@@ -327,6 +333,11 @@ namespace Kaleidoscope.Security
             {
                 matched = ProductIrisVision;
                 prefix = DeviceCodePrefixIrisVision;
+            }
+            else if (s.StartsWith(DeviceCodePrefixRfid + "-", StringComparison.Ordinal))
+            {
+                matched = ProductRfid;
+                prefix = DeviceCodePrefixRfid;
             }
             else return false;
 

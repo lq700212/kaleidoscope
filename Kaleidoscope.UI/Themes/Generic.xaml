@@ -241,6 +241,53 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- =====================================================================
+       语义图标按钮子类族（V2.6.1）：开箱即用
+
+       【干什么】把宿主反复手抄的"固定语义图标钮"收成三个子类，宿主只给 Command：
+         · KxThemeSwitchButton  深色/浅色主题切换（月亮↔太阳形变，IsDarkTheme 双向绑定）
+         · KxRefreshButton      刷新当前页（图标顺时针转一圈）
+         · KxPairPhoneButton    手机扫码配对（图标左右摇摆）
+       三个子类的尺寸、图标、动效、ToolTip、无障碍名都在控件构造函数里固定，
+       这里只负责默认配色。
+
+       【为什么每个子类都要一条隐式样式】WPF 按 DefaultStyleKey 查隐式样式，
+       子类静态构造已把键改成自己的类型；不写这条样式的话，子类会退回到
+       KxIconButton 的默认色（Fg），失去"弱化图标 + 主色悬停"的层次。
+
+       【配色键】全部走库键板 Brush.Shell.*：合并 DefaultLight/DefaultDark 的宿主
+       自动跟随主题；用自己色板的宿主覆盖 Foreground/HoverForeground/GlowBrush/
+       RingBrush/RippleBrush 五个属性即可（只覆盖其中一个不影响其余）。
+       ===================================================================== -->
+
+  <Style TargetType="{x:Type views:KxThemeSwitchButton}"
+         BasedOn="{StaticResource {x:Type views:KxIconButton}}">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Shell.FgDim}"/>
+    <Setter Property="HoverForeground" Value="{DynamicResource Brush.Shell.Primary}"/>
+    <Setter Property="GlowBrush" Value="{DynamicResource Brush.Shell.DimPriBg}"/>
+    <Setter Property="RingBrush" Value="{DynamicResource Brush.Shell.PrimaryRing}"/>
+    <Setter Property="RippleBrush" Value="{DynamicResource Brush.Shell.Primary}"/>
+  </Style>
+
+  <Style TargetType="{x:Type views:KxRefreshButton}"
+         BasedOn="{StaticResource {x:Type views:KxIconButton}}">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Shell.FgDim}"/>
+    <Setter Property="HoverForeground" Value="{DynamicResource Brush.Shell.Primary}"/>
+    <Setter Property="GlowBrush" Value="{DynamicResource Brush.Shell.DimPriBg}"/>
+    <Setter Property="RingBrush" Value="{DynamicResource Brush.Shell.PrimaryRing}"/>
+    <Setter Property="RippleBrush" Value="{DynamicResource Brush.Shell.Primary}"/>
+  </Style>
+
+  <Style TargetType="{x:Type views:KxPairPhoneButton}"
+         BasedOn="{StaticResource {x:Type views:KxIconButton}}">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Shell.FgDim}"/>
+    <Setter Property="HoverForeground" Value="{DynamicResource Brush.Shell.Primary}"/>
+    <Setter Property="GlowBrush" Value="{DynamicResource Brush.Shell.DimPriBg}"/>
+    <Setter Property="RingBrush" Value="{DynamicResource Brush.Shell.PrimaryRing}"/>
+    <Setter Property="RippleBrush" Value="{DynamicResource Brush.Shell.Primary}"/>
+  </Style>
+
   <!-- =====================================================================
        KxNavButton：导航胶囊按钮（悬停淡底 / 选中实底 + 加粗）
 
