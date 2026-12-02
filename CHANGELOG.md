@@ -27,6 +27,24 @@
 - `Themes/Generic.xaml` 补三条隐式样式（默认走 `Brush.Shell.*` 键板）；三个子类静态构造
   均重设 `DefaultStyleKeyProperty`，否则会继承 `KxIconButton` 的样式键、失去弱化层次。
 
+### 文档与工具（Agent 复用机制，2026-12-02）
+
+> 背景：控件沉淀了却没有"让 Agent 找得到"的入口，等于没沉淀——胶囊圆角三次返工、
+> AIris 主窗漏查 `KxLangButton`、焦点虚线框重来，全是"没查库就自绘"。
+
+- **新增 `Kaleidoscope.UI/AGENT_UI_GUIDE.md`**：面向 Agent 的 3 分钟决策树
+  （窗口/按钮/导航/输入/状态/图表/圆角/转换器 → 库内对应物）、可直接粘的最小代码、
+  禁止清单（会抓的反模式）、确无对应物时的自绘三条件。
+- **新增 `Kaleidoscope.UI/tools/kx_ui_audit.py`**：零第三方依赖的复用审计。
+  9 条启发式规则——超大圆角字面值 / 半高绑定 / 自写通用转换器 / 自绘 CheckBox /
+  自绘圆角 RadioButton / 自绘无边框窗 / 手写系统三钮 / 手写 `WriteableBitmap` 帧缓冲 /
+  主题按钮误绑命令；`--strict` 高置信命中退出码 1（可接 CI），`--json` 给 Agent 解析，
+  `--list-controls` 现读源码列出全部控件类与资源键（当前 266 条），
+  支持宿主 `.kx-ui-audit.json` 记录豁免理由。
+- **入口挂接**：UI `README.md` 顶部、库 `AGENTS.md` 铁律 7、宿主 RFIDPostPro `AGENTS.md`
+  「UI 开工前置」均指向该指引与审计命令；宿主仓库根放 `.kx-ui-audit.json` 说明
+  "方案 E 自有键板只复用行为类资产"的豁免口径。
+
 ### 授权核心（`Security/LicenseCodec.cs`）
 
 - **新增产品身份 `ProductRfid = 0x5246`（ASCII 'R''F'）**：设备码前缀 `RFID-`、

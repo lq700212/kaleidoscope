@@ -45,3 +45,7 @@ tests/*.pdb
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# ────────── Python 工具缓存（Kaleidoscope.UI/tools/kx_ui_audit.py）──────────
+__pycache__/
+*.pyc

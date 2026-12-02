@@ -1,5 +1,10 @@
 # Kaleidoscope.UI
 
+> **AI Agent 开工必读：[`AGENT_UI_GUIDE.md`](AGENT_UI_GUIDE.md)** —— 3 分钟决策树 + 最小代码 + 禁止清单。
+> 新建任何控件 / 样式 / 转换器之前先读它；提交前跑
+> `python tools/kx_ui_audit.py <宿主目录> --strict`。
+> 本 README 是维护者的完整口径（键契约、版本演进、下沉纪律）。
+
 公司级 WPF 复用控件库——把各宿主 WPF 项目重复手抄的"骨架级 UI 资产"收口成库。
 首建：宿主 CureLine V0.0.109 反哺（2026-11-18），下沉前完成了两程序 UI 资产盘点调研。
 

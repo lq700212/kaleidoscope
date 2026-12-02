@@ -82,13 +82,19 @@ ModbusRtuBarometerReader/ModbusTcpIoController/FanControllerClient/MockXxx）不
 6. **服务必须支持热更**：`Dispose` 干净（限时抢锁 + 锁外强断网）、惰性连接自动重连、状态集中在实例内无残留。`DeviceHub.ApplyConfig` 是热更唯一入口。
 7. **宿主 UI 开工先查控件复用索引，禁止重复造轮子**（2026-11-22 AIris 实训固化：主窗导航胶囊漏查
    库内 `KxLangButton` 自绘 ControlTemplate，还漏清 WPF 焦点虚线框——库里明明有现成形态）：
-   - 宿主新建任何**控件/样式/转换器**前，先跑
-     `grep -o 'x:Key="[^"]*"' Kaleidoscope.UI/Themes/*.xaml` 对着
-     [Kaleidoscope.UI/README.md「控件复用索引（按场景查）」](Kaleidoscope.UI/README.md) 查一遍；
+   - **开工第一步读 [`Kaleidoscope.UI/AGENT_UI_GUIDE.md`](Kaleidoscope.UI/AGENT_UI_GUIDE.md)**
+     （2026-12-02 新增，专为 Agent 写：30 秒决策树 + 可直接粘的最小代码 + 禁止清单 + 审计脚本）；
+   - 宿主新建任何**控件/样式/转换器**前，再跑
+     `python Kaleidoscope.UI/tools/kx_ui_audit.py <宿主目录> --list-controls` 现查库内清单，
+     并对照 [Kaleidoscope.UI/README.md「控件复用索引（按场景查）」](Kaleidoscope.UI/README.md)；
    - 库内有对应物 → 直接用（样式键/控件类）；库内有近似形态 → BasedOn 再造（视觉随宿主键板换皮）；
    - 确无对应物才允许自绘，且必须：①走宿主主题 Token 禁写死色值；②`FocusVisualStyle="{x:Null}"`；
      ③登记到宿主 AGENTS.md 索引表，评审"该不该按[下沉纪律](Kaleidoscope.UI/README.md)沉进库"；
-   - **本库新增样式键/控件时，同步更新 README「控件复用索引」场景表**——索引不全 = 宿主必再踩。
+   - **提交前跑 `python Kaleidoscope.UI/tools/kx_ui_audit.py <宿主目录> --strict`**：高置信命中
+     （超大圆角 / 自写转换器 / 手写帧缓冲 / 主题按钮误绑）退出码 1，必须改用库实现或在宿主
+     `.kx-ui-audit.json` 写明豁免理由——让"不复用"有成本，而不是靠自觉；
+   - **本库新增样式键/控件时，同步更新 README「控件复用索引」与 `AGENT_UI_GUIDE.md` 场景表**
+     ——索引不全 = 宿主必再踩（审计脚本 `--list-controls` 会现读源码，但场景解释仍靠人写）。
    - **胶囊圆角一律 `KxCapsuleBorder`**（V2.4.1）：任何"两端半圆"元素（按钮/输入框/Chip/导航项/
      进度条）禁止手写 `CornerRadius="99"`，也不要再手抄半高 Binding——WPF 按横/纵分别钳制会把
      宽按钮画成椭圆（HJVision 2026-10-30 / AIris V0.1.12 / Sinan 2026-11-24 三次返工）。
