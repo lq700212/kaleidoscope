@@ -340,6 +340,15 @@ public class TitleBar : UserControl
             // 字符优先于 Path：有字符时 Path 隐藏（与原 XAML 口径一致——两者互斥）
             path.Visibility = !string.IsNullOrEmpty(TitleIconChar) ? Visibility.Collapsed : Visibility.Visible;
             glyph.Visibility = !string.IsNullOrEmpty(TitleIconChar) ? Visibility.Visible : Visibility.Collapsed;
+
+            // 【2026-12-02 修复：图标与标题零间距】
+            // 原实现标题 Margin 恒为 0，胶囊右边缘（x=28）直接贴住标题首字，
+            // 视觉上像"标题压在图标上"（11 个弹窗全部中招）。
+            // 有图标时 +10（与 HJVision 原布局 x38 的口径一致：root padding 12
+            // + 胶囊 -2/宽 18 = 28，再加 10 = 38）；无图标时保持 0（CureLine x12）。
+            // 放在 Loaded 里是因为胶囊可见性由 Loaded 判定，标题间距必须跟它同源。
+            if (_titleText != null)
+                _titleText.Margin = hasIcon ? new Thickness(10, 0, 0, 0) : new Thickness(0);
         };
         return capsule;
     }

@@ -7,6 +7,19 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V2.6.2（2026-12-02）弹窗标题栏：图标与标题补 10px 间距（全部宿主弹窗统一生效）
+
+> 背景：宿主弹窗标题栏的胶囊图标右边缘（x=28）直接贴住标题首字，视觉上像"标题压在图标上"。
+> RFIDPostPro 的 11 个弹窗全部中招，逐个宿主各改一遍必然走样，收进基类一处修复。
+
+### UI 修复（`Kaleidoscope.UI/Views/TitleBar.cs`）
+
+- `BuildSkeleton` 的胶囊 `Loaded` 回调：有图标时给标题补 `Margin(10,0,0,0)`——
+  root padding 12 + 胶囊 -2/宽 18 = 28，再加 10 = 38，与 HJVision 原布局口径一致；
+  无图标时保持 0（CureLine x12 不变）。
+- 间距判定与胶囊可见性同在 `Loaded`，同源同生命周期；图标隐藏时不会多出 10px 空洞。
+- 宿主零改动：全部 `ChromeDialogWindow` 弹窗自动生效。
+
 ## V2.6.1（2026-12-02）语义图标按钮子类族（主题/刷新/配对三件套）+ RFIDPostPro 产品身份
 
 > 背景：宿主反复手抄同一套「KxIconButton + Path 图形 + 一条 async 动画」，
