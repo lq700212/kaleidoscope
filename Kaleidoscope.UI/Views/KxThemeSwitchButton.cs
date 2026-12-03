@@ -63,9 +63,11 @@ namespace Kaleidoscope.UI.Views
     ///      全部由宿主给，库内不写死品牌色；不设时退回 Foreground，不会缺色。
     ///
     /// 【动画时序（改之前先读）】
-    ///   浅→深：注墨 0.12s → 变圆 0.16s → [切主题 + 太阳绽放] 0.16s
+    ///   浅→深：[切主题 + 注墨 0.12s] → 变圆 0.16s → 太阳绽放 0.16s
     ///   深→浅：[切主题 + 太阳收光] 0.16s → 变缺 0.16s → 抽墨 0.12s
-    ///   主题切换点放在"满月"这一拍：背景变暗与太阳亮起同步，视觉上像月食完成。
+    ///   两个方向的换肤点都在<b>点击瞬间</b>（实机反馈：等 0.28s 到"满月"再换，
+    ///   用户感知是"点了没反应、过一会儿才卡一下"）。背景先变，图标动画在
+    ///   新主题色上继续，响应与动效都不丢。
     /// </summary>
     public class KxThemeSwitchButton : KxIconButton
     {
@@ -253,10 +255,14 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 浅 → 深：月亮"注墨 → 变圆"，最后绽成太阳。三段共 0.44s。
+        /// 浅 → 深：点击瞬间先换肤，再播"注墨 → 变圆 → 绽成太阳"。三段共 0.44s。
         /// </summary>
         private async Task PlayMoonToSunAsync()
         {
+            // ⓪ 换肤放在第 0 拍：页面立刻变深，动画在深色底上继续。
+            //    早前版本等到"满月"（0.28s 后）才切，实机被反馈为"点击后响应慢/卡顿"。
+            SetCurrentValue(IsDarkThemeProperty, true);
+
             // ① 注墨：同一月牙轮廓，描边淡出、填充淡入，形状全程不动。
             await _moonGlyph.PlayInkAsync(InkSeconds, 0, 1);
 
@@ -264,8 +270,6 @@ namespace Kaleidoscope.UI.Views
             await _moonGlyph.PlayPhaseAsync(SegmentSeconds, 1, 0);
 
             // ③ 满月 → 太阳：满月缩小淡出，太阳从同样小的尺寸放大淡入。
-            //    主题在这一拍切换：背景变暗与太阳亮起同步。
-            SetCurrentValue(IsDarkThemeProperty, true);
             FadeTo(_moonGlyph, 0, SegmentSeconds);
             ScaleTo(_moonScale, 0.72, SegmentSeconds);
             FadeTo(_sunGlyph, 1, SegmentSeconds);
