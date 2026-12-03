@@ -27,7 +27,13 @@ public enum KxIconMotion
     Wobble,
 
     /// <summary>图标逆时针转一圈（成对图标"翻面"语义，例如太阳/月亮、开/关）。</summary>
-    Flip
+    Flip,
+
+    /// <summary>
+    /// 图标轻轻向下点一下再回弹（"确认/打招呼"语义，例如账号、登录按钮）。
+    /// 与整颗按钮的按压缩放分层：按钮缩、图标点头，动作更克制，不左右摇摆。
+    /// </summary>
+    Nod
 }
 
 /// <summary>
@@ -36,7 +42,7 @@ public enum KxIconMotion
 /// 【干什么】
 ///   一个"图标按钮"的完整壳：透明圆底 + 悬停主色柔光 + 描边点亮 + 图标放大 +
 ///   按压缩小回弹 + 点击涟漪；再按 <see cref="ClickMotion"/> 给图标加一层语义动效
-///   （旋转 / 摇摆 / 反向旋转），可选扫过一道 90° 光弧。
+///   （旋转 / 摇摆 / 反向旋转 / 轻点头），可选扫过一道 90° 光弧。
 ///
 /// 【为什么需要它（Sinan 2026-11-30 实机反馈）】
 ///   顶栏的配对/刷新/主题三个按钮最初是三个手写 ControlTemplate：
@@ -157,6 +163,9 @@ public class KxIconButton : Button
 
     /// <summary>图标自身的旋转变换（Spin / Wobble / Flip 共用）。</summary>
     private RotateTransform? _motionRotate;
+
+    /// <summary>图标自身的平移变换（Nod 用；与缩放/旋转分层，互不覆盖）。</summary>
+    private TranslateTransform? _motionTranslate;
 
     /// <summary>
     /// 提醒循环的计时器：<see cref="IsNudging"/> 为 true 时按点击动效的节奏反复播放。
@@ -294,13 +303,16 @@ public class KxIconButton : Button
         // 数值按模板默认值重建（图标缩放 1 / 旋转 0、涟漪 0.6 倍、光弧 0°），行为不变。
         _motionScale = null;
         _motionRotate = null;
+        _motionTranslate = null;
         if (_glyph != null)
         {
             _motionScale = new ScaleTransform(1, 1);
             _motionRotate = new RotateTransform(0);
+            _motionTranslate = new TranslateTransform(0, 0);
             var group = new TransformGroup();
             group.Children.Add(_motionScale);
             group.Children.Add(_motionRotate);
+            group.Children.Add(_motionTranslate);
             _glyph.RenderTransform = group;
         }
 
@@ -440,6 +452,10 @@ public class KxIconButton : Button
             case KxIconMotion.Wobble:
                 PlayWobble(duration);
                 break;
+
+            case KxIconMotion.Nod:
+                PlayNod(duration);
+                break;
         }
     }
 
@@ -484,6 +500,34 @@ public class KxIconButton : Button
             0, KeyTime.FromPercent(0.90), new CubicEase { EasingMode = EasingMode.EaseOut }));
 
         _motionRotate.BeginAnimation(RotateTransform.AngleProperty, animation);
+    }
+
+    /// <summary>
+    /// 图标轻轻向下点一下再回弹（Nod）：0 → 2.2px → -0.4px → 0。
+    /// 为什么不用 Wobble：左右摇摆适合"提醒/呼叫"，用在账号、登录这类
+    /// 常规入口上像在抖动，反而抢注意力（2026-12-03 宿主实机反馈）。
+    /// 垂直点头与按钮自身的按压缩放互不重叠，观感是"按了一下、人点了下头"。
+    /// </summary>
+    private void PlayNod(TimeSpan duration)
+    {
+        if (_motionTranslate == null)
+            return;
+
+        var animation = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = duration,
+            FillBehavior = FillBehavior.Stop
+        };
+
+        animation.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
+        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
+            2.2, KeyTime.FromPercent(0.28), new CubicEase { EasingMode = EasingMode.EaseOut }));
+        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
+            -0.4, KeyTime.FromPercent(0.62), new CubicEase { EasingMode = EasingMode.EaseInOut }));
+        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
+            0, KeyTime.FromPercent(1.0), new CubicEase { EasingMode = EasingMode.EaseOut }));
+
+        _motionTranslate.BeginAnimation(TranslateTransform.YProperty, animation);
     }
 
     // ------------------------------------------------------------------

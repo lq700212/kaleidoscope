@@ -373,6 +373,11 @@ public class TitleBar : UserControl
             BorderThickness = new Thickness(0),
         };
         btn.SetResourceReference(ForegroundProperty, "Brush.TopbarFg");
+        // 【2026-12-03 必须自带模板】WPF 默认 Button 模板（Aero2）在悬停时由系统主题
+        // 自己画一层浅蓝 chrome，代码在 MouseEnter 里设的红底被压在下面完全看不见——
+        // 宿主目检"× 悬停是浅蓝"，关闭语义失效。自带最小模板后，底色只由 Background
+        // 决定（TemplateBinding），hover 红/白字才真正落地；按下再压暗一档。
+        btn.Template = BuildSysButtonTemplate();
         WindowChrome.SetIsHitTestVisibleInChrome(btn, true);
         btn.MouseEnter += delegate
         {
@@ -385,6 +390,32 @@ public class TitleBar : UserControl
             btn.SetResourceReference(ForegroundProperty, "Brush.TopbarFg");
         };
         return btn;
+    }
+
+    /// <summary>
+    /// 系统钮（—/▢/×）最小模板：一块纯色底 + 居中字符，不引入系统按钮的
+    /// 主题 chrome（否则 hover 浅蓝会盖掉宿主配的红色）。
+    /// 背景走 TemplateBinding，代码在 MouseEnter/MouseLeave 里换 Brush 即可；
+    /// 按下时整颗按钮压暗，松手由系统 click 语义自然回弹。
+    /// </summary>
+    private static ControlTemplate BuildSysButtonTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(presenter);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+
+        var pressed = new Trigger { Property = Button.IsPressedProperty, Value = true };
+        pressed.Setters.Add(new Setter(UIElement.OpacityProperty, 0.78));
+        template.Triggers.Add(pressed);
+
+        return template;
     }
 
     /// <summary>App 资源查语义键（窗未入树时 Window.TryFindResource 链不到

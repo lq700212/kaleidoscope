@@ -7,6 +7,26 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V2.6.4（2026-12-03）弹窗系统钮悬停色 + KxIconButton 轻点头动效
+
+> 背景：RFIDPostPro 实机目检——弹窗右上角 × 悬停是系统浅蓝，和宿主的红色关闭语义不搭；
+> 顶栏账号按钮的 Wobble 左右摇摆用在常规入口上像在抖动，用户反馈"有点怪"。
+
+### UI 修复（`Kaleidoscope.UI/Views/TitleBar.cs`）
+
+- **×/▢/— 三钮自带最小 `ControlTemplate`**（Border + ContentPresenter + TemplateBinding Background）：
+  原实现只设 `Background`，WPF 默认 Button 模板（Aero2）在悬停时由系统主题自己画一层浅蓝 chrome，
+  代码在 `MouseEnter` 里设的红底被压在下面完全看不见。自带模板后悬停色只由 `Background` 决定，
+  `Brush.Fresh.CloseHoverBg`（宿主配红）才真正落地；按下时整颗按钮压暗一档。
+- 宿主零改动：全部 `ChromeDialogWindow` 弹窗自动生效。
+
+### UI 控件（`Kaleidoscope.UI/Views/KxIconButton.cs`）
+
+- **新增 `KxIconMotion.Nod`**：图标垂直轻点一下再回弹（0 → 2.2px → -0.4px → 0），
+  与按钮自身的按压缩放分层。适合账号、登录等常规入口；Wobble 继续保留给"提醒/呼叫"语义
+  （如手机配对按钮）。
+- `OnApplyTemplate` 的图标变换组追加 `TranslateTransform`，模板重应用时与缩放/旋转一起重建。
+
 ## V2.6.3（2026-12-03）主题切换按钮：换肤提前到点击第一拍
 
 > 背景：RFIDPostPro 实机反馈——点主题按钮后页面要等约 0.28s 才变色，

@@ -135,7 +135,7 @@ xmlns:conv="clr-namespace:Kaleidoscope.UI.Converters;assembly=Kaleidoscope.UI"
 | 标题条控件 | `TitleBar` | 渐变底 + 图标 + 标题 + 三钮；直连窗可用样式版 |
 | 系统三钮 | `KxTitleMinButton` / `KxTitleMaxButton` / `KxTitleCloseButton` | Content 给 glyph（—/▢/✕），hover 内置 |
 | 普通按钮 | `KxPrimaryButton` / `KxSecondaryButton` / `KxOkButton` / `KxWarnButton` / `KxDangerButton` / `KxSuccessButton` | Fresh 族对应 `FreshPrimaryButton` / `FreshButton` / `FreshDangerButton` / `FreshSuccessButton` / `GhostButton` |
-| 圆形图标按钮 | `KxIconButton`（控件） | `Icon` 给 Geometry，`ClickMotion`=None/Spin/Wobble/Flip |
+| 圆形图标按钮 | `KxIconButton`（控件） | `Icon` 给 Geometry，`ClickMotion`=None/Spin/Wobble/Flip/Nod（Nod=垂直轻点头） |
 | 主题开关 | `KxThemeSwitchButton` | 只绑 `IsDarkTheme`（TwoWay），**不要再绑切换命令** |
 | 刷新按钮 | `KxRefreshButton` | `Command` + 配色五件套（见 §8.2） |
 | 手机配对按钮 | `KxPairPhoneButton` | `Command` + 配色五件套 |
@@ -457,6 +457,7 @@ int bad = KxRadiusAudit.Scan(root, msg => logger.Warn(msg));
 | `SelectedItem` 绑 `ComboBoxItem` 集合 | 选中项永远对不上，显示空 | `ItemsSource` 给字符串集合 |
 | `KxThemeSwitchButton` 同时绑 `Command` | 与内部动画互相覆盖，"闪一下又变回去" | 只绑 `IsDarkTheme`（TwoWay） |
 | 子类控件不重设 `DefaultStyleKeyProperty` | 继承父类样式键，`Generic.xaml` 里给子类写的样式不生效 | 静态构造里 `OverrideMetadata` |
+| 系统钮/图标钮只设 `Background` 不给 `Template` | WPF 默认 Button 模板由系统主题画 hover chrome，浅蓝会盖掉宿主配的红色/主色（2026-12-03 弹窗 × 目检） | 用库 `TitleBar`，或自带最小 `ControlTemplate`（Border + ContentPresenter + TemplateBinding） |
 
 ---
 
