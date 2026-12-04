@@ -7,6 +7,33 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.4.0（2026-12-04）KxPillButton 状态色块模式 + Auto 形状档自解析 + 多行文字
+
+> 背景：IrisVision V2.18.16「所有按钮换库内 KxPillButton」实拍反馈——
+> ① `WindowPointForm` 的点位格子按业务状态换色（浅黄=选中 / 天蓝=交换起点 / 绿=完成 / 灰=禁用），
+> 换成本控件后宿主原来的 `b.BackColor = 状态色` 全部失效，格子高亮整片消失；
+> ② 格子文字是 `"窗口 N\r\n已禁用"` 两行，旧实现固定 `SingleLine` 把第二行吃掉；
+> ③ `PillShape=Auto` 档在 `KxPillApplier` 有实现、`KxPillButton` 自身没有——
+> Region / InnerPath / StrokePath 三处都按 `_pillShape == Capsule` 布尔判断，Auto 永远走 Rounded。
+
+### `Kaleidoscope.UI.WinForms/KxPillButton.cs`
+
+- **新增 `UseBackColorAsAccent`（状态色块模式）**：为 true 时**常态底色直接取 `BackColor`**、
+  忽略 `Accent`，悬停/按下仍按该底色自动派生（`Lighten 6%` / `Darken 10%`）。
+  适用于"把按钮当会点击的彩色卡片"的宿主（窗口点位格子），宿主的 `BackColor` 赋值原样生效。
+  默认 false（普通按钮继续走 `Accent`）。
+- **禁用态配色分层**：状态色块模式下**保留宿主 `BackColor` 与 `ForeColor`**
+  （格子禁用=灰底浅灰字，语义由宿主决定）；普通模式仍回落系统灰底/灰字。
+- **`OnBackColorChanged` 重绘钩子**：状态色块模式下 `BackColor` 变化即 `Invalidate()`，
+  否则宿主改色后界面不刷新（要等控件被遮住再露出来才变色）。
+- **新增私有 `ResolveCapsule()` 统一形状解析**：`Region`（`ApplyRegion`）、
+  填充路径（`InnerPath`）、描边路径（`StrokePath`）三处共用同一结论——
+  `Capsule`→true、`Rounded`→false、**`Auto` 按"高 ≤44px 且长边/短边 ≤2.2"现算**
+  （口径与 `KxPillApplierOptions.AutoShapeRatio` 一致）。杜绝三处各写一套布尔判断
+  （V1.3.0 的 Region 与绘制路径一致口径，在 Auto 档上同样必须成立）。
+- **多行文字支持**：`Text` 含换行（`\n`）时改用 `TextFormatFlags.WordBreak` 并内缩留白
+  （左右 6px / 上下 4px），单行文本保持原 `SingleLine` 行为不变。
+
 ## V2.6.4（2026-12-03）弹窗系统钮悬停色 + KxIconButton 轻点头动效
 
 > 背景：RFIDPostPro 实机目检——弹窗右上角 × 悬停是系统浅蓝，和宿主的红色关闭语义不搭；

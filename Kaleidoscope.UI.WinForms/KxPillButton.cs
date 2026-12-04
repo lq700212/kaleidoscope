@@ -105,6 +105,15 @@ public class KxPillButton : Button
     private Color _borderColor = Color.Transparent;
     private int _borderWidth;
 
+    // ---- 状态色块模式（V1.4.0）----
+    // 【背景】部分宿主把 Button 当"会点击的彩色卡片"用：窗体上的点位格子按业务状态
+    //   直接把 BackColor 设成浅黄（选中）/天蓝（交换起点）/绿（完成）/灰（禁用）。
+    //   这类控件换成本控件后如果只认 Accent，宿主原来的 `b.BackColor = 状态色`
+    //   全部失效（实拍：WindowPointForm 的格子高亮整片消失）。
+    // 【做法】UseBackColorAsAccent=true 时，常态底色直接取 BackColor，
+    //   悬停/按下仍自动派生；BackColor 变化触发重绘。
+    private bool _useBackColorAsAccent;
+
     // ---- 交互态 ----
     private bool _hovered;
     private bool _pressed;
@@ -141,7 +150,7 @@ public class KxPillButton : Button
             if (Width <= 1 || Height <= 1) return;
             Region? old = null;
             try { old = Region; } catch { }
-            Region = KxRoundPath.OuterRegion(Width, Height, _pillShape == KxPillShape.Capsule, _pillRadius);
+            Region = KxRoundPath.OuterRegion(Width, Height, ResolveCapsule(), _pillRadius);
             try { if (old != null) old.Dispose(); } catch { }
         }
         catch { /* 裁剪失败只影响四角弧，不拦使用 */ }
@@ -249,6 +258,47 @@ public class KxPillButton : Button
     }
 
     /// <summary>
+    /// 状态色块模式（V1.4.0）：为 true 时<b>常态底色直接取 <see cref="Control.BackColor"/></b>，
+    /// 忽略 <see cref="Accent"/>；悬停/按下仍按该底色自动派生。
+    /// <para><b>什么时候用</b>：把按钮当"会点击的彩色卡片"（如窗口点位格子按业务状态换色）。
+    /// 这类控件宿主代码里都是 `b.BackColor = 状态色`，本模式让那些赋值原样生效。</para>
+    /// <para>默认 false（走 Accent，普通按钮用）。</para>
+    /// </summary>
+    public bool UseBackColorAsAccent
+    {
+        get { return _useBackColorAsAccent; }
+        set { _useBackColorAsAccent = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 解析形状档位为"是否胶囊"（<see cref="KxPillShape.Auto"/> 按宽高比现算）：
+    /// 高 ≤44px 且长边/短边 ≤2.2 → 胶囊；否则圆角矩形。
+    /// <para>口径与 <see cref="KxPillApplierOptions.AutoShapeRatio"/> 一致——
+    /// 宽扁长条硬裁胶囊会成椭圆（WindowPointForm 实拍踩过）。</para>
+    /// </summary>
+    private bool ResolveCapsule()
+    {
+        if (_pillShape == KxPillShape.Capsule) return true;
+        if (_pillShape == KxPillShape.Rounded) return false;
+        // Auto：
+        if (Width <= 1 || Height <= 1) return true;   // 尺寸未定时先按胶囊，Resize 后重算
+        int longSide = Math.Max(Width, Height);
+        int shortSide = Math.Min(Width, Height);
+        return Height <= 44 && shortSide > 0 && (double)longSide / shortSide <= 2.2;
+    }
+
+    /// <summary>
+    /// BackColor 变更时重绘（仅状态色块模式下需要——普通模式底色取 Accent，与 BackColor 无关）。
+    /// <para>WindowPointForm 的格子高亮就是 `b.BackColor = 状态色`，
+    /// 没有这个重绘钩子，颜色改了但界面不刷新（要等控件遮住再露出来才变色）。</para>
+    /// </summary>
+    protected override void OnBackColorChanged(EventArgs e)
+    {
+        base.OnBackColorChanged(e);
+        if (_useBackColorAsAccent) Invalidate();
+    }
+
+    /// <summary>
     /// 重刷配色（宿主换肤后调用；V1.3.1 起真正跟随主题，不再是空壳）。
     /// <para>「跟随主题」档（默认）的 <see cref="Accent"/> getter 实时读
     /// <see cref="KxThemeTokens"/>，本方法触发重绘即可拿到新色；「显式注入」档颜色固定，
@@ -308,7 +358,9 @@ public class KxPillButton : Button
 
         // 底色：按下 > 悬停 > 常态；禁用态走系统灰。
         Color back = ResolveBackColor();
-        Color fore = Enabled ? ForeColor : SystemColors.GrayText;
+        // 禁用态文字：普通按钮用系统灰；状态色块模式尊重宿主设的 ForeColor
+        // （WindowPointForm 禁用格子是"灰底 + 浅灰字"宿主自己配好的）。
+        Color fore = Enabled || _useBackColorAsAccent ? ForeColor : SystemColors.GrayText;
 
         // 画底：绘制路径内缩 1px、半径同步少 1（V1.3.0 口径），
         // 与 Region（外扩）配对 → 1px 描边完整落在裁剪区内侧，圆弧平滑无断口。
@@ -316,7 +368,7 @@ public class KxPillButton : Button
         if (rect.Width <= 2 || rect.Height <= 2) return;
 
         using (GraphicsPath path = KxRoundPath.InnerPath(rect,
-            _pillShape == KxPillShape.Capsule, _pillRadius))
+            ResolveCapsule(), _pillRadius))
         {
             // Accent=Transparent 时不填充（描边档），否则填父容器底色会更自然。
             if (back.A > 0)
@@ -331,7 +383,7 @@ public class KxPillButton : Button
                 // 【V1.3.0】描边画在**内缩路径**上（描边完整落在 Region 内侧、
                 // 不会被 1-bit 硬裁出断口）。
                 using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
-                    _pillShape == KxPillShape.Capsule, _pillRadius))
+                    ResolveCapsule(), _pillRadius))
                 using (var pen = new Pen(_borderColor, _borderWidth))
                 {
                     g.DrawPath(pen, strokePath);
@@ -340,9 +392,15 @@ public class KxPillButton : Button
         }
 
         // 文字：居中；禁用态同样居中但用灰字。
-        TextRenderer.DrawText(g, Text, Font, rect, fore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
-            | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        // 【多行支持（V1.4.0）】WindowPointForm 的格子文字是 "窗口 N\r\n已禁用" 这种两行，
+        // 旧实现固定 SingleLine 会把第二行吃掉（只显示"窗口 N"）。
+        // 判定：文本含换行 → WordBreak 多行绘制并内缩留白；否则保持单行（原行为）。
+        bool multiLine = !string.IsNullOrEmpty(Text) && Text.IndexOf('\n') >= 0;
+        Rectangle textRect = multiLine ? Rectangle.Inflate(rect, -6, -4) : rect;
+        TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+            | TextFormatFlags.NoPrefix
+            | (multiLine ? TextFormatFlags.WordBreak : TextFormatFlags.SingleLine);
+        TextRenderer.DrawText(g, Text, Font, textRect, fore, flags);
     }
 
     /// <summary>不画系统背景（底色由 OnPaint 一次画完，避免二次填充导致的闪色）。</summary>
@@ -356,6 +414,20 @@ public class KxPillButton : Button
     /// <summary>解析当前态底色（按下/悬停/常态/禁用）。</summary>
     private Color ResolveBackColor()
     {
+        // 状态色块模式：常态底色 = BackColor（宿主按业务状态设好的色）。
+        // 禁用态**保留 BackColor**（格子禁用=灰底灰字，底色语义由宿主决定），
+        // 只有普通模式才回落系统灰（按钮"变灰"语义）。
+        if (_useBackColorAsAccent)
+        {
+            Color baseColor = BackColor;
+            if (!Enabled) return baseColor;
+            if (_pressed && _pressedBack.HasValue) return _pressedBack.Value;
+            if (_hovered && _hoverBack.HasValue) return _hoverBack.Value;
+            if (_pressed) return Darken(baseColor, 0.10f);
+            if (_hovered) return Lighten(baseColor, 0.06f);
+            return baseColor;
+        }
+
         if (!Enabled) return SystemColors.Control;
         if (_pressed && _pressedBack.HasValue) return _pressedBack.Value;
         if (_hovered && _hoverBack.HasValue) return _hoverBack.Value;
