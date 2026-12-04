@@ -43,8 +43,10 @@
          本项目从 V1.0.0 起，V1.3.1 = 宿主主题桥接可用性 + 控件跟色 + 输入框套壳三修；
          V1.4.0 = KxPillButton 状态色块模式 + Auto 形状档 + 多行文字（IrisVision 反哺）；
          V1.5.0 = 宿主增强控件能力下沉（KxStatusPill / KxGroupCard / KxTitleGlyph /
-         KxDialogChrome + KxPillButton 语义档）。 -->
-    <Version>1.5.0</Version>
+         KxDialogChrome + KxPillButton 语义档）；
+         V1.6.0 = 目录按平台拆分（WinForms/ 子目录）+ KxPillComboBox 数据绑定/占位/滚动
+         + KxDropList 封顶滚动 + KxDropDownRound 圆角外壳（程序集名与命名空间不变）。 -->
+    <Version>1.6.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 </Project>

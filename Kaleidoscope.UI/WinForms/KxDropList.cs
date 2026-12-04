@@ -37,6 +37,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace Kaleidoscope.UI.WinForms;
@@ -48,6 +49,9 @@ public class KxDropList : IDisposable
 {
     /// <summary>选中某一项时触发（参数=项索引）。</summary>
     public event Action<int>? ItemPicked;
+
+    /// <summary>下拉列表关闭时触发（V1.6.0：供外壳转发 DropDownClosed）。</summary>
+    public event EventHandler? Closed;
 
     private readonly List<object> _items = new List<object>();
     private readonly ToolStripDropDown _drop;
@@ -64,6 +68,14 @@ public class KxDropList : IDisposable
     private int _itemHeight = 24;
     private int _selectedIndex = -1;
     private int _hoverIndex = -1;
+
+    // ---- V1.6.0 长列表复用能力 ----
+    /// <summary>最多同时显示多少行（超出滚动）。默认 10 行，约 240px 高。</summary>
+    private int _maxVisibleItems = 10;
+    /// <summary>显示字段名（对象项）。空 = 走 Formatter 或 ToString。</summary>
+    private string? _displayMember;
+    /// <summary>自定义文本格式化（优先级最高）。</summary>
+    private Func<object, string>? _formatter;
 
     /// <summary>构造（不显示）。</summary>
     public KxDropList()
@@ -86,6 +98,14 @@ public class KxDropList : IDisposable
         _drop.DropShadowEnabled = true;
         _drop.Size = new Size(160, 100);
         _drop.Items.Add(_host);
+        // V1.6.0：关闭事件透传给外壳（KxPillComboBox.DropDownClosed）。
+        _drop.Closed += (s, e) =>
+        {
+            EventHandler? h = Closed;
+            if (h != null) h(this, e);
+        };
+        // V1.6.0：窗口级圆角（ToolStripDropDown 自身是直角窗口，面板自绘管不到窗口四角）。
+        KxDropDownRound.ApplyWindowRegion(_drop, _panel, _cornerRadius);
     }
 
     /// <summary>主色（选中行底色）。</summary>
@@ -120,7 +140,13 @@ public class KxDropList : IDisposable
     public int CornerRadius
     {
         get { return _cornerRadius; }
-        set { _cornerRadius = Math.Max(0, value); try { _panel.CornerRadius = value; } catch { } }
+        set
+        {
+            _cornerRadius = Math.Max(0, value);
+            try { _panel.CornerRadius = value; } catch { }
+            // V1.6.0：窗口 Region 跟随半径重算（0 时 RoundRect 退化为直角，四角不裁）。
+            try { KxDropDownRound.ApplyWindowRegion(_drop, _panel, _cornerRadius); } catch { }
+        }
     }
 
     /// <summary>行高（px，默认 24）。</summary>
@@ -132,6 +158,48 @@ public class KxDropList : IDisposable
             _itemHeight = Math.Max(12, value);
             try { _panel.ItemHeight = _itemHeight; } catch { }
             LayoutPanel();
+        }
+    }
+
+    /// <summary>
+    /// 最多同时显示多少行（V1.6.0；超出部分滚动，默认 10）。
+    /// <para>窗口高度 = min(项数, MaxVisibleItems) × ItemHeight + 2px 描边，
+    /// 防止 50 项列表直接撑出屏幕。</para>
+    /// </summary>
+    public int MaxVisibleItems
+    {
+        get { return _maxVisibleItems; }
+        set
+        {
+            _maxVisibleItems = Math.Max(1, value);
+            try { _panel.MaxVisibleItems = _maxVisibleItems; } catch { }
+            LayoutPanel();
+        }
+    }
+
+    /// <summary>
+    /// 显示字段名（V1.6.0；对象项按公共属性/字段取值，空 = ToString）。
+    /// <para>等价于原生 ComboBox 的 DisplayMember，自绘列表不走数据绑定，
+    /// 由 KxPillComboBox 把内层 DisplayMember 透传到这里。</para>
+    /// </summary>
+    public string? DisplayMember
+    {
+        get { return _displayMember; }
+        set
+        {
+            _displayMember = value;
+            try { _panel.DisplayMember = value; } catch { }
+        }
+    }
+
+    /// <summary>自定义文本格式化（V1.6.0；优先级高于 DisplayMember）。</summary>
+    public Func<object, string>? Formatter
+    {
+        get { return _formatter; }
+        set
+        {
+            _formatter = value;
+            try { _panel.Formatter = value; } catch { }
         }
     }
 
@@ -171,7 +239,8 @@ public class KxDropList : IDisposable
         try
         {
             int w = width ?? _host.Size.Width;
-            int rows = Math.Max(1, _items.Count);
+            // V1.6.0：可见行数封顶，超出滚动（否则 50 项列表会撑出屏幕）。
+            int rows = Math.Max(1, Math.Min(_items.Count, _maxVisibleItems));
             int h = rows * _itemHeight + 2;   // +2 = 上下各 1px 描边余量
             _panel.Bounds = new Rectangle(0, 0, Math.Max(4, w), Math.Max(4, h));
             _host.Size = _panel.Size;
@@ -207,9 +276,13 @@ public class KxDropList : IDisposable
         try
         {
             _selectedIndex = idx;
-            Hide();
+            // V1.6.0：先让外壳同步选中值，再关列表——保证宿主收到的事件顺序是
+            // SelectedIndexChanged → SelectionChangeCommitted → DropDownClosed
+            // （与原生 ComboBox 的"值先变、列表后关"一致；旧顺序先 Hide 会让
+            // DropDownClosed 里读到旧值）。
             Action<int>? h = ItemPicked;
             if (h != null) h(idx);
+            Hide();
         }
         catch { }
     }
@@ -238,6 +311,15 @@ public class KxDropList : IDisposable
         private int _selectedIndex = -1;
         private int _hoverIndex = -1;
         private int _cornerRadius = 8;
+        // ---- V1.6.0 滚动与显示字段 ----
+        /// <summary>当前首行索引（滚动位置）。</summary>
+        private int _scrollIndex;
+        /// <summary>最多可见行数（与 KxDropList.MaxVisibleItems 同步）。</summary>
+        private int _maxVisibleItems = 10;
+        /// <summary>显示字段名（对象项）。</summary>
+        private string? _displayMember;
+        /// <summary>自定义文本格式化（优先级最高）。</summary>
+        private Func<object, string>? _formatter;
         private Color _accent = Color.FromArgb(52, 152, 219);
         private Color _backColor = Color.White;
         private Color _foreColor = Color.FromArgb(52, 73, 94);
@@ -257,19 +339,52 @@ public class KxDropList : IDisposable
         {
             _items.Clear();
             if (items != null) _items.AddRange(items);
+            _scrollIndex = 0;   // V1.6.0：换数据集回到顶部
             Invalidate();
         }
 
         public int SelectedIndex
         {
             get { return _selectedIndex; }
-            set { _selectedIndex = value; Invalidate(); }
+            set
+            {
+                _selectedIndex = value;
+                EnsureSelectionVisible();   // V1.6.0：键盘/代码选中自动滚到可见
+                Invalidate();
+            }
         }
 
         public int ItemHeight
         {
             get { return _itemHeight; }
             set { _itemHeight = Math.Max(12, value); Invalidate(); }
+        }
+
+        /// <summary>最多可见行数（V1.6.0）。</summary>
+        public int MaxVisibleItems
+        {
+            get { return _maxVisibleItems; }
+            set { _maxVisibleItems = Math.Max(1, value); Invalidate(); }
+        }
+
+        /// <summary>显示字段名（V1.6.0）。</summary>
+        public string? DisplayMember
+        {
+            get { return _displayMember; }
+            set { _displayMember = value; Invalidate(); }
+        }
+
+        /// <summary>自定义文本格式化（V1.6.0）。</summary>
+        public Func<object, string>? Formatter
+        {
+            get { return _formatter; }
+            set { _formatter = value; Invalidate(); }
+        }
+
+        /// <summary>当前可见行数（项数不足时=项数）。</summary>
+        private int VisibleRows
+        {
+            get { return Math.Max(1, Math.Min(_items.Count, _maxVisibleItems)); }
         }
 
         public int CornerRadius
@@ -309,10 +424,14 @@ public class KxDropList : IDisposable
             }
 
             // 行（自绘；行区整体内缩 1px，不被圆角裁掉）。
+            // V1.6.0：只画可见窗口内的行，滚动位置由 _scrollIndex 决定。
             int rowH = _itemHeight;
-            for (int i = 0; i < _items.Count; i++)
+            int visibleRows = Math.Min(_items.Count, _maxVisibleItems);
+            for (int row = 0; row < visibleRows; row++)
             {
-                Rectangle r = new Rectangle(1, 1 + i * rowH, Width - 2, rowH);
+                int i = _scrollIndex + row;
+                if (i >= _items.Count) break;
+                Rectangle r = new Rectangle(1, 1 + row * rowH, Width - 2, rowH);
                 if (r.Bottom > Height - 1) break;
                 bool selected = i == _selectedIndex;
                 bool hovered = i == _hoverIndex && !selected;
@@ -321,10 +440,22 @@ public class KxDropList : IDisposable
                     using (SolidBrush b = new SolidBrush(selected ? _accent : Blend(_backColor, _accent, 0.12f)))
                         g.FillRectangle(b, r);
                 }
-                TextRenderer.DrawText(g, _items[i]?.ToString() ?? "", Font, r,
+                TextRenderer.DrawText(g, GetItemText(i), Font, r,
                     selected ? Color.White : _foreColor,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter
-                    | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                    | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            }
+
+            // V1.6.0：长列表滚动条（右侧 3px 细条，仅超出时画）。
+            if (_items.Count > visibleRows)
+            {
+                int trackTop = 2;
+                int trackHeight = Math.Max(1, Height - 4);
+                int thumbH = Math.Max(16, trackHeight * visibleRows / _items.Count);
+                int maxScroll = Math.Max(1, _items.Count - visibleRows);
+                int thumbY = trackTop + (trackHeight - thumbH) * _scrollIndex / maxScroll;
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(96, _foreColor)))
+                    g.FillRectangle(b, Width - 5, thumbY, 3, thumbH);
             }
         }
 
@@ -407,14 +538,68 @@ public class KxDropList : IDisposable
             if (idx < 0) idx = 0;
             if (idx >= _items.Count) idx = _items.Count - 1;
             _selectedIndex = idx;
+            EnsureSelectionVisible();   // V1.6.0：键盘移动时跟着滚动
             Invalidate();
+        }
+
+        /// <summary>V1.6.0：保证选中行在可见窗口内（键盘上下/代码选中）。</summary>
+        private void EnsureSelectionVisible()
+        {
+            if (_items.Count == 0 || _selectedIndex < 0) return;
+            int visible = VisibleRows;
+            if (_selectedIndex < _scrollIndex) _scrollIndex = _selectedIndex;
+            else if (_selectedIndex >= _scrollIndex + visible) _scrollIndex = _selectedIndex - visible + 1;
+            int maxScroll = Math.Max(0, _items.Count - visible);
+            if (_scrollIndex < 0) _scrollIndex = 0;
+            if (_scrollIndex > maxScroll) _scrollIndex = maxScroll;
+        }
+
+        /// <summary>V1.6.0：按行滚动（鼠标滚轮）。</summary>
+        private void ScrollBy(int delta)
+        {
+            if (_items.Count <= VisibleRows) return;
+            int maxScroll = Math.Max(0, _items.Count - VisibleRows);
+            int next = Math.Max(0, Math.Min(maxScroll, _scrollIndex + delta));
+            if (next == _scrollIndex) return;
+            _scrollIndex = next;
+            Invalidate();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            int lines = Math.Max(1, SystemInformation.MouseWheelScrollLines);
+            ScrollBy(e.Delta > 0 ? -lines : lines);
         }
 
         private int IndexAt(int y)
         {
-            int idx = (y - 1) / _itemHeight;
+            int row = (y - 1) / _itemHeight;
+            if (row < 0 || row >= VisibleRows) return -1;
+            int idx = _scrollIndex + row;
             if (idx < 0 || idx >= _items.Count) return -1;
             return idx;
+        }
+
+        /// <summary>V1.6.0：取项显示文本（Formatter &gt; DisplayMember &gt; ToString）。</summary>
+        private string GetItemText(int index)
+        {
+            try
+            {
+                object? o = _items[index];
+                if (o == null) return string.Empty;
+                if (_formatter != null) return _formatter(o) ?? string.Empty;
+                if (!string.IsNullOrEmpty(_displayMember))
+                {
+                    Type t = o.GetType();
+                    PropertyInfo? p = t.GetProperty(_displayMember);
+                    if (p != null) return p.GetValue(o, null)?.ToString() ?? string.Empty;
+                    FieldInfo? f = t.GetField(_displayMember);
+                    if (f != null) return f.GetValue(o)?.ToString() ?? string.Empty;
+                }
+                return o.ToString() ?? string.Empty;
+            }
+            catch { return string.Empty; }
         }
     }
 }

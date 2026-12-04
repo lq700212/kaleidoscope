@@ -78,6 +78,16 @@ public class KxPillComboBox : Panel
     /// <summary>上次绘制时的主题版本（零订阅兜底，句柄未建就换肤时补同步）。</summary>
     private int _paintedThemeVersion = -1;
 
+    // ---- V1.6.0 复用能力补齐 ----
+    /// <summary>空选中时的占位提示（灰字；不影响 SelectedItem/Text）。</summary>
+    private string _placeholderText = string.Empty;
+    /// <summary>占位文本颜色；null（默认）= 跟随主题 <see cref="KxToken.HintFg"/>。</summary>
+    private Color? _placeholderColor;
+    /// <summary>下拉列表最多可见行数（默认 8，与原生 ComboBox.MaxDropDownItems 一致）。</summary>
+    private int _maxDropDownItems = 8;
+    /// <summary>对象项的自定义显示文本（null = 走 DisplayMember/ToString）。</summary>
+    private Func<object, string>? _itemFormatter;
+
     /// <summary>内嵌的原生 ComboBox（只承担数据与事件，视觉上隐藏）。</summary>
     private readonly ComboBox _inner;
 
@@ -121,6 +131,8 @@ public class KxPillComboBox : Panel
             Invalidate();                  // 文字变了要重绘外壳
             OnSelectedIndexChanged(EventArgs.Empty);
         };
+        // V1.6.0：数据绑定场景宿主常只订阅 SelectedValueChanged（原生 ComboBox 同款事件）。
+        _inner.SelectedValueChanged += (s, e) => OnSelectedValueChanged(EventArgs.Empty);
         _inner.DrawItem += OnDrawItem;
         Controls.Add(_inner);
 
@@ -196,6 +208,109 @@ public class KxPillComboBox : Panel
         }
     }
 
+    // ────────────── V1.6.0 数据绑定转发（原生 ComboBox 同款语义）──────────────
+
+    /// <summary>
+    /// 数据源（V1.6.0：转发内层 ComboBox）。
+    /// <para>支持 List&lt;T&gt; / DataTable / BindingSource 等常规数据源；设置后由
+    /// <see cref="DisplayMember"/> 决定显示文本、<see cref="ValueMember"/> 决定
+    /// <see cref="SelectedValue"/> 的取值字段。纯手工 Add 项时不要设本属性。</para>
+    /// </summary>
+    [Browsable(false)]
+    public object? DataSource
+    {
+        get { return _inner.DataSource; }
+        set { _inner.DataSource = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 显示字段名（V1.6.0：转发内层 ComboBox，并同步到自绘列表）。
+    /// <para>对象项（如 <c>List&lt;PlcDevice&gt;</c>）只设 DataSource 不设本属性时，
+    /// 默认显示对象的 ToString()（通常是类型名），业务上基本都要设。</para>
+    /// </summary>
+    [Browsable(false)]
+    public string? DisplayMember
+    {
+        get { return _inner.DisplayMember; }
+        set
+        {
+            // 原生 ComboBox.DisplayMember 是非空合同（null 会抛/警告），空串才是"清除"。
+            _inner.DisplayMember = value ?? string.Empty;
+            if (_dropList != null) _dropList.DisplayMember = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>取值字段名（V1.6.0：转发内层 ComboBox，配合 <see cref="SelectedValue"/>）。</summary>
+    [Browsable(false)]
+    public string? ValueMember
+    {
+        get { return _inner.ValueMember; }
+        set { _inner.ValueMember = value ?? string.Empty; }
+    }
+
+    /// <summary>
+    /// 选中值（V1.6.0：转发内层 ComboBox）。
+    /// <para>按 <see cref="ValueMember"/> 指定的字段取值；未设 ValueMember 时等价于
+    /// <see cref="SelectedItem"/>。数据绑定场景下业务代码通常只读写本属性。</para>
+    /// </summary>
+    [Browsable(false)]
+    public object? SelectedValue
+    {
+        get { return _inner.SelectedValue; }
+        set { _inner.SelectedValue = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 项显示文本的自定义格式化（V1.6.0；优先级高于 DisplayMember）。
+    /// <para>外壳文字与自绘列表项共用同一条格式化链，宿主不必两处各写一份。</para>
+    /// </summary>
+    [Browsable(false)]
+    public Func<object, string>? ItemFormatter
+    {
+        get { return _itemFormatter; }
+        set
+        {
+            _itemFormatter = value;
+            if (_dropList != null) _dropList.Formatter = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 取某一项的显示文本（V1.6.0；ItemFormatter &gt; DisplayMember &gt; ToString）。
+    /// <para>语义与原生 <c>ComboBox.GetItemText(object)</c> 一致，宿主自绘/导出时可直接用。</para>
+    /// </summary>
+    public string GetItemText(object? item)
+    {
+        if (item == null) return string.Empty;
+        try
+        {
+            if (_itemFormatter != null) return _itemFormatter(item) ?? string.Empty;
+            return _inner.GetItemText(item) ?? string.Empty;
+        }
+        catch { return item.ToString() ?? string.Empty; }
+    }
+
+    /// <summary>批量加项期间挂起重绘/布局（V1.6.0：转发内层 ComboBox，与 BeginUpdate 成对）。</summary>
+    public void BeginUpdate() { _inner.BeginUpdate(); }
+
+    /// <summary>结束批量加项并一次性重绘（V1.6.0）。</summary>
+    public void EndUpdate()
+    {
+        _inner.EndUpdate();
+        Invalidate();
+    }
+
+    /// <summary>按文本前缀查找首个匹配项索引（V1.6.0：转发内层 ComboBox；-1 = 未找到）。</summary>
+    public int FindString(string s) { return _inner.FindString(s); }
+
+    /// <summary>按文本前缀查找指定起点之后的匹配项（V1.6.0）。</summary>
+    public int FindString(string s, int startIndex) { return _inner.FindString(s, startIndex); }
+
+    /// <summary>按文本完全匹配查找项索引（V1.6.0；-1 = 未找到）。</summary>
+    public int FindStringExact(string s) { return _inner.FindStringExact(s); }
+
     /// <summary>
     /// 底色（V1.3.1 新增：转发内层 ComboBox）。
     /// <para>【为什么要 override】内层 ComboBox 是真正绘制文字与下拉内容的控件，
@@ -260,6 +375,9 @@ public class KxPillComboBox : Panel
                 base.ForeColor = fore;
                 if (_inner != null) _inner.ForeColor = fore;
             }
+            // V1.6.0：已创建的自绘下拉列表也要跟着换肤（旧版只在创建/SyncDropListStyle 时取色，
+            // 深色切换后再次展开仍是旧色）。
+            SyncDropListStyle();
         }
         catch { /* 换肤失败保持现状，不影响下拉交互 */ }
     }
@@ -327,13 +445,40 @@ public class KxPillComboBox : Panel
     /// <summary>下拉打开时触发（宿主可用；内部也会给系统列表套圆角）。</summary>
     public event EventHandler? DropDownOpened;
 
+    /// <summary>下拉列表关闭时触发（V1.6.0；内层系统列表与自绘圆角列表共用本事件）。</summary>
+    public event EventHandler? DropDownClosed;
+
     /// <summary>选中项变化事件（转发内层 ComboBox）。</summary>
     public event EventHandler? SelectedIndexChanged;
+
+    /// <summary>选中值变化事件（V1.6.0：转发内层 ComboBox，数据绑定场景常用）。</summary>
+    public event EventHandler? SelectedValueChanged;
+
+    /// <summary>
+    /// 用户提交选中（V1.6.0）：在自绘列表里点选或回车确认后触发。
+    /// <para>与 <see cref="SelectedIndexChanged"/> 的区别同原生 ComboBox：
+    /// 代码赋值也会触发后者，只有"用户确认"才触发本事件。</para>
+    /// </summary>
+    public event EventHandler? SelectionChangeCommitted;
 
     /// <summary>选中项变化事件的对外触发点（供内部转发使用）。</summary>
     protected virtual void OnSelectedIndexChanged(EventArgs e)
     {
         EventHandler? h = SelectedIndexChanged;
+        if (h != null) h(this, e);
+    }
+
+    /// <summary>选中值变化事件的对外触发点（V1.6.0）。</summary>
+    protected virtual void OnSelectedValueChanged(EventArgs e)
+    {
+        EventHandler? h = SelectedValueChanged;
+        if (h != null) h(this, e);
+    }
+
+    /// <summary>用户提交选中事件的对外触发点（V1.6.0）。</summary>
+    protected virtual void OnSelectionChangeCommitted(EventArgs e)
+    {
+        EventHandler? h = SelectionChangeCommitted;
         if (h != null) h(this, e);
     }
 
@@ -412,6 +557,72 @@ public class KxPillComboBox : Panel
         set { _dropDownRadius = Math.Max(0, value); }
     }
     private int _dropDownRadius = 8;
+
+    /// <summary>
+    /// 下拉列表最多同时显示多少行（V1.6.0；默认 8，与原生 ComboBox 一致）。
+    /// <para>超出部分由自绘列表滚动（右侧 3px 细滚动条 + 鼠标滚轮），
+    /// 不会把 50 项列表直接撑出屏幕。</para>
+    /// </summary>
+    public int MaxDropDownItems
+    {
+        get { return _maxDropDownItems; }
+        set
+        {
+            _maxDropDownItems = Math.Max(1, value);
+            if (_dropList != null) _dropList.MaxVisibleItems = _maxDropDownItems;
+        }
+    }
+
+    /// <summary>
+    /// 下拉列表高度（V1.6.0；像素口径，按行高换算成 <see cref="MaxDropDownItems"/>）。
+    /// <para>提供该属性是为了让原生 <c>cmb.DropDownHeight = 200</c> 的宿主代码
+    /// 直接编译通过、行为近似（原生是像素高度，本控件最终按整行对齐）。</para>
+    /// </summary>
+    public int DropDownHeight
+    {
+        get { return _maxDropDownItems * Math.Max(1, _inner.ItemHeight); }
+        set
+        {
+            int rowH = Math.Max(1, _inner.ItemHeight);
+            MaxDropDownItems = Math.Max(1, (value + rowH - 1) / rowH);
+        }
+    }
+
+    /// <summary>
+    /// 空选中时显示的占位提示（V1.6.0；灰字，不改变 SelectedItem/Text）。
+    /// <para>典型用法：<c>cmb.SelectedIndex = -1; cmb.PlaceholderText = "请选择设备";</c></para>
+    /// </summary>
+    public string PlaceholderText
+    {
+        get { return _placeholderText; }
+        set { _placeholderText = value ?? string.Empty; Invalidate(); }
+    }
+
+    /// <summary>占位文本颜色（V1.6.0；null = 跟随主题 <see cref="KxToken.HintFg"/>）。</summary>
+    public Color? PlaceholderColor
+    {
+        get { return _placeholderColor; }
+        set { _placeholderColor = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 下拉列表当前是否展开（V1.6.0）。
+    /// <para>getter 以自绘列表窗口的真实可见状态为准；setter 等价于
+    /// 打开/关闭下拉（原生 ComboBox 同款语义）。</para>
+    /// </summary>
+    public bool DroppedDown
+    {
+        get
+        {
+            try { return _dropList != null && _dropList.DropDown.Visible; }
+            catch { return false; }
+        }
+        set
+        {
+            if (value) OpenDropList();
+            else if (_dropList != null) _dropList.Hide();
+        }
+    }
 
     /// <summary>内嵌原生 ComboBox（宿主偶尔需要直接操作时用；一般不需要）。</summary>
     [Browsable(false)]
@@ -577,6 +788,10 @@ public class KxPillComboBox : Panel
             EnsureDropList();
             // 显式判空：EnsureDropList 内部可能因异常返回 null，编译器也靠这句收窄可空性。
             if (_dropList == null) return;
+            // V1.6.0：显示文本链路与可见行数每次展开都同步（数据绑定/对象项/宿主改属性都靠它）。
+            _dropList.DisplayMember = DisplayMember;
+            _dropList.Formatter = _itemFormatter;
+            _dropList.MaxVisibleItems = _maxDropDownItems;
             _dropList.SetItems(_inner.Items.Cast<object>().ToList());
             _dropList.SelectedIndex = _inner.SelectedIndex;
             // 选中回调：改内层 SelectedIndex → 触发 SelectedIndexChanged → 宿主回调。
@@ -590,7 +805,11 @@ public class KxPillComboBox : Panel
     /// <summary>自绘列表选中回调 → 同步内层选中项。</summary>
     private void OnDropListPicked(int idx)
     {
-        try { _inner.SelectedIndex = idx; }   // 触发 SelectedIndexChanged → 宿主回调
+        try
+        {
+            _inner.SelectedIndex = idx;   // 触发 SelectedIndexChanged → 宿主回调
+            OnSelectionChangeCommitted(EventArgs.Empty);   // V1.6.0：用户确认语义
+        }
         catch { }
     }
 
@@ -608,7 +827,13 @@ public class KxPillComboBox : Panel
             BorderColor = BorderColor,
             CornerRadius = _dropDownRadius > 0 ? _dropDownRadius : 8,
             ItemHeight = Math.Max(18, _inner.ItemHeight + 2),
+            // V1.6.0：数据绑定显示字段 / 自定义格式化 / 可见行数封顶
+            MaxVisibleItems = _maxDropDownItems,
+            DisplayMember = DisplayMember,
+            Formatter = _itemFormatter,
         };
+        // V1.6.0：自绘列表关闭 → 外壳 DropDownClosed（宿主可监听）。
+        _dropList.Closed += OnDropDownClosed;
     }
 
     /// <summary>把外观参数同步到自绘列表（换肤/改色后调用）。</summary>
@@ -627,11 +852,16 @@ public class KxPillComboBox : Panel
     }
 
     /// <summary>
-    /// 下拉列表关闭后的收尾（外壳已自绘，无需额外处理）。
+    /// 下拉列表关闭后的收尾（V1.6.0 起同时透传宿主 DropDownClosed 事件）。
     /// </summary>
     private void OnDropDownClosed(object? sender, EventArgs e)
     {
-        // 内层始终保持在下方（列表宽度依赖它），这里无需挪动。
+        try
+        {
+            EventHandler? h = DropDownClosed;
+            if (h != null) h(this, e);
+        }
+        catch { /* 宿主回调异常不阻断关闭链路 */ }
     }
 
     /// <summary>
@@ -666,7 +896,9 @@ public class KxPillComboBox : Panel
         using (GraphicsPath path = KxRoundPath.InnerPath(rect,
             _pillShape == KxPillShape.Capsule, _pillRadius, 0))
         {
-            using (SolidBrush brush = new SolidBrush(Enabled ? BackColor : SystemColors.Control))
+            // V1.6.0：禁用底改跟主题（旧版用 SystemColors.Control，深色主题下是一块浅灰补丁）。
+            Color fillColor = Enabled ? BackColor : KxThemeTokens.Get(KxToken.InputReadOnlyBg);
+            using (SolidBrush brush = new SolidBrush(fillColor))
             {
                 g.FillPath(brush, path);
             }
@@ -679,13 +911,21 @@ public class KxPillComboBox : Panel
         }
 
         // 选中项文字（左侧内缩 8px，右侧给箭头留 24px）。
-        string text = _inner.SelectedItem?.ToString() ?? "";
+        // V1.6.0：走 GetItemText（ItemFormatter > DisplayMember > ToString）；
+        // 空选中且有占位文本时画灰色提示（不影响 SelectedItem/Text）。
+        string text = GetItemText(_inner.SelectedItem);
+        bool isPlaceholder = string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(_placeholderText);
+        if (isPlaceholder) text = _placeholderText;
         if (!string.IsNullOrEmpty(text))
         {
+            Color textColor = !Enabled ? KxThemeTokens.Get(KxToken.Muted)
+                            : isPlaceholder ? (_placeholderColor ?? KxThemeTokens.Get(KxToken.HintFg))
+                            : ForeColor;
             Rectangle textRect = new Rectangle(8, 0, Math.Max(0, rect.Width - 32), rect.Height);
-            TextRenderer.DrawText(g, text, Font, textRect, Enabled ? ForeColor : SystemColors.GrayText,
+            TextRenderer.DrawText(g, text, Font, textRect, textColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter
-                | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
+                | TextFormatFlags.EndEllipsis);
         }
 
         // 自绘箭头（小三角，垂直居中）。
@@ -698,7 +938,7 @@ public class KxPillComboBox : Panel
         int cx = rect.Right - 14;
         int cy = rect.Height / 2;
         int w = 5, h = 3;
-        using (SolidBrush brush = new SolidBrush(Enabled ? ArrowColor : SystemColors.GrayText))
+        using (SolidBrush brush = new SolidBrush(Enabled ? ArrowColor : KxThemeTokens.Get(KxToken.Muted)))
         {
             g.FillPolygon(brush, new Point[]
             {
@@ -722,10 +962,10 @@ public class KxPillComboBox : Panel
             {
                 e.Graphics.FillRectangle(back, e.Bounds);
             }
-            string text = _inner.Items[e.Index]?.ToString() ?? "";
+            string text = GetItemText(_inner.Items[e.Index]);
             TextRenderer.DrawText(g, text, Font, e.Bounds, selected ? Color.White : ForeColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter
-                | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
         catch { /* 单项绘制失败不阻断列表 */ }
     }

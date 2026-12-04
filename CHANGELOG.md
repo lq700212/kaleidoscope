@@ -7,6 +7,71 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.6.0（2026-12-04）目录按平台重构 + 下拉框能力补强 + `KxDropDownRound`
+
+> 背景：宿主反复出现"下拉选择框重做也做不出圆角"的诉求——原生 ComboBox 的编辑区/箭头/
+> 焦点框全是系统绘制，Region 裁不动；自绘复杂下拉（多列/勾选/富项）就算内容面板画圆了，
+> 外层 `ToolStripDropDown` 窗口仍是直角。本轮把这两类能力一次性补进库，并顺手把
+> `Kaleidoscope.UI` 按平台拆成 `WinForms/` 与 `WPF/` 两个子目录（引用方只改 csproj 路径）。
+
+### 目录重构（破坏性仅限 csproj 路径）
+
+- **新结构**：`Kaleidoscope.UI/` 成为跨平台 UI 控件库总目录，下分：
+  - `Kaleidoscope.UI/WinForms/` → 程序集 `Kaleidoscope.UI.WinForms`
+  - `Kaleidoscope.UI/WPF/` → 程序集 `Kaleidoscope.UI`
+- **不变**：程序集名、命名空间、类型名、`using`、目标框架裁剪属性
+  （`KaleidoscopeWinFormsTargetFrameworks` / `KaleidoscopeUITargetFrameworks`）全部保持原样。
+- **引用方迁移**（只改 `ProjectReference` 一行）：
+  - 旧 `...\Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj`
+    → 新 `...\Kaleidoscope.UI\WinForms\Kaleidoscope.UI.WinForms.csproj`
+  - 旧 `...\Kaleidoscope.UI\Kaleidoscope.UI.csproj`
+    → 新 `...\Kaleidoscope.UI\WPF\Kaleidoscope.UI.csproj`
+- 新增 `Kaleidoscope.UI/README.md` 作平台导航 + 迁移清单；两个平台 README 路径同步更新。
+
+### `KxPillComboBox` 补强（只追加，不改既有签名与默认视觉）
+
+- **占位提示**：`PlaceholderText` / `PlaceholderColor`（未选中时显示，不影响 `Text`）。
+- **数据绑定**：`DataSource` / `DisplayMember` / `ValueMember` / `SelectedValue`，
+  以及配套 `SelectedValueChanged` 事件——宿主可以直接把它当原生 ComboBox 用。
+- **项数封顶**：`MaxDropDownItems`（默认 **8**，对齐原生 ComboBox）/ `DropDownHeight` /
+  `DroppedDown` 读写；超出后弹出列表内部滚动，不再无限拉长。
+- **常用 API**：`BeginUpdate` / `EndUpdate` / `FindString` / `FindStringExact` / `GetItemText`
+  （显示文本统一走 `ItemFormatter > DisplayMember > ToString()` 链）。
+- **事件补齐**：`DropDownClosed` / `SelectedValueChanged` / `SelectionChangeCommitted`。
+- **禁用态跟主题**：底色 `InputReadOnlyBg`、文字与箭头 `Muted`（旧版 `SystemColors`
+  在深色主题下是一块浅灰补丁）；展开中切换主题，已创建的列表同步换色。
+
+### `KxDropList` 补强
+
+- `MaxVisibleItems`（默认 10）：行数封顶 + 面板内滚动（`_scrollIndex` / `VisibleRows` /
+  `EnsureSelectionVisible` / `ScrollBy` / 滚轮），右侧 3px 滚动条。
+- `DisplayMember` / `Formatter` / `GetItemText`：数据对象直接入列表。
+- `EndEllipsis`：长文本按可用宽度省略。
+- `Closed` 事件：向 `KxPillComboBox.DropDownClosed` 透传。
+- 窗口级圆角：构造与 `CornerRadius` 变化时调用 `KxDropDownRound.ApplyWindowRegion`。
+- **事件顺序修正**：先触发 `ItemPicked` 再 `Hide()`，保证宿主收到
+  `SelectedIndexChanged → SelectionChangeCommitted → DropDownClosed`（与原生一致，
+  旧顺序在 `DropDownClosed` 里读到的还是旧值）。
+
+### 新增 `KxDropDownRound`（下沉自 HJVision `SubClass/DropDownRound.cs`）
+
+- `Apply(drop, content, radius96)`：窗口 Region 裁四角 + 面板圆角底 + AA 描边（自动配色）。
+- `Apply(drop, content, radius96, scale, fill, border)`：显式配色档。
+- `ApplyWindowRegion(drop, content, radius96)`：只裁窗口四角（内容已自绘的列表用）。
+- `RefreshTheme(content)`：主题切换后刷新填充/描边。
+- 实现要点：Region 与 `KxRoundPath` 同源；`Opened` / `SizeChanged` 重设 Region；
+  半径按 96DPI × `DeviceDpi` 缩放；参数存 `ConditionalWeakTable`（不占 `Panel.Tag`、幂等）；
+  主题订阅在 `Disposed` 精确退订。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WinForms/Kaleidoscope.UI.WinForms.csproj`：**0 警告 0 错误**
+  （net472 + net8.0-windows 双目标）。
+- 临时 WinForms 探针 **29 项断言全 PASS**：数据绑定读写、`FindString*`、占位、禁用态、
+  20 项封顶 8 行（实测 `h=162=8×20+2`）、`KxDropDownRound` Region 跟随尺寸、深浅主题切换
+  （含展开中列表跟色 / 深色禁用底）、滚动钳到 `maxScroll=12`、命中点选第 3 行、
+  事件顺序 `ValueChanged,IndexChanged,Committed,Closed`、三张截图目检。
+
 ## V1.5.0（2026-12-04）WinForms 能力下沉：状态胶囊 + 组框卡 + 图标族 + 弹窗外壳挂件
 
 > 背景：HJVision V4.4.x 里自研的四件增强控件（`ThemeStatusPill` / `ThemePillButton` /

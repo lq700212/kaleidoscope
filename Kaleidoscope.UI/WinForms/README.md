@@ -21,7 +21,7 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 - **大容器不能裁**：布局容器（Panel / TableLayoutPanel）裁成胶囊后，
   整窗会被一个巨大圆弧切开、内容被切掉一块。
 
-## 内容清单（V1.1.0，V1.5.0 增补）
+## 内容清单（V1.1.0，V1.5.0 / V1.6.0 增补）
 
 | 类 | 干什么 | 典型用法 |
 | --- | --- | --- |
@@ -29,14 +29,15 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxPillButton` | 自绘胶囊按钮（可换肤/描边/悬停态/**语义档 Variant**） | 主按钮、次按钮、OK/NG 语义按钮 |
 | `KxPillPanel` | 自绘圆角/胶囊色块（+文字） | OK/NG 徽标、状态胶囊 |
 | `KxPillDisplay` | 自绘圆角**只读**展示框 | 扫码枪 SN 显示框、只读参数位 |
-| `KxPillComboBox` | 自绘圆角下拉框（**自绘箭头**） | 型号/参数下拉 |
+| `KxPillComboBox` | 自绘圆角下拉框（自绘箭头 + **数据绑定/占位提示/项数封顶滚动**） | 型号/参数下拉 |
 | `KxPillInput` | 自绘圆角输入框（外壳自绘 + 内嵌原生 TextBox） | 登录框、配置输入框 |
 | `KxPillApplier` | 批量圆角应用器（给纯色控件裁 Region） | 一次调用给整窗套圆角 |
 | `KxPillInputConverter` | 运行时给原生 TextBox **套壳** | 不想改 Designer 的宿主 |
 | `KxRoundForm` | 圆角弹窗基类（无边框 + 自绘标题栏 + 三系统钮） | 所有弹窗的基类 |
 | `KxCloseButton` | 自绘关闭按钮（✕ 自绘两条对角线，**悬停整块变红**） | 圆角弹窗右上角 |
 | `KxTopCornerRegion` | 给标题栏套"顶部两角圆"的 Region | 圆角弹窗的标题栏 |
-| `KxDropList` | **自绘圆角下拉列表**（ToolStripDropDown + 全自绘行） | 圆角下拉的弹出列表 |
+| `KxDropList` | **自绘圆角下拉列表**（ToolStripDropDown + 全自绘行 + 滚动条） | 圆角下拉的弹出列表 |
+| `KxDropDownRound` | **给任意 `ToolStripDropDown` 套圆角外壳**（窗口 Region + 可选 AA 描边） | 自绘复杂下拉（多列/勾选/富项） |
 | `KxPillLabel` | **自绘圆角/胶囊色块标签**（继承 Label） | OK/NG 徽标、状态灯 |
 | `KxStatusPill` | **语义状态胶囊**（圆点+文字+自动量宽；配方 A 铺父底 / 配方 B 叠图硬裁） | 运行状态、通讯状态、NG 原因 |
 | `KxGroupCard` | **组框卡**（圆角面板 + 悬浮胶囊标题，标题挂父容器跨边框） | 配置页分组、看板分区 |
@@ -80,8 +81,6 @@ Region 裁不动、UserPaint 也盖不住。实测的四条硬伤：
 **外壳模式下内层 ComboBox 只承担数据与事件**，下列成员全部转发，宿主零改动：
 `Items` / `SelectedIndex` / `SelectedItem` / `SelectedText` / `DropDownStyle` /
 `DropDownWidth` / `ItemHeight` / `FormattingEnabled` / `SelectedIndexChanged`。
-
-## 弹窗圆角的标准做法（照抄即可）
 
 ## 形状自动分档（`KxPillShape.Auto`，推荐批量套圆角时用）
 
@@ -143,7 +142,7 @@ KxTopCornerRegion.Apply(pnlHeader, 14);        // 标题栏顶部两角圆
 
 ```xml
 <!-- 老式 csproj（net472）：ProjectReference 会自动挑 net472 产物 -->
-<ProjectReference Include="..\ThirdParty\kaleidoscope\Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj">
+<ProjectReference Include="..\ThirdParty\kaleidoscope\Kaleidoscope.UI\WinForms\Kaleidoscope.UI.WinForms.csproj">
   <Project>{22222222-3333-4444-5555-666666666666}</Project>
   <Name>Kaleidoscope.UI.WinForms</Name>
 </ProjectReference>
@@ -179,6 +178,13 @@ var input = new KxPillInput { PlaceholderText = "请输入序列号" };
 var cmb = new KxPillComboBox { Location = ..., Size = ... };   // DropDownList 语义
 cmb.Items.Add("Left"); cmb.SelectedIndex = 0;
 string picked = cmb.Text;                                        // V1.3.1 起可用
+
+// V1.6.0：数据绑定 + 占位 + 项数封顶（完整清单见下方 V1.6.0 小节）
+cmb.DataSource = deviceList;
+cmb.DisplayMember = "Name";
+cmb.ValueMember = "Id";
+cmb.PlaceholderText = "请选择设备";
+cmb.MaxDropDownItems = 8;
 ```
 
 ### ③ 宿主有自己的调色板？接主题桥（V1.3.1，必读）
@@ -213,6 +219,103 @@ private static void SyncKxTokens(bool dark)
 3. **`InputBg` 必须是实底**：`TextBox`/`ComboBox` 不支持透明底色，给 `Color.Transparent`
    会被库退回 `SystemColors.Window`（防御已内置，但视觉会与宿主不一致）。
 
+
+## V1.6.0 下拉框增强 + `KxDropDownRound`（圆角外壳通用化）
+
+> 背景：宿主（HJVision）里"判定名单/触发字配置"这类复杂下拉是自绘
+> `ToolStripDropDown + ToolStripControlHost + Panel`，面板画得再圆，外层 ToolStrip
+> 窗口仍是直角矩形。V1.6.0 把这段圆角外壳能力通用化入库存为 `KxDropDownRound`，
+> 同时把 `KxPillComboBox` / `KxDropList` 补齐到"能直接替换原生 ComboBox"的程度。
+
+### `KxPillComboBox` 新增能力（只追加，不改既有签名与默认外观）
+
+```csharp
+var cmb = new KxPillComboBox { Width = 320, Height = 34 };
+
+// ① 数据绑定（与原生 ComboBox 同语义）
+cmb.DataSource    = deviceList;
+cmb.DisplayMember = "Name";
+cmb.ValueMember   = "Id";
+cmb.SelectedValue = "dev2";          // 业务只读写 ValueMember
+
+// ② 占位提示（SelectedIndex = -1 时显示，不影响 Text）
+cmb.PlaceholderText  = "请选择设备";
+cmb.PlaceholderColor = KxThemeTokens.Get(KxToken.HintFg);
+
+// ③ 项数封顶（默认 8，对齐原生 ComboBox；超出后列表内滚动）
+cmb.MaxDropDownItems = 8;
+cmb.DropDownHeight   = 0;            // 0 = 按 ItemHeight × MaxDropDownItems 自动算
+
+// ④ 批量填充与查找
+cmb.BeginUpdate();
+foreach (var x in source) cmb.Items.Add(x);
+cmb.EndUpdate();
+int i = cmb.FindStringExact("设备三");
+int j = cmb.FindString("设备");
+
+// ⑤ 事件（顺序与原生一致：SelectedIndexChanged → SelectionChangeCommitted → DropDownClosed）
+cmb.SelectedIndexChanged    += (s, e) => { };
+cmb.SelectedValueChanged    += (s, e) => { };
+cmb.SelectionChangeCommitted += (s, e) => { };
+cmb.DropDownClosed          += (s, e) => { };
+```
+
+显示文本统一走 `ItemFormatter > DisplayMember > ToString()` 链（`ItemFormatter` 是新增的
+自定义格式化钩子，优先级最高）。**禁用态配色改跟主题**：底色 `InputReadOnlyBg`、
+文字/箭头 `Muted`（旧版用 `SystemColors`，深色主题下会是一块浅灰补丁）。
+
+### `KxDropList` 新增能力（`KxPillComboBox` 的弹出列表，也可单独用）
+
+- `MaxVisibleItems`（默认 **10**）：超出后列表高度封顶，面板内滚动，不再随项数无限拉长。
+- `DisplayMember` / `Formatter`：数据对象直接入列表，显示文本自动解析。
+- `Closed` 事件：透传给 `KxPillComboBox.DropDownClosed`。
+- 右侧 3px 滚动条 + 滚轮滚动 + 键盘选中项自动滚入视野（`EnsureSelectionVisible`）。
+- 窗口级圆角：`KxDropDownRound.ApplyWindowRegion` 已内置，四角不再是直角。
+
+### `KxDropDownRound`：任意 `ToolStripDropDown` 的圆角外壳
+
+| 入口 | 用途 |
+| --- | --- |
+| `Apply(drop, content, radius96)` | 窗口 Region 裁角 + 面板圆角底 + AA 描边（自动配色） |
+| `Apply(drop, content, radius96, scale, fill, border)` | 同上，宿主显式指定配色 |
+| `ApplyWindowRegion(drop, content, radius96)` | **只裁窗口四角**（内容已自绘的列表用，避免重复画底） |
+| `RefreshTheme(content)` | 主题切换后刷新填充/描边（挂了自动订阅的控件无需手动调） |
+
+```csharp
+// 复杂下拉：宿主自己拼内容面板
+var drop = new ToolStripDropDown { AutoSize = false, Padding = Padding.Empty };
+var panel = new Panel { Dock = DockStyle.Fill };
+var host = new ToolStripControlHost(panel) { Margin = Padding.Empty, Padding = Padding.Empty };
+drop.Items.Add(host);
+KxDropDownRound.Apply(drop, panel, 8);   // 窗口四角 + 面板描边一次到位
+```
+
+**五个实现要点**（读源码前先知道）：
+
+1. **Region 是 1-bit 硬裁剪，AA 描边要内缩 1px** —— 裁窗口四角靠 Region（唯一能透出下层的手段），
+   视觉平滑靠面板内缩 1px 的 AA 描边，两者半径同源（`KxRoundPath`）。
+2. **尺寸在 `Opened` / `SizeChanged` 重设** —— Show 之后 ToolStrip 会重算尺寸，构造期设一次不够。
+3. **半径按 96DPI 设计值 × DPI 缩放** —— `scale` 传 0 自动读 `content.DeviceDpi`。
+4. **弱键表存参数（`ConditionalWeakTable`）** —— 不占 `Panel.Tag`，控件释放即回收，重复 Apply 幂等。
+5. **主题订阅在 `Disposed` 精确退订** —— 静态 `KxThemeTokens.Changed` 不根住已释放控件。
+
+### 目录重构（引用方只改 csproj 一行）
+
+WinForms 工程从 `Kaleidoscope.UI.WinForms/` 移入 `Kaleidoscope.UI/WinForms/`
+（WPF 工程同步移入 `Kaleidoscope.UI/WPF/`），**程序集名与命名空间不变**：
+
+```xml
+<!-- 旧：..\ThirdParty\kaleidoscope\Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj -->
+<ProjectReference Include="..\ThirdParty\kaleidoscope\Kaleidoscope.UI\WinForms\Kaleidoscope.UI.WinForms.csproj" />
+```
+
+### 验收记录（2026-12-04，临时 WinForms 探针）
+
+29 项断言全 PASS：DataBinding 读写/`DisplayMember`/`ValueMember`、`FindString*`、占位提示、
+禁用态、20 项封顶 8 行（实测 `h=162=8×20+2`）、`KxDropDownRound` Region 跟随尺寸、
+深浅主题切换（含展开中列表跟色、深色禁用底 = `InputReadOnlyBg`）、滚动钳到 maxScroll、
+命中点选第 3 行、**事件顺序 = `ValueChanged,IndexChanged,Committed,Closed`**、
+三张截图目检（浅色/深色/展开中换肤）。
 
 ## V1.5.0 能力下沉：状态胶囊 / 组框卡 / 图标族 / 弹窗外壳挂件
 
@@ -276,12 +379,13 @@ var label = new KxPillButton { Text = "只读标签", AutoLabel = true }; // 无
 3. **布局容器不裁**（Panel / TableLayoutPanel / FlowLayoutPanel / GroupBox / TabControl）。
    要圆角的面板请显式用 `KxPillPanel`。
 
-## 已知限制（V1.5.0）
+## 已知限制（V1.6.0）
 
 - **`KxPillComboBox` 只支持 `DropDownList` 语义**（纯选择、不可输入）。内层原生
   `ComboBox` 被藏在 (-10,-10) 且仅 1×1，无法承担文本输入；宿主需要"可输入下拉"
   （如型号模糊匹配）时继续用原生 `ComboBox` + `KxPillInputConverter` 的圆角输入框，
-  或在窗体层自己做组合控件。
+  或在窗体层自己做组合控件。数据绑定（`DataSource/DisplayMember/ValueMember/SelectedValue`）
+  已支持，但同样只在选择语义下有效。
 - **`KxPillInputConverter` 不处理多行 `TextBox`**（保留原生边框与滚动行为），
   也不处理 `Sunny.UI.UITextBox` 这类复合控件（其内部是 `UIEdit`，套壳会打架）。
 - **`KxPillButton` 的 Tag 语义档是"兼容读取"不是新契约**（V1.5.0 起）：
@@ -308,9 +412,9 @@ var label = new KxPillButton { Text = "只读标签", AutoLabel = true }; // 无
 ```powershell
 # 老式 csproj 也行（MSBuild）
 & "D:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe" `
-  Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj /p:Configuration=Debug /t:Build /nologo /v:m
+  Kaleidoscope.UI\WinForms\Kaleidoscope.UI.WinForms.csproj /p:Configuration=Debug /t:Build /nologo /v:m
 # 或 dotnet build（SDK 风格多目标 net472 + net8.0-windows）
-dotnet build Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj --nologo
+dotnet build Kaleidoscope.UI\WinForms\Kaleidoscope.UI.WinForms.csproj --nologo
 ```
 
 **多目标坑位**：`LangVersion` 必须显式 12（net472 TFM 缺省 7.3 会炸文件范围命名空间）；
