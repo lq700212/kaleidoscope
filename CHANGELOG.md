@@ -97,6 +97,122 @@
 - **新增产品身份 `ProductRfid = 0x5246`（ASCII 'R''F'）**：设备码前缀 `RFID-`、
   展示名 `RFIDPostPro`；`GetDeviceCodePrefix` / `GetProductName` / `TryParseDeviceCode`
   三处同步。四产品共用同一把密钥，靠 payload 产品 ID 隔离。
+## V1.2.0（2026-12-04）圆角控件族补强：关闭按钮 + 标题栏顶部圆角 + 形状自动分档
+
+- **新增 `KxCloseButton`**——自绘关闭按钮（✕ 两条对角线自绘，**悬停整块变红**）。
+  - **继承 Label 而非 Button/Control**（三次实拍踩坑的结论）：Button 有系统焦点框/
+    边框（自绘横幅上露灰边、焦点框画成白方块）；Control 的自绘 OnPaint 在部分 Dock
+    场景下不被稳定调用（位置正确却不显示）。
+  - **✕ 用两条对角线自绘**，不用 "✕" 字符——U+2715 在部分微软雅黑版本里**没有字形**
+    （实拍：右上角只剩一个白方块）。
+  - **常态底色由 `NormalBackColor` 传入横幅实际色**，避免"右上角一块颜色略深的方块"。
+- **新增 `KxTopCornerRegion`**——给标题栏套"顶部两角圆"的 Region（底边直角）。
+  原因：窗体 Region 圆角会把右上角一起裁掉，而标题栏是**子控件**（独立 HWND），
+  画到被裁的角上会露出窗体底色 → 右上角一块颜色不对的方块（实拍坐实）。
+- **`KxPillApplier` 规则收紧**（三条实拍教训）：
+  - **CheckBox / RadioButton 一律不裁**（方形控件裁不得，实拍：勾选方框四角全缺）；
+  - **排除所有库内自绘件**（含 KxCloseButton——否则它被裁成胶囊 → 右上角白方块）；
+  - **新增 `KxPillShape.Auto` 档 + `AutoShapeRatio`(2.2) / `AutoMaxPillHeight`(44)**：
+    只有"高度 ≤44px 且长宽比 ≤2.2"的控件走胶囊，宽扁长条与大块卡片走圆角矩形
+    （实拍：92×72 的点位格子卡片被裁成椭圆，像被压扁的球）。
+- **`KxPillShape` 枚举新增 `Auto` 档**。
+
+## V1.1.0（2026-12-04）WinForms 圆角/胶囊控件族首建 + 库按需分层（体积治理）
+
+### 新增 `Kaleidoscope.UI.WinForms` 工程（圆角控件族）
+
+- **控件族**：`KxRoundPath`（路径唯一事实源）/ `KxPillButton` / `KxPillPanel` /
+  `KxPillDisplay`（只读展示框）/ `KxPillComboBox`（圆角下拉）/ `KxPillInput`（圆角输入框）/
+  `KxPillApplier`（批量圆角应用器）/ `KxPillInputConverter`（运行时给原生 TextBox 套壳）/
+  `KxRoundForm`（圆角弹窗基类）+ `KxThemeTokens`（双栈语义色板）。
+- **零 SunnyUI 依赖**，独立版本线（与主库版本线并行），详见
+  `Kaleidoscope.UI.WinForms/README.md`。
+- **输入框用"套壳"而非"换控件"**：C# 禁止读取事件（CS0079），换控件会让宿主代码
+  引用全部脱钩 + DataBindings 失效丢配置；套壳保持原控件原地不动、事件/绑定/焦点不变。
+
+### 库按需分层（体积治理）
+
+- 主库 `Kaleidoscope.csproj` **保留**（老宿主引用它不受影响），另拆出**六个独立工程**，
+  **源码只有一份**——全部用 `<Compile Include="..\Kaleidoscope\...">` **链接**主库目录的
+  同一份 .cs（不是复制），改一处两边同步、不会漂移：
+
+  | 工程 | 内容 | 宿主典型场景 |
+  | --- | --- | --- |
+  | `Kaleidoscope.Core` | Utils + Threading + Models | **几乎所有宿主都要**（配置模型/日志） |
+  | `Kaleidoscope.Stores` | SQLite 写入底座 | 本地报表/数据记录 |
+  | `Kaleidoscope.Security` | ECDsa 授权 | **所有宿主都要**（授权门禁） |
+  | `Kaleidoscope.Hsl` | HSL 商业授权注册 | 用 HSL 的宿主（会带 HslCommunication 4.8MB） |
+  | `Kaleidoscope.Comms` | Services + Configuration + Flowing + Infer | 通讯/设备宿主（带 NModbus/HSL） |
+  | `Kaleidoscope.Cameras` | 厂商相机 SDK（大恒/海康 2D/3D） | 用厂商相机的宿主（带 GxIAPINET 2.9MB） |
+
+- **规矩**：① 宿主只引自己**真正用到**的层——引多了会把用不到的重 dll 拖进发布包
+  （IrisVision 实测：拆分前 13.5MB，拆分后 10.36MB，省约 3.1MB）；
+  ② `Utils/HslAuthorization.cs` 归 `Kaleidoscope.Hsl` **不归 Core**——它绑定
+  `HslCommunication.dll`(4.8MB)，放 Core 会让"只要授权+报表"的宿主被迫拖上 4.8MB；
+  ③ 新增宿主时按"它用得到什么引什么"的原则，**别整个引 `Kaleidoscope.csproj`**。
+
+## V1.3.0（2026-12-04）下拉框外壳化改造 + 自绘圆角下拉列表 + 关闭钮白线修复
+> 需求来源：IrisVision 现场反馈（实拍图）——
+> ① 弹窗关闭按钮要**整个贴最右边**；② 关闭按钮左侧有**一条白色竖线**；
+> ③ 下拉选项框（产品型号等）**左侧有残缺**，且所有下拉框要统一圆角。
+
+### 新增 `KxDropList`：自绘圆角下拉列表
+
+- **配方来自 HJVision**（`SubClass/DropDownRound.cs`）：`ToolStripDropDown` +
+  `ToolStripControlHost` + 自绘 Panel + 圆角 Region + 面板内缩 1px 描边 ——
+  本类是它的**通用化版本**（圆角路径统一走 `KxRoundPath`，半径/配色可配，行**完全自绘**）。
+- **为什么不用系统 ComboBox 的弹出列表**（四组方案实测全部失败，勿推翻）：
+  1. 系统列表自带直角边框 + 阴影，控件自身的 Region 管不到它；
+  2. 它在绘制时**重设自己的 Region** → 立刻套 / 延迟套（60/140/260ms 各一次）
+     / 摘掉 WS_BORDER+WS_EX_CLIENTEDGE+FRAMECHANGED —— **全部被抹掉**；
+  3. 子类化列表窗口（`GWLP_WNDPROC`）+ WM_PAINT 前套 → **WM_PAINT 从不触发**
+     （系统列表是直接绘制的，不走标准 WM_PAINT 路径）；
+  4. 列表宽度取自内层 ComboBox 宽度 → 内层 1px 宽时列表也只有 1px 宽，
+     套的 Region 宽度=1，视觉上看不出圆角。
+- **行完全自绘**（不用 ListBox 承载）：.NET 的 `ListBox` **没有 ItemHeight 属性**
+  （那是 ListView/ComboBox 才有的），行高不可控 → 故自行实现命中测试 / 键盘导航 / 悬停。
+- 文字用 **灰度渲染**（`AntiAliasGridFit`）——ClearType 子像素渲染在自绘底色上会出彩色边。
+
+### `KxPillComboBox` 改为「外壳 Panel + 内嵌隐藏 ComboBox」
+
+- 外壳自绘圆角底 + 描边 + 文字 + 箭头；内嵌原生 ComboBox 只承担**数据与事件**，
+  `Items / SelectedIndex / SelectedItem / SelectedText / DropDownStyle / DropDownWidth /
+  ItemHeight / FormattingEnabled / SelectedIndexChanged` **全部转发**，宿主业务代码零改动。
+- **为什么必须换外壳**（原生 ComboBox 的四条硬伤，均有实测/像素图坐实）：
+  1. 系统 WM_PAINT 在我们的 `OnPaint` **之后**执行 → 把自绘圆角**擦掉**
+     （像素图：rel=0/1 白、rel=2 才是我们的描边）；
+  2. 拦截 WM_PAINT 后仍有**系统焦点框**（accent 蓝框，横穿圆角）——
+     摘 `WS_BORDER`+`WS_EX_CLIENTEDGE` 还不够，必须 `SetWindowPos(SWP_FRAMECHANGED)`
+     **刷新非客户区**（非客户区宽归零 → 无处画焦点框）；刷新后焦点框消失且
+     **键盘焦点保留**（方向键/回车照常，实测 SelectedIndex 从 0 变 1 ✓）；
+     ⚠️ 对比方案"把焦点借给父控件"会让**方向键失效**，故不采用；
+  3. ComboBox 的**高度被系统钳制**（设 28 实际 26、PreferredHeight=28）；
+  4. Region 与绘制路径的半径/同心必须配对，否则端头外露深色块或描边被切成锯齿。
+- 弃用 `WS_BORDER` 相关的 `RemoveSystemBorder` / `WndProc` 拦截 / `PAINTSTRUCT` 等 Win32 代码
+  （外壳模式下内层不再显示，系统绘制与焦点框问题一并消失）。
+
+### `KxRoundPath` 定稿"Region 外扩 + 绘制内缩"口径
+
+- `OuterRegion`（裁剪区）与 `InnerPath`（绘制路径）**同源**：`InnerPath` 内缩
+  `StandardInset=3px`、半径同步少 3；`OuterRegion` 在其基础上**同心外扩**
+  `StandardOutset=1px`。→ 1px 描边完整落在裁剪区内侧，圆弧平滑、无断口、无深色块。
+- **同源铁律**：`OuterRegion` 直接用 `InnerPath` 的路径建 Region，
+  **不再用 `RoundRect` 重建** —— 重建会因半径钳制二次计算产生偏移
+  （实测两者有 15 个像素点不一致，差异点正好落在四个圆角上 → "描边被切、圆角缺一块"）。
+- **"全胶囊分支"**：`RoundRect` 在 `d >= height` 时改用**左右两个 180° 半圆弧**
+  （HJVision 坑 53 的通用修法：四段 90° 弧在 d==高 时轮廓自重叠，
+  `FillPath(Alternate)` 退化成实心矩形 —— HJVision 实测 16px 状态灯三色全变直角矩形）。
+
+### `KxCloseButton` 修"左侧 1px 白竖线"
+
+- **根因**：GDI+ 在 `SmoothingMode.AntiAlias` 下光栅化 `FillRectangle` 时，
+  会把矩形**边界像素做半透明混合** → 控件最左那一列变成"底色与父底色的 50% 混合"，
+  在蓝横幅上就是一条浅色竖线（实测 x=904 处像素 RGB(143,197,235)）。
+- **修法**：铺底色用 `SmoothingMode.None`（矩形本不需要抗锯齿），
+  画完矩形再切回 `AntiAlias` 画 ✕（✕ 是斜线，必须 AA 才平滑）。
+  实测该像素变回纯品牌蓝 RGB(52,152,219) ✓。
+- `TopRightCornerRadius` 属性**仅作兜底、宿主不要设**：关闭钮自裁圆角会被 1-bit 硬裁出
+  锯齿噪点，正确做法是**由标题栏 Panel 统一裁**（对比实验坐实：V2=靠标题栏裁=弧线平滑无杂点）。
 
 ## V2.6.0（2026-12-01）授权体系扩面：IrisVision 产品身份 + 签发核心沉库 + 通用签发工具（私钥 DPAPI 保护）
 
@@ -740,7 +856,6 @@
   ClearValue 语义=清本地值层**一切条目**，资源引用表达式也在其中。
 
 ## V2.3.2（2026-11-21）分层窗决策改虚属性钩子：`protected virtual bool UseLayeredWindow` 让派生类 override 真正关掉分层（HJVision 宿主反哺）
-
 
 > 宿主张 HJVision（WPF 视觉检测）实测血泪：含 WindowsFormsHost/HwndHost 的弹窗内嵌
 > 显示区**整块不渲染**——WinForms 侧连 WM_PAINT 都收不到、`GetWindowRgn` 报错、

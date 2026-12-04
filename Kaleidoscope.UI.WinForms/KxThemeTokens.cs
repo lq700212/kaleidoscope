@@ -60,6 +60,24 @@ public enum KxToken
     StatusNg,
     /// <summary>关闭钮悬停红（Win32 惯例，两主题同值）。</summary>
     CloseHover,
+    /// <summary>主按钮底（胶囊按钮常态底色；V1.1.0 新增，与 <see cref="Accent"/> 同族但独立可调）。</summary>
+    ButtonPrimaryBg,
+    /// <summary>主按钮悬停底（胶囊按钮 hover 态；V1.1.0 新增）。</summary>
+    ButtonPrimaryHoverBg,
+    /// <summary>主按钮按下底（胶囊按钮 pressed 态；V1.1.0 新增）。</summary>
+    ButtonPrimaryPressBg,
+    /// <summary>次按钮底（胶囊按钮次要档；V1.1.0 新增）。</summary>
+    ButtonSecondaryBg,
+    /// <summary>次按钮悬停底（V1.1.0 新增）。</summary>
+    ButtonSecondaryHoverBg,
+    /// <summary>次按钮按下底（V1.1.0 新增）。</summary>
+    ButtonSecondaryPressBg,
+    /// <summary>输入框描边（胶囊输入框未聚焦态；V1.1.0 新增）。</summary>
+    InputBorder,
+    /// <summary>输入框聚焦描边（胶囊输入框得焦态；V1.1.0 新增）。</summary>
+    InputBorderFocus,
+    /// <summary>输入框只读底（V1.1.0 新增）。</summary>
+    InputReadOnlyBg,
 }
 
 /// <summary>
@@ -106,6 +124,16 @@ public static class KxThemeTokens
         [KxToken.StatusWarn] = Color.FromArgb(0xFF, 0x7A, 0x4D, 0x05),
         [KxToken.StatusNg] = Color.FromArgb(0xFF, 0xCF, 0x43, 0x43),
         [KxToken.CloseHover] = Color.FromArgb(0xFF, 0xE8, 0x11, 0x23),  // Win32 惯例红
+        // ---- V1.1.0 胶囊控件族新增键（浅色档）----
+        [KxToken.ButtonPrimaryBg] = Color.FromArgb(0xFF, 0x34, 0x98, 0xDB),       // 52,152,219
+        [KxToken.ButtonPrimaryHoverBg] = Color.FromArgb(0xFF, 0x45, 0xA6, 0xE4),
+        [KxToken.ButtonPrimaryPressBg] = Color.FromArgb(0xFF, 0x2C, 0x86, 0xC3),
+        [KxToken.ButtonSecondaryBg] = Color.FromArgb(0xFF, 0xEC, 0xF0, 0xF5),     // 236,240,245
+        [KxToken.ButtonSecondaryHoverBg] = Color.FromArgb(0xFF, 0xE2, 0xE8, 0xEF),
+        [KxToken.ButtonSecondaryPressBg] = Color.FromArgb(0xFF, 0xD5, 0xDD, 0xE6),
+        [KxToken.InputBorder] = Color.FromArgb(0xFF, 0xC8, 0xD2, 0xE1),           // 200,210,225
+        [KxToken.InputBorderFocus] = Color.FromArgb(0xFF, 0x34, 0x98, 0xDB),
+        [KxToken.InputReadOnlyBg] = Color.FromArgb(0xFF, 0xF0, 0xF2, 0xF5),       // 240,242,245
     };
 
     private static readonly Dictionary<KxToken, Color> _dark = new()
@@ -124,6 +152,16 @@ public static class KxThemeTokens
         [KxToken.StatusWarn] = Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B),
         [KxToken.StatusNg] = Color.FromArgb(0xFF, 0xFF, 0x8F, 0x8F),
         [KxToken.CloseHover] = Color.FromArgb(0xFF, 0xE8, 0x11, 0x23),
+        // ---- V1.1.0 胶囊控件族新增键（深色档）----
+        [KxToken.ButtonPrimaryBg] = Color.FromArgb(0xFF, 0x3E, 0x8B, 0xFF),
+        [KxToken.ButtonPrimaryHoverBg] = Color.FromArgb(0xFF, 0x55, 0x9C, 0xFF),
+        [KxToken.ButtonPrimaryPressBg] = Color.FromArgb(0xFF, 0x2F, 0x76, 0xE0),
+        [KxToken.ButtonSecondaryBg] = Color.FromArgb(0xFF, 0x3E, 0x3E, 0x44),
+        [KxToken.ButtonSecondaryHoverBg] = Color.FromArgb(0xFF, 0x4A, 0x4A, 0x52),
+        [KxToken.ButtonSecondaryPressBg] = Color.FromArgb(0xFF, 0x33, 0x33, 0x39),
+        [KxToken.InputBorder] = Color.FromArgb(0xFF, 0x44, 0x44, 0x48),
+        [KxToken.InputBorderFocus] = Color.FromArgb(0xFF, 0x3E, 0x8B, 0xFF),
+        [KxToken.InputReadOnlyBg] = Color.FromArgb(0xFF, 0x33, 0x33, 0x38),
     };
 
     /// <summary>按语义键取当前主题色（改主题后重取即新值）。</summary>

@@ -1,0 +1,183 @@
+# Kaleidoscope.UI.WinForms
+
+> WinForms 侧的圆角/胶囊控件族（与 `Kaleidoscope.UI`（WPF 版）平行）。
+> **给宿主一句话**：想让 WinForms 界面的按钮/输入框/下拉框变成胶囊、弹窗变成圆角，
+> 引本工程 + 调两个入口即可，**不用自己写 Region 裁剪**。
+
+## 为什么有这个库
+
+WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisVision 圆角改造）：
+
+| 坑 | 现象 | 结论 |
+| --- | --- | --- |
+| **Region 裁不动系统边框** | 给 TextBox 套 Region，`FixedSingle` 的那条边框线**仍是直角**（裁完还留半截残线，比不裁更难看） | TextBox / ComboBox 必须**自绘** |
+| **Region 裁不动系统箭头** | 给 ComboBox 套 Region，下拉箭头**仍是直角**（箭头那个直角方块特别显眼） | ComboBox 必须**自绘**（整体替换） |
+| **Region 裁掉系统标题栏** | 给 `FixedDialog` 弹窗套 Region，**系统标题栏整条消失**（只剩客户区） | 要圆角的弹窗必须 `FormBorderStyle=None` + **自绘标题栏** |
+
+另外两个实测结论：
+
+- **自绘控件必须自己套 Region**：自绘只画了圆角路径，四角外是"空洞"，
+  不裁会露出底层色块（深色主题下表现为黑角残影）。
+- **大容器不能裁**：布局容器（Panel / TableLayoutPanel）裁成胶囊后，
+  整窗会被一个巨大圆弧切开、内容被切掉一块。
+
+## 内容清单（V1.1.0）
+
+| 类 | 干什么 | 典型用法 |
+| --- | --- | --- |
+| `KxRoundPath` | 圆角/胶囊路径构建（**唯一事实源**） | 圆角半径钳制、胶囊半径 = 短边一半 |
+| `KxPillButton` | 自绘胶囊按钮（可换肤/描边/悬停态） | 主按钮、次按钮 |
+| `KxPillPanel` | 自绘圆角/胶囊色块（+文字） | OK/NG 徽标、状态胶囊 |
+| `KxPillDisplay` | 自绘圆角**只读**展示框 | 扫码枪 SN 显示框、只读参数位 |
+| `KxPillComboBox` | 自绘圆角下拉框（**自绘箭头**） | 型号/参数下拉 |
+| `KxPillInput` | 自绘圆角输入框（外壳自绘 + 内嵌原生 TextBox） | 登录框、配置输入框 |
+| `KxPillApplier` | 批量圆角应用器（给纯色控件裁 Region） | 一次调用给整窗套圆角 |
+| `KxPillInputConverter` | 运行时给原生 TextBox **套壳** | 不想改 Designer 的宿主 |
+| `KxRoundForm` | 圆角弹窗基类（无边框 + 自绘标题栏 + 三系统钮） | 所有弹窗的基类 |
+| `KxCloseButton` | 自绘关闭按钮（✕ 自绘两条对角线，**悬停整块变红**） | 圆角弹窗右上角 |
+| `KxTopCornerRegion` | 给标题栏套"顶部两角圆"的 Region | 圆角弹窗的标题栏 |
+| `KxDropList` | **自绘圆角下拉列表**（ToolStripDropDown + 全自绘行） | 圆角下拉的弹出列表 |
+| `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键） | 取色唯一入口 |
+
+## 下拉框：为什么是「外壳 Panel + 内嵌 ComboBox」（V1.3.0 实测定稿）
+
+原生 ComboBox 的**编辑区、下拉箭头、焦点框全是系统绘制**的，
+Region 裁不动、UserPaint 也盖不住。实测的四条硬伤：
+
+| 现象 | 根因 | 本库方案 |
+| --- | --- | --- |
+| 自绘的圆角被擦成直角/空白 | 系统 WM_PAINT 在我们的 OnPaint **之后**执行 | 换外壳模式，彻底不与系统绘制共处 |
+| 有焦点时多一圈 accent 蓝框 | 焦点框画在**非客户区** | 外壳自绘焦点态；内层隐藏 → 无焦点框 |
+| 设 Height=28 实际只有 26 | ComboBox 高度被系统钳制（PreferredHeight=28） | 外壳高度不受钳制 |
+| 端头外露深色块 / 描边被切成锯齿 | Region 与绘制路径半径不同心 | `OuterRegion` 与 `InnerPath` **同源** |
+
+**外壳模式下内层 ComboBox 只承担数据与事件**，下列成员全部转发，宿主零改动：
+`Items` / `SelectedIndex` / `SelectedItem` / `SelectedText` / `DropDownStyle` /
+`DropDownWidth` / `ItemHeight` / `FormattingEnabled` / `SelectedIndexChanged`。
+
+## 弹窗圆角的标准做法（照抄即可）
+
+## 形状自动分档（`KxPillShape.Auto`，推荐批量套圆角时用）
+
+胶囊 = 两端半圆，**视觉本质是"细长控件"**。硬套到别的形状上会出洋相：
+
+| 控件 | 尺寸 | 硬裁胶囊的结果 | Auto 档的判定 |
+| --- | --- | --- | --- |
+| 按钮 | 88×30 | 正常胶囊 ✓ | 胶囊（高≤44、比例≤2.2） |
+| 点位格子卡片 | 92×72 | **椭圆**（短边两端各切一大弧，像压扁的球）✗ | 圆角矩形（高>44） |
+| 长条 | 300×40 | **椭圆** ✗ | 圆角矩形（比例>2.2） |
+| 勾选框 | 13×13 方框 | **四角全缺** ✗ | **一律不裁**（方/圆控件） |
+
+判据两条（`KxPillApplierOptions`）：
+- `AutoMaxPillHeight`（默认 44）：控件越高越不可能是胶囊；
+- `AutoShapeRatio`（默认 2.2）：长边/短边超过就不是胶囊。
+
+## 弹窗圆角的标准做法（照抄即可）
+
+```csharp
+// ① 弹窗继承 KxRoundForm（标题栏/圆角/系统钮全内置）
+// ② 已有横幅标题栏的弹窗（LoginForm 等）：
+UiRound.EnsureCloseButton(this, pnlHeader);   // 右上角补关闭钮
+KxTopCornerRegion.Apply(pnlHeader, 14);        // 标题栏顶部两角圆
+// ③ 没有横幅的弹窗：MakeFormRound 一步到位（补标题栏 + 关闭钮 + 圆角 + 内容圆角）
+```
+
+**四个必须知道的坑（全是实拍踩出来的）**：
+
+1. **窗体圆角会裁掉右上角**，而标题栏是子控件（独立 HWND）——必须给标题栏
+   **单独套"顶部两角圆"的 Region**（`KxTopCornerRegion`），否则右上角一块颜色不对的方块。
+2. **关闭钮不能 Dock=Right**（会贴到最右、正好落在圆角裁掉的区域里）；
+   Dock 布局还忽略 Margin → 用 **Dock=None + 绝对定位**（距右 16px > 圆角半径 14）。
+3. **关闭钮要自己铺底色**（`NormalBackColor` 传横幅实际色）：自绘控件不在 OnPaint 里
+   铺底，WinForms 会用 BackColor 兜底，而 BackColor 可能被换肤刷成白色 → 白方块。
+4. **关闭钮的 z-order 要在最上层**：横幅里的标题 Label 是 Dock=Fill（铺满整条），
+   会把关闭钮盖住 → `SetChildIndex(btnClose, 0)`。
+
+**再加三条 V1.3.0 的坑（同样有实拍坐实）**：
+
+5. **自绘铺底色必须 `SmoothingMode.None`**：GDI+ 在抗锯齿模式下 `FillRectangle`
+   会把边界像素做半透明混合 → 控件边缘出现 1px 浅色竖线（实拍：关闭钮左侧白线）。
+6. **Region 必须与绘制路径同源**：`OuterRegion` 直接用 `InnerPath` 的路径，
+   不得用 `RoundRect` 重建（半径二次钳制会产生偏移 → 描边被切、圆角缺一块）。
+7. **系统弹出列表的圆角做不到**：ComboBoxLBox 会重设自己的 Region，
+   四组方案（立刻套/延迟套/摘边框/子类化 WM_PAINT）实测全部失败 →
+   用 `KxDropList` 自绘列表。
+
+## 怎么接（两步）
+
+### ① 引用
+
+```xml
+<!-- 老式 csproj（net472）：ProjectReference 会自动挑 net472 产物 -->
+<ProjectReference Include="..\ThirdParty\kaleidoscope\Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj">
+  <Project>{22222222-3333-4444-5555-666666666666}</Project>
+  <Name>Kaleidoscope.UI.WinForms</Name>
+</ProjectReference>
+```
+
+> **WinForms 宿主绝不要引用 `Kaleidoscope.UI`（WPF 版）**——那个工程的 XAML/BAML
+> 资源只对 WPF 宿主有意义，引用它会白带一堆 BAML 资源进包（纯浪费）。
+> 两栈视觉口径由 `KxThemeTokens` 的**同名语义键**对齐。
+
+### ② 用
+
+```csharp
+using Kaleidoscope.UI.WinForms;
+
+// ① 弹窗：继承 KxRoundForm，标题栏/圆角/关闭钮全内置
+public partial class MyDialog : KxRoundForm
+{
+    public MyDialog() { InitializeComponent(); }
+    protected override void OnFirstShow() { }        // 首显一次性装配
+    protected override void OnAfterThemeApply() { }   // 换肤可重刷
+}
+
+// ② 已有窗体：批量套圆角（纯色控件裁 Region；系统边框控件自动跳过）
+KxPillApplier.Apply(this, KxPillApplierOptions.CapsuleDefault);
+
+// ③ 原生 TextBox 想变圆角但**不改 Designer**：运行时套壳
+//    （原控件原地保留，事件/数据绑定/焦点/PasswordChar 全部不变）
+KxPillInputConverter.ApplyAll(this);
+
+// ④ 需要完全自绘时：直接用自绘控件
+var btn = new KxPillButton { Text = "确定", Accent = KxThemeTokens.Get(KxToken.Accent) };
+var input = new KxPillInput { PlaceholderText = "请输入序列号" };
+```
+
+## 三条纪律
+
+1. **胶囊半径恒 = 短边的一半**（`KxRoundPath.Capsule`）。
+   禁写"半径 99"——WPF 会把横/纵分别钳到 宽/2、高/2，宽按钮会画成椭圆急收弧
+   （HJVision / AIris / Sinan 三家宿主先后踩过）。本库统一按短边一半取，跨栈一致。
+2. **自绘控件必须自己套 Region**（`KxPillButton` / `KxPillPanel` / `KxPillDisplay` /
+   `KxPillInput` / `KxPillComboBox` 已内置）。不套会露黑角。
+3. **布局容器不裁**（Panel / TableLayoutPanel / FlowLayoutPanel / GroupBox / TabControl）。
+   要圆角的面板请显式用 `KxPillPanel`。
+
+## 与 WPF 侧的对应关系
+
+| 场景 | WinForms（本库） | WPF（`Kaleidoscope.UI`） |
+| --- | --- | --- |
+| 胶囊圆角 | `KxRoundPath.Capsule` / `KxPillButton` / `KxPillInput` | `KxCapsuleBorder` 控件 |
+| 圆角弹窗 | `KxRoundForm`（无边框 + 自绘标题栏） | `ChromeDialogWindow`（WindowChrome + 圆角 Border） |
+| 圆角自检 | 路径构建口径（半径钳制在 `KxRoundPath` 内） | `KxRadiusAudit.Scan(...)` |
+| 主题色 | `KxThemeTokens.Get(KxToken.X)` | 语义键 `Brush.Shell.X`（`DynamicResource`） |
+
+## 构建
+
+```powershell
+# 老式 csproj 也行（MSBuild）
+& "D:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe" `
+  Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj /p:Configuration=Debug /t:Build /nologo /v:m
+# 或 dotnet build（SDK 风格多目标 net472 + net8.0-windows）
+dotnet build Kaleidoscope.UI.WinForms\Kaleidoscope.UI.WinForms.csproj --nologo
+```
+
+**多目标坑位**：`LangVersion` 必须显式 12（net472 TFM 缺省 7.3 会炸文件范围命名空间）；
+`Nullable` 在 net472 目标下警告流（不阻断，0 error 即过）。
+
+## 宿主自检建议
+
+Debug 构建在首窗与页面切换后调一次 `KxPillApplier.Apply(root)` 重刷，
+把"圆角丢失"变成日志里的一条警告，而不是用户的一句抱怨——
+（圆角会因控件尺寸变化而失配，`KxPillApplier` 的 `WatchResize` 默认已开）。

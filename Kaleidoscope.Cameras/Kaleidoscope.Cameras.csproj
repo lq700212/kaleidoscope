@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Cameras：厂商相机 SDK 适配层（基岩/大恒/海康 2D/3D）V1.0.0 首建
+
+    【干什么】本工程只装 Cameras 命名空间：
+      · KxCameraDiscovery——网络相机发现（GigE Vision）；
+      · KxCamTypes/KxCamFrame——相机帧与像素格式抽象；
+      · KxDaHengCamera/KxGigEIpAdmin——大恒；
+      · KxHik2DCamera/KxHik3DCamera——海康 2D/3D。
+
+    【为什么独立成层（拆库缘由 2026-12-04 体积治理）】
+      这一层拖着**最重的三个厂商 SDK**：
+        GxIAPINET.dll  2.9MB（大恒）
+        Mv3dLpNet.dll  83KB（海康 3D）
+        MvCameraControl.Net.dll 58KB（海康 2D）
+      实测 IrisVision 的发布包里这三个 dll 全在（合计约 3MB），
+      但该工程**一个厂商相机都没用**——纯死重量。
+      拆成独立工程后，不用厂商相机的宿主**不必引用本工程**，
+      这 3MB 一个字节都不进发布包。
+
+    【依赖】Kaleidoscope.Core（LogHelper）。
+    【源文件】链接自主库目录同一份 .cs（源文件只有一份，不会漂移）。
+    【注意】这三个 SDK 是 **x64** 架构 dll（主库老 csproj 一直有 MSB3270 架构警告），
+      本工程保持与主库同款 AnyCPU 口径，不改行为。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{77777777-8888-9999-aaaa-bbbbbbbbbbbb}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope</RootNamespace>
+    <AssemblyName>Kaleidoscope.Cameras</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- 图片存储（Bitmap/Image） -->
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
+    <!-- 大恒相机 SDK（x64）：GxIAPINET + DxImageProc（后者未随包发布，
+         相机探测在未装 SDK 的机器上走 wrapper 降级路径，见 KxCameraDiscovery 注释） -->
+    <Reference Include="GxIAPINET">
+      <HintPath>..\Kaleidoscope\libs\GxIAPINET.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <!-- 海康 2D 相机 SDK -->
+    <Reference Include="MvCameraControl.Net">
+      <HintPath>..\Kaleidoscope\libs\MvCameraControl.Net.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <!-- 海康 3D 相机 SDK -->
+    <Reference Include="Mv3dLpNet">
+      <HintPath>..\Kaleidoscope\libs\Mv3dLpNet.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kaleidoscope.Core\Kaleidoscope.Core.csproj">
+      <Project>{33333333-4444-5555-6666-777777777777}</Project>
+      <Name>Kaleidoscope.Core</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>    <Compile Include="..\Kaleidoscope\Cameras\KxCameraDeviceBase.cs"><Link>Cameras\KxCameraDeviceBase.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxCameraDiscovery.cs"><Link>Cameras\KxCameraDiscovery.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxCamFrame.cs"><Link>Cameras\KxCamFrame.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxCamTypes.cs"><Link>Cameras\KxCamTypes.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxDaHengCamera.cs"><Link>Cameras\KxDaHengCamera.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxGigEIpAdmin.cs"><Link>Cameras\KxGigEIpAdmin.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxHik2DCamera.cs"><Link>Cameras\KxHik2DCamera.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Cameras\KxHik3DCamera.cs"><Link>Cameras\KxHik3DCamera.cs</Link></Compile>
+
+
+  </ItemGroup>
+</Project>

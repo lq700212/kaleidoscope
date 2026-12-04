@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Hsl：HSL 商业授权注册层 V1.0.0 首建
+
+    【干什么】本工程只装一个文件：Utils\HslAuthorization.cs——
+      HslCommunication 商业授权的**统一注册口**（读 hsl.dat → AES 解密 →
+      SetAuthorizationCode），并提供"界面输入授权码"的实时校验与落盘。
+
+    【为什么单独成层（拆库缘由 2026-12-04 体积治理）】
+      HslAuthorization 本身只有几十行，但它**绑定 HslCommunication.dll（4.8MB）**。
+      现状（拆库前）：HSL 授权口在 Kaleidoscope.dll 的 Utils 里，于是
+      ① 任何引 Kaleidoscope.dll 的宿主都被迫打包 4.8MB 的 HSL dll，
+         哪怕它根本不用 HSL（IrisVision 之前就是这种情况）；
+      ② 用 HSL 的宿主（如 IrisVision 的 S7-300 中转）又被迫连带整个
+         通讯层（Modbus 主站/扫码枪/相机…）一起进来。
+
+      拆出本层后：
+        · 不用 HSL 的宿主 → 不引本层，4.8MB 一点不带；
+        · 用 HSL 的宿主    → 只引本层（几十 KB），**不引** Comms/Cameras。
+
+    【依赖】Kaleidoscope.Core（LogHelper）+ HslCommunication.dll。
+    【源文件】链接自主库目录同一份 .cs（源文件只有一份，不会漂移）。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{88888888-9999-aaaa-bbbb-cccccccccccc}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope</RootNamespace>
+    <AssemblyName>Kaleidoscope.Hsl</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
+    <!-- HslCommunication 12.6：商业库，授权码在 exe 同目录 hsl.dat（不入库） -->
+    <Reference Include="HslCommunication">
+      <HintPath>..\Kaleidoscope\libs\HslCommunication.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kaleidoscope.Core\Kaleidoscope.Core.csproj">
+      <Project>{33333333-4444-5555-6666-777777777777}</Project>
+      <Name>Kaleidoscope.Core</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Compile Include="..\Kaleidoscope\Utils\HslAuthorization.cs"><Link>Utils\HslAuthorization.cs</Link></Compile>
+  </ItemGroup>
+</Project>

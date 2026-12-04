@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Stores：存储层（SQLite 队列写 + 批量事务）V1.0.0 首建
+
+    【干什么】本工程只装 Stores 命名空间：
+      · KxSqliteStore——唯一写线程 + 批量事务 + WAL 的 SQLite 写入底座
+        （宿主本地报表/数据记录用它）；
+      · KxDbAction——入队动作载体。
+
+    【为什么独立成层（拆库缘由 2026-12-04）】
+      宿主 IrisVision 的本地数据报表只用这两个文件，却被迫连带
+      HslCommunication(4.8MB) + GxIAPINET(2.9MB) + 大恒/3D 相机 SDK 一起打包
+      （约 8MB 死重量）。把 Stores 独立出来后，只要报表的宿主
+      **不必引用 Comms 层**，那 8MB 一个字节都不进发布包。
+
+    【依赖】Kaleidoscope.Core（LogHelper 在里面）。
+    【源文件】链接自主库目录同一份 .cs（源文件只有一份，不会漂移）。
+    【第三方】System.Data.SQLite 走 HintPath（与主库同款离线策略）。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{44444444-5555-6666-7777-888888888888}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope</RootNamespace>
+    <AssemblyName>Kaleidoscope.Stores</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- ADO.NET（SQLiteConnection/Command） -->
+    <Reference Include="System.Data" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
+    <!-- SQLite 1.0.119：与主库同版本（宿主 IrisVision 报表也在用） -->
+    <Reference Include="System.Data.SQLite">
+      <HintPath>..\Kaleidoscope\libs\System.Data.SQLite.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kaleidoscope.Core\Kaleidoscope.Core.csproj">
+      <Project>{33333333-4444-5555-6666-777777777777}</Project>
+      <Name>Kaleidoscope.Core</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Kaleidoscope\Stores\KxSqliteStore.cs"><Link>Stores\KxSqliteStore.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Stores\KxDbAction.cs"><Link>Stores\KxDbAction.cs</Link></Compile>
+  </ItemGroup>
+</Project>

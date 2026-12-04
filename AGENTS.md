@@ -32,12 +32,37 @@
   （CureLine ChromeDialogWindow + 宿主 HJVision SunnyDialog/ChromeDialog，缺省值=
   CureLine 现状、宿主差异走 DP/KxShellDefaults/键板换皮）；样式键去 Sunny 化统一 Kx
   前缀；宿主键板补段**禁止 StaticResource 元素转发**（net472 BAML 键值错位实测炸主窗，
-  写字面值）。**兄弟工程 `Kaleidoscope.UI.WinForms`（V1.0.0 骨架）**：WinForms 双栈
-  UI 基类储备（KxThemeTokens 色板 Token + ShellDialogForm 圆角自绘基类，零 SunnyUI
-  依赖，独立版本线），扩面等真实宿主诉求
+  写字面值）。**兄弟工程 `Kaleidoscope.UI.WinForms`（V1.2.0 起有圆角控件族）**：WinForms 双栈
+  UI 基类储备（KxThemeTokens 色板 Token + ShellDialogForm 圆角自绘基类 + **V1.1.0 新增
+  圆角/胶囊控件族**：KxRoundPath 路径唯一事实源 / KxPillButton / KxPillPanel /
+  KxPillDisplay / KxPillComboBox / KxPillInput / KxPillApplier 批量应用器 /
+  KxPillInputConverter 运行时套壳 / KxRoundForm 圆角弹窗基类 + **V1.2.0 新增
+  KxCloseButton 自绘关闭钮（✕ 两对角线自绘、悬停变红）/ KxTopCornerRegion
+  标题栏顶部两角圆** + **V1.3.0 新增 KxDropList 自绘圆角下拉列表 +
+  KxPillComboBox 改外壳化（Panel 外壳 + 内嵌隐藏 ComboBox）**），
+  零 SunnyUI 依赖，独立版本线，
+  详见 `Kaleidoscope.UI.WinForms/README.md`（含"七个实测坑"对照表与三条纪律）
   **宿主可裁剪目标框架（V2.1.1）**：宿主设 `KaleidoscopeUITargetFrameworks=net472` 即只还原/构建
   net472（工厂离线机无需 net8 targeting pack）；不设=双目标（CureLine 默认行为不变），详见
   `Kaleidoscope.UI/README.md`。
+
+- **库按需分层（V1.1.0 起，2026-12-04 体积治理）**：主库 `Kaleidoscope.csproj` **保留**
+  （老宿主引用它不受影响），另拆出五个独立工程，**源码只有一份**——全部用
+  `<Compile Include="..\Kaleidoscope\...">` **链接**主库目录的同一份 .cs（不是复制），
+  改一处两边同步、不会漂移：
+  | 工程 | 内容 | 宿主典型场景 |
+  | --- | --- | --- |
+  | `Kaleidoscope.Core` | Utils + Threading + Models | **几乎所有宿主都要**（配置模型/日志） |
+  | `Kaleidoscope.Stores` | SQLite 写入底座 | 本地报表/数据记录 |
+  | `Kaleidoscope.Security` | ECDsa 授权 | **所有宿主都要**（授权门禁） |
+  | `Kaleidoscope.Hsl` | HSL 商业授权注册 | 用 HSL 的宿主（会带 HslCommunication 4.8MB） |
+  | `Kaleidoscope.Comms` | Services + Configuration + Flowing + Infer | 通讯/设备宿主（带 NModbus/HSL） |
+  | `Kaleidoscope.Cameras` | 厂商相机 SDK（大恒/海康 2D/3D） | 用厂商相机的宿主（带 GxIAPINET 2.9MB） |
+  **规矩**：① 宿主只引自己**真正用到**的层——引多了会把用不到的重 dll 拖进发布包
+  （IrisVision 实测：拆分前 13.5MB，拆分后 10.36MB，省约 3.1MB）；
+  ② `Utils/HslAuthorization.cs` 归 `Kaleidoscope.Hsl` **不归 Core**——它绑定
+  `HslCommunication.dll`(4.8MB)，放 Core 会让"只要授权+报表"的宿主被迫拖上 4.8MB；
+  ③ 新增宿主时按"它用得到什么引什么"的原则，**别整个引 `Kaleidoscope.csproj`**。
 
 ## 跨 .NET 版本兼容性（重要：用户项目可能后续迁 .NET Core/.NET 5+）
 

@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Comms：通讯层（设备服务 + 配置持久化 + 流程 + 推理）V1.0.0 首建
+
+    【干什么】本工程装"设备通讯与业务编排"这一大块：
+      · Services——PLC（Modbus 从站/主站/多品牌 HSL）、基恩士相机、扫码枪、
+        图像存储、气压表、IO 耦合器、送风机、激光打码、气密/耐压等；
+      · Configuration——.kcfg 读写、配置校验、设备自文档化导出；
+      · Flowing——信号流/策略流/实体跟踪；
+      · Infer——OpenAI/Anthropic/Ollama 等推理传输。
+
+    【为什么独立成层（拆库缘由 2026-12-04 体积治理）】
+      这是**最重的一层**：它拖着 NModbus / HslCommunication(4.8MB) 等第三方 dll。
+      宿主只要报表与授权（IrisVision）完全不需要这一层 —— 拆开后
+      那几个 MB 的第三方 dll 一个字节都不进发布包。
+
+    【第三方 dll 与本层的关系】
+      NModbus/NModbus.Serial/HslCommunication 是本层**必需**（Modbus 与多品牌 PLC）；
+      厂商相机 SDK（GxIAPINET/MvCameraControl/Mv3dLpNet）只被 Cameras 目录用，
+      已拆到独立的 Kaleidoscope.Cameras 工程，本层**不引用**它们。
+
+    【依赖】Kaleidoscope.Core（Models + Utils）。
+    【源文件】链接自主库目录同一份 .cs（源文件只有一份，不会漂移）。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{66666666-7777-8888-9999-aaaaaaaaaaaa}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope</RootNamespace>
+    <AssemblyName>Kaleidoscope.Comms</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- System.Net.Http（HTTP 客户端 / Infer 传输） -->
+    <Reference Include="System.Net.Http" />
+    <!-- ADO.NET -->
+    <Reference Include="System.Data" />
+    <!-- 串口扫描（SerialPort） -->
+    <Reference Include="System.IO.Ports" />
+    <!-- 图片存储（Bitmap/Image） -->
+    <Reference Include="System.Drawing" />
+    <!-- WMI 串口自动识别 -->
+    <Reference Include="System.Management" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
+    <!-- NModbus 3.0.83：Modbus TCP 从站/主站、Modbus RTU 主站 -->
+    <Reference Include="NModbus">
+      <HintPath>..\Kaleidoscope\libs\NModbus.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="NModbus.Serial">
+      <HintPath>..\Kaleidoscope\libs\NModbus.Serial.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <!-- HslCommunication 12.6：多品牌 PLC 主站（商业授权，hsl.dat 随 exe 发布） -->
+    <Reference Include="HslCommunication">
+      <HintPath>..\Kaleidoscope\libs\HslCommunication.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <!-- NModbus4：独立命名空间 Modbus.Device，与 NModbus 3.0.83 不兼容不共存；
+         仅 VibFeederController（送风机）用。取自 HJVision 00_ExeBuild 同款 dll。 -->
+    <Reference Include="NModbus4">
+      <HintPath>..\Kaleidoscope\libs\NModbus4.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kaleidoscope.Core\Kaleidoscope.Core.csproj">
+      <Project>{33333333-4444-5555-6666-777777777777}</Project>
+      <Name>Kaleidoscope.Core</Name>
+    </ProjectReference>
+    <!-- Hsl 层（Utils\HslAuthorization 所在；HslPlcClient 建连时调 EnsureRegistered） -->
+    <ProjectReference Include="..\Kaleidoscope.Hsl\Kaleidoscope.Hsl.csproj">
+      <Project>{88888888-9999-aaaa-bbbb-cccccccccccc}</Project>
+      <Name>Kaleidoscope.Hsl</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 【Utils\HslAuthorization 已拆到 Kaleidoscope.Hsl 工程】
+         它绑定 HslCommunication.dll(4.8MB)，单独成层后：
+           · 不用 HSL 的宿主 → 不引 Hsl 层，那 4.8MB 一点不带；
+           · 用 HSL 的宿主    → 只引 Hsl 层（几十 KB），不引本通讯层。
+         故本工程**不再编译**该文件（否则与 Hsl 层重复定义同一类型）。 -->
+    <!-- Services（源文件链接自主库目录，源文件只有一份） -->
+    <Compile Include="..\Kaleidoscope\Services\AirtightService.cs"><Link>Services\AirtightService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\CodeReaderClient.cs"><Link>Services\CodeReaderClient.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ConnectionMonitor.cs"><Link>Services\ConnectionMonitor.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\DeviceHub.cs"><Link>Services\DeviceHub.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\DeviceServiceBase.cs"><Link>Services\DeviceServiceBase.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\FanControllerClient.cs"><Link>Services\FanControllerClient.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\HipottestService.cs"><Link>Services\HipottestService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\HslPlcClient.cs"><Link>Services\HslPlcClient.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\HslPlcDeviceWrap.cs"><Link>Services\HslPlcDeviceWrap.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\IBarometerReader.cs"><Link>Services\IBarometerReader.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ICodeReader.cs"><Link>Services\ICodeReader.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\IFanController.cs"><Link>Services\IFanController.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\IIoController.cs"><Link>Services\IIoController.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\IKxPlcDevice.cs"><Link>Services\IKxPlcDevice.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ImageStore.cs"><Link>Services\ImageStore.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\KeyenceIV4Camera.cs"><Link>Services\KeyenceIV4Camera.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\KeyenceScannerReader.cs"><Link>Services\KeyenceScannerReader.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\LaserMarkService.cs"><Link>Services\LaserMarkService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\LedControl.cs"><Link>Services\LedControl.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\MarkContentHub.cs"><Link>Services\MarkContentHub.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\MockBarometerReader.cs"><Link>Services\MockBarometerReader.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\MockFanController.cs"><Link>Services\MockFanController.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\MockIoController.cs"><Link>Services\MockIoController.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ModbusRtuBarometerReader.cs"><Link>Services\ModbusRtuBarometerReader.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ModbusTcpIoController.cs"><Link>Services\ModbusTcpIoController.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ModbusTcpMasterClient.cs"><Link>Services\ModbusTcpMasterClient.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\NModbusPlcDevice.cs"><Link>Services\NModbusPlcDevice.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\PlcNetCommQue.cs"><Link>Services\PlcNetCommQue.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\PlcService.cs"><Link>Services\PlcService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ScannerEipService.cs"><Link>Services\ScannerEipService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ScannerService.cs"><Link>Services\ScannerService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\ScannerTcpService.cs"><Link>Services\ScannerTcpService.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\TcpChannel.cs"><Link>Services\TcpChannel.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Services\VibFeederController.cs"><Link>Services\VibFeederController.cs</Link></Compile>
+    <!-- Configuration（源文件链接自主库目录，源文件只有一份） -->
+    <Compile Include="..\Kaleidoscope\Configuration\ConfigSerializer.cs"><Link>Configuration\ConfigSerializer.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Configuration\DeviceDescriptionExporter.cs"><Link>Configuration\DeviceDescriptionExporter.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Configuration\DeviceDescriptor.cs"><Link>Configuration\DeviceDescriptor.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Configuration\DeviceDescriptorRegistry.cs"><Link>Configuration\DeviceDescriptorRegistry.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Configuration\DeviceHubConfigValidator.cs"><Link>Configuration\DeviceHubConfigValidator.cs</Link></Compile>
+    <!-- Flowing（源文件链接自主库目录，源文件只有一份） -->
+    <Compile Include="..\Kaleidoscope\Flowing\EffectSink.cs"><Link>Flowing\EffectSink.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Flowing\EntityTracker.cs"><Link>Flowing\EntityTracker.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Flowing\FlowGroupRunner.cs"><Link>Flowing\FlowGroupRunner.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Flowing\PolicySource.cs"><Link>Flowing\PolicySource.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Flowing\SignalSource.cs"><Link>Flowing\SignalSource.cs</Link></Compile>
+    <!-- Infer（源文件链接自主库目录，源文件只有一份） -->
+    <Compile Include="..\Kaleidoscope\Infer\AnthropicTransport.cs"><Link>Infer\AnthropicTransport.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\BoxParser.cs"><Link>Infer\BoxParser.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\CustomJsonTransport.cs"><Link>Infer\CustomJsonTransport.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\DecisionsTransport.cs"><Link>Infer\DecisionsTransport.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\IInferTransport.cs"><Link>Infer\IInferTransport.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\InferClient.cs"><Link>Infer\InferClient.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\InferEndpoint.cs"><Link>Infer\InferEndpoint.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\InferModelCatalog.cs"><Link>Infer\InferModelCatalog.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\InferTransportBase.cs"><Link>Infer\InferTransportBase.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\Json.cs"><Link>Infer\Json.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\OllamaTransport.cs"><Link>Infer\OllamaTransport.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Infer\OpenAiTransport.cs"><Link>Infer\OpenAiTransport.cs</Link></Compile>
+
+
+  </ItemGroup>
+</Project>

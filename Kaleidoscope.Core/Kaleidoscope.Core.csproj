@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Core：基础层（工具 + 线程 + 配置模型）V1.0.0 首建
+
+    【拆库缘由（2026-12-04 体积治理）】
+      宿主 IrisVision 原本只用到本库的 Security（授权）与 Stores（报表存储）
+      两个命名空间，但整个 469KB 的 Kaleidoscope.dll 连同它引用的
+      HslCommunication(4.8MB) / GxIAPINET(2.9MB) / Mv3dLpNet / MvCameraControl
+      全被打进发布包 —— **约 8MB 死重量**。
+
+      按"用到了才编译"的诉求把单库拆成四层，依赖是单向的树：
+        Kaleidoscope.Core（基础：Utils + Threading + Models）
+              ▲   ▲   ▲
+              │   │   └── Kaleidoscope.Security（授权：LicenseCodec/LicenseGate/…）
+              │   └────── Kaleidoscope.Stores（存储：KxSqliteStore）
+              └────────── Kaleidoscope.Comms（通讯：Services/Configuration/Cameras/…）
+
+      宿主按需引用：只要 Security+Stores 的宿主 → 只带 Core+Stores+Security，
+      **Comms 整层不进包**，HSL/GxIAPINET/大恒/3D 相机的 dll 一个都不打包。
+
+    【为什么是这四层（依赖边界实测）】
+      · Models（配置模型）→ 被 Configuration/Services 引用，但自己不引用别人；
+      · Utils（LogHelper/MockBridge/串口/Hsl 授权）+ Threading（KxBackground）
+        → 只被上层引用，是最干净的叶子；
+      · Stores/Security → 各自只依赖 Utils，互不依赖，可独立成层；
+      · Services/Configuration/Cameras/Flowing/Infer → 依赖 Models+Utils，成堆放在 Comms。
+
+    【源文件只有一份（关键）】
+      本工程用 `<Compile Include="..\Kaleidoscope\**"><Link>…</Link></Compile>`
+      **链接**主库目录下的同一份 .cs 源文件（不是复制）——
+      ①源文件只有一份，拆库不会造成"两份实现漂移"；
+      ②原 Kaleidoscope.csproj 保留（老宿主引用它不受影响）；
+      ③两边改同一份文件，改一处两边同步，不会漏改。
+
+    【版本】独立版本线，从 1.0.0 起（与主库 version 线并行）。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{33333333-4444-5555-6666-777777777777}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope</RootNamespace>
+    <AssemblyName>Kaleidoscope.Core</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- System.Net.Http（HTTP 客户端） -->
+    <Reference Include="System.Net.Http" />
+    <!-- ADO.NET（SQLiteConnection/Command） -->
+    <Reference Include="System.Data" />
+    <!-- 串口扫描（SerialPort） -->
+    <Reference Include="System.IO.Ports" />
+    <!-- 图片存储（Bitmap/Image） -->
+    <Reference Include="System.Drawing" />
+    <!-- WMI 串口自动识别 -->
+    <Reference Include="System.Management" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Utils（源文件链接自主库目录，源文件只有一份） -->
+    <Compile Include="..\Kaleidoscope\Utils\LogHelper.cs"><Link>Utils\LogHelper.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Utils\MockBridge.cs"><Link>Utils\MockBridge.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Utils\SerialPortNameResolver.cs"><Link>Utils\SerialPortNameResolver.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Utils\TcpKeepAlive.cs"><Link>Utils\TcpKeepAlive.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Utils\SerialPortHelper.cs"><Link>Utils\SerialPortHelper.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Utils\IoMapBuilder.cs"><Link>Utils\IoMapBuilder.cs</Link></Compile>
+    <!-- 【注意】Utils\HslAuthorization.cs **不在本层**：
+         它调用 HslCommunication.Authorization.SetAuthorizationCode（HSL 商业库），
+         属于通讯层。把它放进 Core 会让"只要授权+报表"的宿主被迫拖上
+         HslCommunication(4.8MB)——正是本次拆库要消除的死重量。
+         故它归 Kaleidoscope.Comms。 -->
+    <!-- Threading -->
+    <Compile Include="..\Kaleidoscope\Threading\KxBackground.cs"><Link>Threading\KxBackground.cs</Link></Compile>
+    <!-- Models -->
+    <Compile Include="..\Kaleidoscope\Models\PlcConfig.cs"><Link>Models\PlcConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\CameraConfig.cs"><Link>Models\CameraConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\ScanConfig.cs"><Link>Models\ScanConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\ImageConfig.cs"><Link>Models\ImageConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\BarometerConfig.cs"><Link>Models\BarometerConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\IoConfig.cs"><Link>Models\IoConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\FanConfig.cs"><Link>Models\FanConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\PlcMasterConfig.cs"><Link>Models\PlcMasterConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\MultiBrandPlcConfig.cs"><Link>Models\MultiBrandPlcConfig.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\BarometerData.cs"><Link>Models\BarometerData.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\FanData.cs"><Link>Models\FanData.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\IoStatus.cs"><Link>Models\IoStatus.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\IoPointDefinition.cs"><Link>Models\IoPointDefinition.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\IoOutputChannelRemap.cs"><Link>Models\IoOutputChannelRemap.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Models\DeviceHubConfig.cs"><Link>Models\DeviceHubConfig.cs</Link></Compile>
+  </ItemGroup>
+</Project>

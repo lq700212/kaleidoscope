@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Security：授权层（ECDsa 授权门禁 + 编解码 + 状态）V1.0.0 首建
+
+    【干什么】本工程只装 Security 命名空间：
+      · LicenseCodec——产品身份/设备码/payload 布局/Base32/验签（唯一事实源）；
+      · LicenseGate——门禁状态机（激活状态判定、水位、防回拨）；
+      · LicenseStateIni——授权状态文件读写；
+      · LicenseBridges——宿主桥接（日志出口等）；
+      · LicenseIssuerCore——签发核心（**签发工具链接此文件，主程序不引**）。
+
+    【为什么独立成层（拆库缘由 2026-12-04）】
+      授权是**所有宿主都要的最小公共依赖**：IrisVision 只用授权 + 报表存储，
+      不需要通讯层。独立出来后，"只要授权"的宿主只需 Core+Security 两个 dll，
+      通讯层那 8MB 第三方 dll 全部不进包。
+
+    【安全红线（继承主库 AGENTS.md）】
+      · LicenseIssuerCore 在此工程内（供签发工具链接源码），**主程序绝不可引用**
+        （引用 = 私钥路径进主程序，发布链抄错就泄根）；
+      · 私钥 LicenseSignKey.dat 只在签发工具目录，gitignore，绝不入库。
+
+    【依赖】Kaleidoscope.Core（LogHelper 在里面）。
+    【源文件】链接自主库目录同一份 .cs（源文件只有一份，不会漂移）。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{55555555-6666-7777-8888-999999999999}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope</RootNamespace>
+    <AssemblyName>Kaleidoscope.Security</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- WMI（LicenseGate 采集设备指纹：CPU/主板/硬盘序列号） -->
+    <Reference Include="System.Management" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kaleidoscope.Core\Kaleidoscope.Core.csproj">
+      <Project>{33333333-4444-5555-6666-777777777777}</Project>
+      <Name>Kaleidoscope.Core</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Kaleidoscope\Security\LicenseCodec.cs"><Link>Security\LicenseCodec.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Security\LicenseGate.cs"><Link>Security\LicenseGate.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Security\LicenseBridges.cs"><Link>Security\LicenseBridges.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Security\LicenseStateIni.cs"><Link>Security\LicenseStateIni.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Security\LicenseIssuerCore.cs"><Link>Security\LicenseIssuerCore.cs</Link></Compile>
+  </ItemGroup>
+</Project>
