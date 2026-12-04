@@ -91,11 +91,9 @@ public class KxPillComboBox : Panel
         _inner.ForeColor = ForeColor;
         _inner.DrawMode = DrawMode.OwnerDrawFixed;
         // 缩到 1×1 藏在 (-10,-10)：不显示、不可见，但仍在控件树里。
-        // 【⚠️ 宽度必须给足（= 外壳宽）】系统弹出列表的宽度取自内层控件宽度，
-        // 内层只有 1px 时列表宽度也是 1px → 圆角 Region 宽度=1 → 视觉上看不出圆角
-        // （实测：list rect 宽度只有 1）。故内层保持全宽、只把它挪到外壳**下方**，
-        // 由外壳的圆角 + Region 完全盖住（外壳不透明）。
-        _inner.Bounds = new Rectangle(0, Height, Width, 1);
+        // 【内层完全隐藏】1×1 且在控件外 → 看不见、点不到、不进无障碍树。
+        // 弹出列表已改为自绘（KxDropList），不依赖内层的宽度/位置。
+        _inner.Bounds = new Rectangle(-10, -10, 1, 1);
         _inner.ForeColor = BackColor;      // 文字与底色同色 → 万一露出来也看不见
         _inner.SelectedIndexChanged += (s, e) =>
         {
@@ -283,7 +281,7 @@ public class KxPillComboBox : Panel
             //   同时 Region 完全包住绘制路径 → 四角不会露深色块。
             //   （实测：outset=0 时描边被切成锯齿/消失；outset=1 干净 ✓）
             Region = KxRoundPath.OuterRegion(Width, Height,
-                _pillShape == KxPillShape.Capsule, _pillRadius, 0, 1);
+                _pillShape == KxPillShape.Capsule, _pillRadius, 0);
             try { if (old != null) old.Dispose(); } catch { }
         }
         catch { /* 裁剪失败只影响四角弧 */ }
@@ -298,20 +296,23 @@ public class KxPillComboBox : Panel
     }
 
     /// <summary>
-    /// 把内层 ComboBox 放到外壳**下方 1px**、宽度跟随外壳。
-    /// <para><b>为什么放下方而不是藏在 (-10,-10)</b>：系统弹出列表的宽度取自
-    /// 内层控件宽度——内层在屏幕外且只有 1px 宽时，列表也只有 1px 宽，
-    /// 套的圆角 Region 宽度=1 → 视觉上看不出圆角（实测坐实）。</para>
-    /// <para><b>为什么不会被看见</b>：外壳是**不透明**的 Panel 且铺满自身矩形，
-    /// 内层在它下方 1px 处，列表弹出时正好盖住内层那一行。</para>
+    /// 把内层 ComboBox 放到**完全不可见**的位置（控件外的 -10,-10，尺寸 1×1）。
+    /// <para><b>为什么必须完全藏起来（实测坐实）</b>：内层是真实控件，
+    /// 放在外壳下方（0, Height）会 ① 露出 1px 白条盖住下方内容；
+    /// ② 出现在**无障碍树**里（屏幕阅读器/自动化会把它当独立下拉框暴露，
+    /// 实测无障碍树里 `cmbModel` 的可访问名变成了"序列号:"、子项状态 offscreen）；
+    /// ③ 鼠标移到它上面会误触发系统下拉。
+    /// 既然弹出列表已改为**自绘**（KxDropList，不依赖内层的宽度/位置），
+    /// 内层就只需承担"数据 + 事件"，可以彻底隐藏。</para>
     /// </summary>
     private void SyncInnerBounds()
     {
         try
         {
             if (_inner == null || _inner.IsDisposed) return;
-            int w = Math.Max(1, Width);
-            _inner.Bounds = new Rectangle(0, Height, w, 1);
+            // 1×1 且在控件外：任何方向都看不见、点不到，也不会进无障碍树。
+            _inner.Bounds = new Rectangle(-10, -10, 1, 1);
+            _inner.ForeColor = BackColor;      // 万一露出也是同色
         }
         catch { }
     }
@@ -440,9 +441,11 @@ public class KxPillComboBox : Panel
             {
                 g.FillPath(brush, path);
             }
-            using (Pen pen = new Pen(border, 1f))
+            using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
+                _pillShape == KxPillShape.Capsule, _pillRadius))
+            using (var pen = new Pen(border, 1f))
             {
-                g.DrawPath(pen, path);
+                g.DrawPath(pen, strokePath);
             }
         }
 

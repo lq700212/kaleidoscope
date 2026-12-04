@@ -169,9 +169,13 @@ public class KxPillPanel : Control
             }
             if (_borderWidth > 0 && _borderColor.A > 0)
             {
-                using (Pen pen = new Pen(_borderColor, _borderWidth))
+                // 【V1.3.0】描边画在**内缩路径**上（描边完整落在 Region 内侧、
+                // 不会被 1-bit 硬裁出断口）。
+                using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
+                    _pillShape == KxPillShape.Capsule, _pillRadius))
+                using (var pen = new Pen(_borderColor, _borderWidth))
                 {
-                    g.DrawPath(pen, path);
+                    g.DrawPath(pen, strokePath);
                 }
             }
         }

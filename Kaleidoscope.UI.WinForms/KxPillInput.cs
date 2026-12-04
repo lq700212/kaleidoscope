@@ -302,10 +302,11 @@ public class KxPillInput : Panel
             {
                 g.FillPath(brush, path);
             }
-            using (Pen pen = new Pen(border, 1f))
-            {
-                g.DrawPath(pen, path);
-            }
+            using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
+                _pillShape == KxPillShape.Capsule, _pillRadius))
+            using (var pen = new Pen(border, 1f))
+                g.DrawPath(pen, strokePath);
+
         }
     }
 }

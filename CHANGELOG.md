@@ -151,10 +151,58 @@
   `HslCommunication.dll`(4.8MB)，放 Core 会让"只要授权+报表"的宿主被迫拖上 4.8MB；
   ③ 新增宿主时按"它用得到什么引什么"的原则，**别整个引 `Kaleidoscope.csproj`**。
 
-## V1.3.0（2026-12-04）下拉框外壳化改造 + 自绘圆角下拉列表 + 关闭钮白线修复
+## V1.3.0（2026-12-04）圆角口径定稿 + 下拉框外壳化 + 自绘圆角下拉列表 + 真胶囊徽标
+
 > 需求来源：IrisVision 现场反馈（实拍图）——
 > ① 弹窗关闭按钮要**整个贴最右边**；② 关闭按钮左侧有**一条白色竖线**；
-> ③ 下拉选项框（产品型号等）**左侧有残缺**，且所有下拉框要统一圆角。
+> ③ 下拉选项框（产品型号等）**左侧有残缺**，且所有下拉框要统一圆角；
+> ④ **胶囊端头有锯齿、不圆润**，要求"丝滑"。
+
+### 【核心定稿】Region 与绘制路径必须完全一致（离屏渲染四组对照定案）
+
+自绘控件同时做两件事：① 按路径 FillPath 画外观；② 按**同一个**路径设 Region 裁剪。
+两者若有任何偏差，1-bit 硬裁就会把描边切成锯齿：
+
+| 口径 | 结果 |
+| --- | --- |
+| Region 半径比绘制大/小 | 端头错位（实拍：序列号框只剩上半圆） |
+| Region 尺寸比绘制大（外扩） | 超出控件矩形被系统裁切 → 切口留淡边（实拍：MES 地址框右侧圆弧断开） |
+| Region 尺寸比绘制小（内缩） | 描边被切、端头外露深色块 |
+| **Region 与绘制完全一致** | **端头完整半圆、无锯齿、无残缺** ✓ |
+
+- `OuterRegion`（裁剪区）与 `InnerPath`（绘制路径）现在**完全一致**（同尺寸同半径同圆心）。
+- **描边不能画在路径中线上**（1px Pen 会有一半落在 Region 外 → 被切）：
+  新增 `StrokePath`（描边路径 = 内缩 1px），整条描边都在区内。
+  （曾试"外路径 - 内路径"环带，但 `AddPath + Alternate` 的掏空**依赖路径绕向**，
+  胶囊路径与圆角矩形路径绕向不同 → 环带可能整个为空、描边完全不可见。）
+- **胶囊分支判定修正**：`RoundRect` 原用 `d >= height` 判定（脆弱——Region 与绘制
+  尺寸差 1~2px 时两者走**不同分支** → 形状不同 → 端头错位）；
+  改为"半径 == 短边一半"，与尺寸无关 → 两者永远同形状。
+
+### 新增 `KxPillLabel`：自绘圆角/胶囊色块标签
+
+- **为什么必须自绘**：原生 Label 的底色是**系统按矩形画的**，Region 只是把四角
+  "切掉"→ 切出来是"直线 + 一小段圆弧"，视觉上是**鼓包**而非圆角（实拍：OK/NG 徽标
+  端头像被挤过的胶囊）。真圆角必须自己用 GraphicsPath 画（抗锯齿弧线）。
+- ⇒ `KxPillApplier` **不再裁任何原生控件**（裁出来是假圆角），宿主改用自绘控件。
+
+### `KxPillComboBox` 改为「外壳 Panel + 内嵌隐藏 ComboBox」
+
+- 外壳自绘圆角底 + 描边 + 文字 + 箭头；内嵌原生 ComboBox 缩到 1×1 藏在 (-10,-10)，
+  **只承担数据与事件**（Items / SelectedIndex / SelectedItem / SelectedText /
+  DropDownStyle / DropDownWidth / ItemHeight / FormattingEnabled / SelectedIndexChanged
+  全部转发，宿主业务代码零改动）。
+- **为什么必须换外壳**（原生 ComboBox 的四条硬伤，均有实测/像素图坐实）：
+  1. 系统 WM_PAINT 在我们的 OnPaint **之后**执行 → 把自绘圆角**擦掉**
+     （像素图：rel=0/1 白、rel=2 才是我们的描边）；
+  2. 拦截 WM_PAINT 后仍有**系统焦点框**（accent 蓝框，横穿圆角）——
+     摘 `WS_BORDER`+`WS_EX_CLIENTEDGE` 还不够，必须 `SetWindowPos(SWP_FRAMECHANGED)`
+     **刷新非客户区**；刷新后焦点框消失且**键盘焦点保留**（方向键照常，实测 ✓）；
+     ⚠️ 对比方案"把焦点借给父控件"会让**方向键失效**（实测），故不采用；
+  3. ComboBox 的**高度被系统钳制**（设 28 实际 26、PreferredHeight=28）；
+  4. 内层 ComboBox 必须**完全隐藏**（1×1 且在控件外）——放在外壳下方会
+     ① 露 1px 白条盖住下方内容 ② 出现在**无障碍树**里（自动化会把它当独立
+     下拉框暴露，实测可访问名错位）③ 鼠标移上去误触发系统下拉。
 
 ### 新增 `KxDropList`：自绘圆角下拉列表
 
@@ -173,35 +221,10 @@
   （那是 ListView/ComboBox 才有的），行高不可控 → 故自行实现命中测试 / 键盘导航 / 悬停。
 - 文字用 **灰度渲染**（`AntiAliasGridFit`）——ClearType 子像素渲染在自绘底色上会出彩色边。
 
-### `KxPillComboBox` 改为「外壳 Panel + 内嵌隐藏 ComboBox」
+### `KxPillInputConverter` 套壳修正
 
-- 外壳自绘圆角底 + 描边 + 文字 + 箭头；内嵌原生 ComboBox 只承担**数据与事件**，
-  `Items / SelectedIndex / SelectedItem / SelectedText / DropDownStyle / DropDownWidth /
-  ItemHeight / FormattingEnabled / SelectedIndexChanged` **全部转发**，宿主业务代码零改动。
-- **为什么必须换外壳**（原生 ComboBox 的四条硬伤，均有实测/像素图坐实）：
-  1. 系统 WM_PAINT 在我们的 `OnPaint` **之后**执行 → 把自绘圆角**擦掉**
-     （像素图：rel=0/1 白、rel=2 才是我们的描边）；
-  2. 拦截 WM_PAINT 后仍有**系统焦点框**（accent 蓝框，横穿圆角）——
-     摘 `WS_BORDER`+`WS_EX_CLIENTEDGE` 还不够，必须 `SetWindowPos(SWP_FRAMECHANGED)`
-     **刷新非客户区**（非客户区宽归零 → 无处画焦点框）；刷新后焦点框消失且
-     **键盘焦点保留**（方向键/回车照常，实测 SelectedIndex 从 0 变 1 ✓）；
-     ⚠️ 对比方案"把焦点借给父控件"会让**方向键失效**，故不采用；
-  3. ComboBox 的**高度被系统钳制**（设 28 实际 26、PreferredHeight=28）；
-  4. Region 与绘制路径的半径/同心必须配对，否则端头外露深色块或描边被切成锯齿。
-- 弃用 `WS_BORDER` 相关的 `RemoveSystemBorder` / `WndProc` 拦截 / `PAINTSTRUCT` 等 Win32 代码
-  （外壳模式下内层不再显示，系统绘制与焦点框问题一并消失）。
-
-### `KxRoundPath` 定稿"Region 外扩 + 绘制内缩"口径
-
-- `OuterRegion`（裁剪区）与 `InnerPath`（绘制路径）**同源**：`InnerPath` 内缩
-  `StandardInset=3px`、半径同步少 3；`OuterRegion` 在其基础上**同心外扩**
-  `StandardOutset=1px`。→ 1px 描边完整落在裁剪区内侧，圆弧平滑、无断口、无深色块。
-- **同源铁律**：`OuterRegion` 直接用 `InnerPath` 的路径建 Region，
-  **不再用 `RoundRect` 重建** —— 重建会因半径钳制二次计算产生偏移
-  （实测两者有 15 个像素点不一致，差异点正好落在四个圆角上 → "描边被切、圆角缺一块"）。
-- **"全胶囊分支"**：`RoundRect` 在 `d >= height` 时改用**左右两个 180° 半圆弧**
-  （HJVision 坑 53 的通用修法：四段 90° 弧在 d==高 时轮廓自重叠，
-  `FillPath(Alternate)` 退化成实心矩形 —— HJVision 实测 16px 状态灯三色全变直角矩形）。
+- 内层 TextBox 左右各内缩 **半径+2**，不再盖住外壳的端头圆角
+  （实拍：输入框左侧缺一段弧 —— TextBox 是不透明矩形，会盖住壳的圆角）。
 
 ### `KxCloseButton` 修"左侧 1px 白竖线"
 
@@ -211,8 +234,11 @@
 - **修法**：铺底色用 `SmoothingMode.None`（矩形本不需要抗锯齿），
   画完矩形再切回 `AntiAlias` 画 ✕（✕ 是斜线，必须 AA 才平滑）。
   实测该像素变回纯品牌蓝 RGB(52,152,219) ✓。
-- `TopRightCornerRadius` 属性**仅作兜底、宿主不要设**：关闭钮自裁圆角会被 1-bit 硬裁出
-  锯齿噪点，正确做法是**由标题栏 Panel 统一裁**（对比实验坐实：V2=靠标题栏裁=弧线平滑无杂点）。
+
+### `KxTopCornerRegion` 路径闭合修正
+
+- 补上左边线（原来只画两弧 + 底边 + CloseFigure）—— 路径不完整会让 Region 形状
+  怪异，裁出来的关闭钮"被切掉看不见"。
 
 ## V2.6.0（2026-12-01）授权体系扩面：IrisVision 产品身份 + 签发核心沉库 + 通用签发工具（私钥 DPAPI 保护）
 

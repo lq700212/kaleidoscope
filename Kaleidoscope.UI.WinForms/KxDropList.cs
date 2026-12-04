@@ -295,11 +295,15 @@ public class KxDropList : IDisposable
             Rectangle rect = new Rectangle(0, 0, Width, Height);
             if (rect.Width <= 4 || rect.Height <= 4) return;
 
-            // 圆角底 + 描边（描边画在路径中线上 → 视觉上不贴边）。
+            // 圆角底 + 描边（描边画在内缩路径上，不被 Region 硬裁出断口）。
             using (GraphicsPath path = KxRoundPath.RoundRect(rect.Width, rect.Height, _cornerRadius))
             {
                 using (SolidBrush b = new SolidBrush(_backColor)) g.FillPath(b, path);
-                using (Pen pen = new Pen(_borderColor, 1f)) g.DrawPath(pen, path);
+            }
+            using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height, false, _cornerRadius))
+            using (var pen = new Pen(_borderColor, 1f))
+            {
+                g.DrawPath(pen, strokePath);
             }
 
             // 行（自绘；行区整体内缩 1px，不被圆角裁掉）。

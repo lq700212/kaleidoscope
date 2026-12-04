@@ -270,7 +270,15 @@ public static class KxPillApplier
         // （IrisVision SettingsForm 实拍坐过：chkAutoFit/chkWindowIndex 的
         // 勾选方框被裁成胶囊，左上右下各缺一块，非常难看）。
         // 勾选框要圆角请用宿主自绘控件（库侧后续可补 KxPillCheckBox）。
-        return c is Button || c is Label;
+        //
+        // 【为什么也不含 Label / Button —— V1.3.0 实拍坐实的"假圆角"】
+        //   原生 Label/Button 的底色是**系统按矩形画的**，Region 只是把矩形四角
+        //   "切掉"——切出来的边缘是**直线 + 一小段圆弧**，视觉上不是圆角而是
+        //   "鼓包"（实拍：OK/NG 计数徽标两端像被挤过的胶囊，端部有明显直边）。
+        //   真正的圆角必须**自己用 GraphicsPath 画出来**（抗锯齿弧线）。
+        //   ⇒ 请改用库内自绘控件（KxPillLabel / KxPillButton / KxPillPanel），
+        //     不要指望 Region 能把系统绘制的方块变成圆角。
+        return false;   // V1.3.0：不再对原生控件做 Region 裁剪（假圆角）
     }
 
     /// <summary>是否是"系统绘制的边框"类输入控件（裁不圆，必须跳过）。</summary>

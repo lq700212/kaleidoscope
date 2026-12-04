@@ -120,17 +120,24 @@ public static class KxPillInputConverter
                 BorderColor = Color.FromArgb(200, 210, 225),
             };
 
-            // ② 原 TextBox 去掉系统边框 + 透明底，叠在壳上。
+            // ② 原 TextBox 去掉系统边框 + 底色与壳同色，叠在壳上。
             //    【关键：不能设 BackColor=Transparent】——WinForms 的透明背景需要
             //    父容器 SupportsTransparentBackColor 才生效，而 TextBox 不支持，
-            //    设了会抛异常或渲染成父色（视觉上等于"底色被壳盖住"）。
-            //    正确做法：把外壳放在 TextBox **下面**（先加后加的在上层），
-            //    TextBox 的底色设成与外壳同色即可（视觉连续）。
+            //    设了会抛异常或渲染成父色。
+            //
+            //    【V1.3.0 关键修正：TextBox 必须**避开壳的圆角区**】
+            //    TextBox 是**不透明矩形**，它盖在壳上时会把壳的**左右端圆角**盖掉
+            //    → 视觉上"输入框左侧缺一段弧"（实拍：用户名框左端被切）。
+            //    正解：TextBox 左右各内缩 **半个胶囊直径**（= 圆角半径），
+            //    只在壳的**中部矩形区**上绘制；两端圆角完全由壳自绘、不会被盖。
+            //    宽度同步收窄，保证右端也不越界。
             tb.BorderStyle = BorderStyle.None;
             tb.BackColor = shell.BackColor;
-            // 文字与壳的内缩对齐：壳有 Padding，TextBox 自身不再加 Padding。
-            tb.Location = new Point(bounds.X + 9, bounds.Y + 2);
-            tb.Size = new Size(Math.Max(1, bounds.Width - 18), Math.Max(1, bounds.Height - 4));
+            int radius = Math.Max(1, shell.Height / 2);      // 胶囊半径 = 高/2
+            int sideInset = radius + 2;                        // 端头留出圆角空间
+            tb.Location = new Point(bounds.X + sideInset, bounds.Y + 2);
+            tb.Size = new Size(Math.Max(1, bounds.Width - sideInset * 2),
+                               Math.Max(1, bounds.Height - 4));
             tb.TextAlign = HorizontalAlignment.Left;
             // 去掉系统内边距（BorderStyle=None 时仍有一点内缩，这里归零）。
             tb.Margin = new Padding(0);
@@ -154,8 +161,11 @@ public static class KxPillInputConverter
                     if (t == null || t.IsDisposed) return;
                     var sh = FindShell(t);
                     if (sh == null) return;
-                    sh.Location = new Point(t.Left - 9, t.Top - 2);
-                    sh.Size = new Size(t.Width + 18, t.Height + 4);
+                    // 偏移口径与上面一致（sideInset = 半径+2）。
+                    int r2 = Math.Max(1, sh.Height / 2);
+                    int inset2 = r2 + 2;
+                    sh.Location = new Point(t.Left - inset2, t.Top - 2);
+                    sh.Size = new Size(t.Width + inset2 * 2, t.Height + 4);
                 }
                 catch { }
             };
@@ -278,19 +288,45 @@ internal class KxPillShell : Control
     public KxPillShape PillShape
     {
         get { return _pillShape; }
-        set { _pillShape = value; Invalidate(); }
+        set { _pillShape = value; ApplySelfRegion(); Invalidate(); }
     }
 
     public int PillRadius
     {
         get { return _pillRadius; }
-        set { _pillRadius = value; Invalidate(); }
+        set { _pillRadius = value; ApplySelfRegion(); Invalidate(); }
     }
 
     public Color BorderColor
     {
         get { return _borderColor; }
         set { _borderColor = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 自裁 Region（**关键**：不裁的话四角外是"空洞"，会露出方的父底色
+    /// —— 实拍表现就是"输入框右侧圆弧断开 / 左侧残缺"，用户反馈的正是这个）。
+    /// <para>口径与绘制路径同源（见 <see cref="KxRoundPath.OuterRegion"/>）。</para>
+    /// </summary>
+    private void ApplySelfRegion()
+    {
+        try
+        {
+            if (Width <= 1 || Height <= 1) return;
+            Region? old = null;
+            try { old = Region; } catch { }
+            Region = KxRoundPath.OuterRegion(Width, Height,
+                _pillShape == KxPillShape.Capsule, _pillRadius);
+            try { if (old != null) old.Dispose(); } catch { }
+        }
+        catch { /* 裁剪失败只影响四角弧 */ }
+    }
+
+    /// <summary>尺寸变化后重裁 Region。</summary>
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        ApplySelfRegion();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -300,15 +336,18 @@ internal class KxPillShell : Control
         Rectangle rect = new Rectangle(0, 0, Width, Height);
         if (rect.Width <= 2 || rect.Height <= 2) return;
 
-        // 【V1.3.0 口径】绘制路径内缩 1px、半径同步少 1（与 Region 外扩配对），
+        // 【V1.3.0 口径】绘制路径内缩 3px、半径同步少 3（与 Region 同源），
         // 描边完整落在裁剪区内侧，圆弧平滑无断口。
         using (var path = KxRoundPath.InnerPath(rect,
                    _pillShape == KxPillShape.Capsule, _pillRadius))
         {
             using (var brush = new SolidBrush(BackColor))
                 g.FillPath(brush, path);
+            using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
+                _pillShape == KxPillShape.Capsule, _pillRadius))
             using (var pen = new Pen(_borderColor, 1f))
-                g.DrawPath(pen, path);
+                g.DrawPath(pen, strokePath);
+
         }
     }
 }
