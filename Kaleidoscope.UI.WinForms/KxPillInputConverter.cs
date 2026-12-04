@@ -1,4 +1,4 @@
-// =========================================================================
+﻿// =========================================================================
 // KxPillInputConverter：运行时把原生输入框"套壳"成自绘圆角件（V1.1.0 新增）
 //
 // 【干什么】遍历控件树，把原生 TextBox / ComboBox **在运行时套上一个自绘的
@@ -95,11 +95,18 @@ public static class KxPillInputConverter
         // 自绘件 → 跳过（KxPillInput 不是 TextBox 子类，此处仅为可读性保留说明）。
         // 多行 → 不套（多行框要保留原生边框与滚动行为）。
         if (tb.Multiline) return false;
-        // 已经套过 → 跳过（Tag 打标记，防重复）。
-        if (tb.Tag is string tag && tag.Contains("KxPillShell")) return false;
 
         var parent = tb.Parent;
         if (parent == null) return false;
+
+        // 已经套过 → 跳过。
+        // 【V1.3.1 关键修正：不再用 Tag 打标记】旧实现把标记拼进 tb.Tag
+        // （`(tb.Tag as string ?? "") + "|KxPillShell"`），有两个真实事故：
+        //   ① 宿主 Tag 是**对象**时（行对象/权限键/料号实体），`as string` 得到 null
+        //      → Tag 被整个覆盖成 "|KxPillShell"，业务侧读 Tag 直接拿到 null；
+        //   ② 宿主 Tag 是字符串时被追加脏后缀，按 Tag 相等判断的分支全部失配。
+        // 新做法：外壳自己记录 TargetTextBox，按对象身份精确判重，宿主 Tag 一个字节都不碰。
+        if (FindShell(tb) != null) return false;
 
         // 太小 → 不套（裁不出胶囊，且会挤掉内容）。
         if (tb.Width < 20 || tb.Height < 16) return false;
@@ -109,15 +116,24 @@ public static class KxPillInputConverter
             int index = parent.Controls.GetChildIndex(tb);
             var bounds = tb.Bounds;
 
+            // 【V1.3.1】判断"底色是否由宿主定制过"：
+            //   TextBox 从未被显式设过底色时，BackColor == SystemColors.Window；
+            //   宿主定制过（只读灰底/警示黄底等）就不该被主题色冲掉。
+            //   跟随档在换肤时由外壳统一同步 tb.BackColor（见 KxPillShell.OnThemeTokensChanged）。
+            bool followThemeBack = tb.BackColor.ToArgb() == SystemColors.Window.ToArgb();
+
             // ① 外壳控件：自绘圆角底 + 描边，位置与原 TextBox 完全一致。
+            //    V1.3.1 起底色/描边默认实时取主题 Token（不再写死浅色 200,210,225），
+            //    宿主显式设 BorderColor 时以宿主为准。
             var shell = new KxPillShell
             {
                 Location = bounds.Location,
                 Size = bounds.Size,
                 PillShape = shape,
-                BackColor = tb.BackColor,          // 底色跟随原控件（主题切换后由宿主重刷）
+                TargetTextBox = tb,
+                FollowThemeBackColor = followThemeBack,
+                BackColor = followThemeBack ? ResolveInputBg() : tb.BackColor,
                 ForeColor = tb.ForeColor,
-                BorderColor = Color.FromArgb(200, 210, 225),
             };
 
             // ② 原 TextBox 去掉系统边框 + 底色与壳同色，叠在壳上。
@@ -132,13 +148,15 @@ public static class KxPillInputConverter
             //    只在壳的**中部矩形区**上绘制；两端圆角完全由壳自绘、不会被盖。
             //    宽度同步收窄，保证右端也不越界。
             tb.BorderStyle = BorderStyle.None;
-            tb.BackColor = shell.BackColor;
+            // 底色与壳同色；跟随档的初次赋值也在这里（之后换肤由壳的 Changed 回调同步）。
+            tb.BackColor = followThemeBack ? ResolveInputBg() : shell.BackColor;
             int radius = Math.Max(1, shell.Height / 2);      // 胶囊半径 = 高/2
             int sideInset = radius + 2;                        // 端头留出圆角空间
             tb.Location = new Point(bounds.X + sideInset, bounds.Y + 2);
             tb.Size = new Size(Math.Max(1, bounds.Width - sideInset * 2),
                                Math.Max(1, bounds.Height - 4));
-            tb.TextAlign = HorizontalAlignment.Left;
+            // 【V1.3.1】不强制 tb.TextAlign —— 宿主可能设了 Center/Right（金额、数量列），
+            // 套壳只该改"外观"不该改"内容对齐"，改对齐属于行为倒退。
             // 去掉系统内边距（BorderStyle=None 时仍有一点内缩，这里归零）。
             tb.Margin = new Padding(0);
 
@@ -148,9 +166,8 @@ public static class KxPillInputConverter
             parent.Controls.SetChildIndex(shell, index + 1);
             parent.Controls.SetChildIndex(tb, index);
 
-            // ④ 打标记，防重复处理。
-            tb.Tag = (tb.Tag as string ?? string.Empty) + "|KxPillShell";
-            shell.Tag = "KxPillShell";
+            // ④ 【V1.3.1】不再写 Tag。判重与配对全靠 shell.TargetTextBox
+            //    （见 FindShell），宿主 Tag 原样保留。
 
             // ⑤ 尺寸变化时外壳跟着变（窗体缩放/布局变化）。
             tb.Resize += (s, e) =>
@@ -249,7 +266,13 @@ public static class KxPillInputConverter
         }
     }
 
-    /// <summary>按标记找到某 TextBox 对应的外壳控件。</summary>
+    /// <summary>
+    /// 按"外壳记录的目标对象"精确查找对应外壳（V1.3.1）。
+    /// <para>【为什么改】旧实现遍历父容器取<b>第一个</b> KxPillShell：同一个 Panel 里
+    /// 有两个 TextBox 时，第二个输入框会拿到第一个的外壳——尺寸事件把别人的框撑歪，
+    /// 换肤也只刷到一个框。现在按 <see cref="KxPillShell.TargetTextBox"/> 对象身份匹配，
+    /// 同容器任意多个输入框都各对各。</para>
+    /// </summary>
     private static KxPillShell? FindShell(Control tb)
     {
         try
@@ -258,22 +281,59 @@ public static class KxPillInputConverter
             foreach (Control c in tb.Parent.Controls)
             {
                 var sh = c as KxPillShell;
-                if (sh != null) return sh;
+                if (sh != null && ReferenceEquals(sh.TargetTextBox, tb)) return sh;
             }
         }
         catch { }
         return null;
     }
+
+    /// <summary>
+    /// 取当前主题输入框底色，并修掉「透明」这个非法值（V1.3.1）。
+    /// <para>【为什么】TextBox.BackColor 不接受 Color.Transparent（没有
+    /// SupportsTransparentBackColor），宿主主题若把 InputBg 注入成透明，
+    /// 直接赋值会抛 ArgumentException，整个套壳流程被 catch 吞掉、控件静默不变。
+    /// 缺省色板已改为实底，这里是对宿主覆盖值的防御。</para>
+    /// </summary>
+    internal static Color ResolveInputBg()
+    {
+        Color c = KxThemeTokens.Get(KxToken.InputBg);
+        return c.A == 0 ? SystemColors.Window : c;
+    }
 }
 
 /// <summary>
 /// 自绘圆角外壳（内部用；套在原生 TextBox 下面当"底 + 描边"）。
+/// <para>【V1.3.1 主题化】底色与描边默认实时取 <see cref="KxThemeTokens"/>
+/// （InputBg / InputBorder），并在句柄存活期间订阅主题变化：换肤时同时更新
+/// 自己的绘制色和上层 TextBox 的 BackColor。宿主显式设过 <see cref="BorderColor"/>
+/// 或输入框底色时，对应通道以宿主定制为准（见 <see cref="FollowThemeBackColor"/>）。</para>
 /// </summary>
 internal class KxPillShell : Control
 {
     private KxPillShape _pillShape = KxPillShape.Capsule;
     private int _pillRadius = 8;
-    private Color _borderColor = Color.FromArgb(200, 210, 225);
+
+    /// <summary>宿主显式指定过的描边色（仅当 <see cref="_borderFromTheme"/> 为 false 时使用）。</summary>
+    private Color _borderColor;
+
+    /// <summary>描边是否跟随主题（默认 true；宿主显式设 BorderColor 后置 false）。</summary>
+    private bool _borderFromTheme = true;
+
+    /// <summary>
+    /// 外壳对应的原生输入框（V1.3.1）。
+    /// <para>【为什么需要】判重、找壳、换肤同步底色都要精确知道"我是给谁套的壳"。
+    /// 旧实现靠 Tag 标记 + 父容器取第一个壳，同容器多输入框必然配错对。</para>
+    /// </summary>
+    internal TextBox? TargetTextBox { get; set; }
+
+    /// <summary>
+    /// 输入框底色是否跟随主题（V1.3.1）。
+    /// <para>套壳时 TextBox.BackColor == SystemColors.Window（宿主没定制）→ true，
+    /// 换肤时把 TextBox 底色同步成 InputBg；宿主定制过底色（只读灰/警示黄）→ false，
+    /// 保持宿主颜色不动。</para>
+    /// </summary>
+    internal bool FollowThemeBackColor { get; set; } = true;
 
     public KxPillShell()
     {
@@ -283,6 +343,9 @@ internal class KxPillShell : Control
                   | ControlStyles.ResizeRedraw, true);
         // 外壳不接收鼠标（否则会挡住上面的 TextBox 收不到焦点）。
         SetStyle(ControlStyles.Selectable, false);
+        // 初始底色取主题值：Region 四角外是父色，Region 内这一层要先有正确底色，
+        // 否则首帧会闪一下父容器色再被 OnPaint 覆盖。
+        BackColor = KxPillInputConverter.ResolveInputBg();
     }
 
     public KxPillShape PillShape
@@ -297,10 +360,60 @@ internal class KxPillShell : Control
         set { _pillRadius = value; ApplySelfRegion(); Invalidate(); }
     }
 
+    /// <summary>
+    /// 描边色：默认跟随 <see cref="KxToken.InputBorder"/>；
+    /// 宿主显式设置后固定为该值（显式定制优先于主题）。
+    /// </summary>
     public Color BorderColor
     {
-        get { return _borderColor; }
-        set { _borderColor = value; Invalidate(); }
+        get { return _borderFromTheme ? KxThemeTokens.Get(KxToken.InputBorder) : _borderColor; }
+        set { _borderFromTheme = false; _borderColor = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 上次绘制时的主题版本（V1.3.1）。
+    /// <para>零订阅兜底：句柄还没创建（控件尚未上屏）就换肤时，Changed 订阅还不存在，
+    /// 靠 OnPaint 比对版本号补同步，保证首次显示就是新主题色。</para>
+    /// </summary>
+    private int _paintedThemeVersion = -1;
+
+    /// <summary>
+    /// 主题变化回调（句柄存活期间订阅，销毁即退订 —— 静态事件常驻订阅会根住控件，
+    /// 窗体关闭后整窗泄漏，这是本库文件头的血泪铁律）。
+    /// </summary>
+    private void OnThemeTokensChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed) return;
+        // 跟随档：把外壳自身与上层输入框的底色同步成新主题色
+        // （TextBox 不会自己跟着 Token 变；外壳的 BackColor 属性也要跟上，
+        //  避免非 OnPaint 路径用到旧值）。
+        if (FollowThemeBackColor)
+        {
+            Color back = KxPillInputConverter.ResolveInputBg();
+            try { BackColor = back; } catch { }
+            if (TargetTextBox != null && !TargetTextBox.IsDisposed)
+            {
+                try { TargetTextBox.BackColor = back; } catch { }
+            }
+        }
+        // 描边跟随档由 BorderColor getter 实时取 Token，重绘即可；
+        // 宿主定制档颜色不变，重绘也无害（统一走 Invalidate，逻辑最简）。
+        Invalidate();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        KxThemeTokens.Changed += OnThemeTokensChanged;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        // 先退订再走基类，确保任何销毁路径都不留静态引用。
+        KxThemeTokens.Changed -= OnThemeTokensChanged;
+        base.OnHandleDestroyed(e);
     }
 
     /// <summary>
@@ -336,16 +449,39 @@ internal class KxPillShell : Control
         Rectangle rect = new Rectangle(0, 0, Width, Height);
         if (rect.Width <= 2 || rect.Height <= 2) return;
 
-        // 【V1.3.0 口径】绘制路径内缩 3px、半径同步少 3（与 Region 同源），
+        // 【V1.3.1】版本兜底：句柄未建时（未上屏就换肤）订阅还没挂，
+        // 这里发现版本变了就补一次同步，保证首帧颜色正确。
+        int ver = KxThemeTokens.Version;
+        if (ver != _paintedThemeVersion)
+        {
+            _paintedThemeVersion = ver;
+            if (FollowThemeBackColor)
+            {
+                Color token = KxPillInputConverter.ResolveInputBg();
+                // token 被宿主意外覆盖成透明时退回白色：TextBox 不接受透明底色，
+                // 直接赋值会抛 ArgumentException 并让整块输入区停在旧色。
+                if (token.A == 0) token = SystemColors.Window;
+                try
+                {
+                    BackColor = token;
+                    if (TargetTextBox != null && !TargetTextBox.IsDisposed) TargetTextBox.BackColor = token;
+                }
+                catch { }
+            }
+        }
+
+        // 【V1.3.1 口径】绘制路径内缩 3px、半径同步少 3（与 Region 同源），
         // 描边完整落在裁剪区内侧，圆弧平滑无断口。
+        // 底色/描边都走属性 getter：跟随档实时吃 Token，宿主定制档吃注入值。
+        Color back = FollowThemeBackColor ? KxPillInputConverter.ResolveInputBg() : BackColor;
         using (var path = KxRoundPath.InnerPath(rect,
                    _pillShape == KxPillShape.Capsule, _pillRadius))
         {
-            using (var brush = new SolidBrush(BackColor))
+            using (var brush = new SolidBrush(back))
                 g.FillPath(brush, path);
             using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
                 _pillShape == KxPillShape.Capsule, _pillRadius))
-            using (var pen = new Pen(_borderColor, 1f))
+            using (var pen = new Pen(BorderColor, 1f))
                 g.DrawPath(pen, strokePath);
 
         }

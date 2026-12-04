@@ -38,7 +38,7 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxTopCornerRegion` | 给标题栏套"顶部两角圆"的 Region | 圆角弹窗的标题栏 |
 | `KxDropList` | **自绘圆角下拉列表**（ToolStripDropDown + 全自绘行） | 圆角下拉的弹出列表 |
 | `KxPillLabel` | **自绘圆角/胶囊色块标签**（继承 Label） | OK/NG 徽标、状态灯 |
-| `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键） | 取色唯一入口 |
+| `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
 
 ## 【核心铁律】Region 与绘制路径必须完全一致（V1.3.0 定稿）
 
@@ -169,10 +169,46 @@ KxPillApplier.Apply(this, KxPillApplierOptions.CapsuleDefault);
 //    （原控件原地保留，事件/数据绑定/焦点/PasswordChar 全部不变）
 KxPillInputConverter.ApplyAll(this);
 
-// ④ 需要完全自绘时：直接用自绘控件
-var btn = new KxPillButton { Text = "确定", Accent = KxThemeTokens.Get(KxToken.Accent) };
+// ④ 需要完全自绘时：直接用自绘控件（V1.3.1 起颜色缺省跟主题，不用逐个传）
+var btn = new KxPillButton { Text = "确定" };
 var input = new KxPillInput { PlaceholderText = "请输入序列号" };
+var cmb = new KxPillComboBox { Location = ..., Size = ... };   // DropDownList 语义
+cmb.Items.Add("Left"); cmb.SelectedIndex = 0;
+string picked = cmb.Text;                                        // V1.3.1 起可用
 ```
+
+### ③ 宿主有自己的调色板？接主题桥（V1.3.1，必读）
+
+车间现场的宿主几乎都有一套自己的主题（HJVision 是 `AppTheme`，IrisVision 是
+`KxThemeTokens` 直用）。**不要改库源码去适配某个宿主**，在宿主主题切换处注入：
+
+```csharp
+// 宿主：主题切换时把自有调色板按语义键灌进库（深浅两套一起给）
+AppTheme.Changed += (s, e) => SyncKxTokens(AppTheme.IsDark);
+
+private static void SyncKxTokens(bool dark)
+{
+    // 浅色值 / 深色值成对给；库内部按当前 IsDark 自动取
+    KxThemeTokens.SetToken(KxToken.FormBg,     AppTheme.FormBg(false),     AppTheme.FormBg(true));
+    KxThemeTokens.SetToken(KxToken.PanelBg,    AppTheme.PanelBg(false),    AppTheme.PanelBg(true));
+    KxThemeTokens.SetToken(KxToken.InputBg,    AppTheme.InputBg(false),    AppTheme.InputBg(true));
+    KxThemeTokens.SetToken(KxToken.InputBorder,AppTheme.GridLine(false),   AppTheme.GridLine(true));
+    KxThemeTokens.SetToken(KxToken.Accent,     AppTheme.Accent(false),     AppTheme.Accent(true));
+    // …按需补充其余语义键（Fore/Muted/Border/StatusOk/Warn/Ng …）
+
+    KxThemeTokens.SetIsDark(dark);   // 最后切深浅：自增 Version 并广播 Changed
+}
+```
+
+**必须遵守的三条**：
+
+1. **`SetToken` 给的是"两套值"**，不是"当前值"——宿主在浅色下调一次也要把深色值带上；
+   否则深色切换后库仍拿浅色值。
+2. **`SetIsDark` 放最后**：它负责自增 `Version`、广播 `Changed`；先切后设会让控件用
+   旧色重绘一次（能看到闪一下）。
+3. **`InputBg` 必须是实底**：`TextBox`/`ComboBox` 不支持透明底色，给 `Color.Transparent`
+   会被库退回 `SystemColors.Window`（防御已内置，但视觉会与宿主不一致）。
+
 
 ## 三条纪律
 
@@ -183,6 +219,18 @@ var input = new KxPillInput { PlaceholderText = "请输入序列号" };
    `KxPillInput` / `KxPillComboBox` 已内置）。不套会露黑角。
 3. **布局容器不裁**（Panel / TableLayoutPanel / FlowLayoutPanel / GroupBox / TabControl）。
    要圆角的面板请显式用 `KxPillPanel`。
+
+## 已知限制（V1.3.1）
+
+- **`KxPillComboBox` 只支持 `DropDownList` 语义**（纯选择、不可输入）。内层原生
+  `ComboBox` 被藏在 (-10,-10) 且仅 1×1，无法承担文本输入；宿主需要"可输入下拉"
+  （如型号模糊匹配）时继续用原生 `ComboBox` + `KxPillInputConverter` 的圆角输入框，
+  或在窗体层自己做组合控件。
+- **`KxPillInputConverter` 不处理多行 `TextBox`**（保留原生边框与滚动行为），
+  也不处理 `Sunny.UI.UITextBox` 这类复合控件（其内部是 `UIEdit`，套壳会打架）。
+- **`KxPillButton` 没有 Tag 语义档体系**：HJVision 的 `BtnGhost/BtnOkLine/BtnDanger`
+  等靠 `Tag` 字符串决定外观，属宿主业务约定，不下沉进库；库只提供 `Accent/PillShape`
+  等显式属性。
 
 ## 与 WPF 侧的对应关系
 

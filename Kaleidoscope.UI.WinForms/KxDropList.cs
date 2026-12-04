@@ -279,8 +279,10 @@ public class KxDropList : IDisposable
         }
 
         public Color Accent { get { return _accent; } set { _accent = value; Invalidate(); } }
-        public Color BackColor { get { return _backColor; } set { _backColor = value; Invalidate(); } }
-        public Color ForeColor { get { return _foreColor; } set { _foreColor = value; Invalidate(); } }
+        // 【V1.3.1】override 而不是隐藏：Control.BackColor/ForeColor 是 virtual，
+        // 旧写法（同名新属性）会触发 CS0114，且通过 Control 引用访问时拿到的是基类值。
+        public override Color BackColor { get { return _backColor; } set { _backColor = value; Invalidate(); } }
+        public override Color ForeColor { get { return _foreColor; } set { _foreColor = value; Invalidate(); } }
         public Color BorderColor { get { return _borderColor; } set { _borderColor = value; Invalidate(); } }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -385,18 +387,20 @@ public class KxDropList : IDisposable
                         break;
                     case Keys.Up:
                         e.SuppressKeyPress = true;
-                        Move(-1);
+                        MoveSelection(-1);
                         break;
                     case Keys.Down:
                         e.SuppressKeyPress = true;
-                        Move(1);
+                        MoveSelection(1);
                         break;
                 }
             }
             catch { }
         }
 
-        private void Move(int delta)
+        // 【V1.3.1】原名 Move 会隐藏 Control.Move **事件**（CS0108），
+        // 外部 `panel.Move += ...` 与内部方法同名，语义混淆。改名 MoveSelection。
+        private void MoveSelection(int delta)
         {
             if (_items.Count == 0) return;
             int idx = _selectedIndex + delta;

@@ -92,8 +92,14 @@ public class KxPillButton : Button
     private KxPillShape _pillShape = KxPillShape.Capsule;
     private int _pillRadius = 8;
 
-    // ---- 配色（宿主注入，不写死）----
+    // ---- 配色（默认跟随主题；宿主显式注入则覆盖）----
     private Color _accent = Color.FromArgb(52, 152, 219);
+    /// <summary>
+    /// Accent 是否跟随 <see cref="KxThemeTokens"/>（V1.3.1 起默认 true）。
+    /// <para>调用方一旦显式设置 <see cref="Accent"/> 就置 false——显式值永远优先，
+    /// 库不会用主题色偷偷覆盖宿主的定制。</para>
+    /// </summary>
+    private bool _accentFromTheme = true;
     private Color? _hoverBack;
     private Color? _pressedBack;
     private Color _borderColor = Color.Transparent;
@@ -149,6 +155,34 @@ public class KxPillButton : Button
     }
 
     /// <summary>
+    /// 主题变化回调（**句柄存活期间**订阅，句柄销毁即退订）。
+    /// <para>【为什么不常驻订阅】静态事件常驻订阅会把控件实例根住，窗体关闭后整窗泄漏
+    /// ——本库文件头的血泪铁律。句柄期间订阅的语义 = 控件真正挂在某个窗口上；
+    /// 摘订阅后不留任何静态引用。</para>
+    /// </summary>
+    private void OnThemeTokensChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed) return;
+        // 只在跟随主题时重绘：显式注入 Accent 的按钮颜色不归主题管。
+        if (_accentFromTheme) Invalidate();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        KxThemeTokens.Changed += OnThemeTokensChanged;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        // 先退订再走基类（基类可能触发最终绘制/销毁流程）。
+        KxThemeTokens.Changed -= OnThemeTokensChanged;
+        base.OnHandleDestroyed(e);
+    }
+
+    /// <summary>
     /// 形状档位：胶囊（默认）/ 圆角矩形。
     /// <para>改这个值会立即触发重绘（Invalidate）。</para>
     /// </summary>
@@ -165,15 +199,25 @@ public class KxPillButton : Button
         set { if (_pillRadius != value) { _pillRadius = value; ApplySelfRegion(); Invalidate(); } }
     }
 
-    /// <summary>主色底（默认品牌蓝 52,152,219；宿主可改成任意主题色）。</summary>
+    /// <summary>
+    /// 主色底（默认跟随 <see cref="KxThemeTokens"/> 的 <see cref="KxToken.ButtonPrimaryBg"/>；
+    /// 显式设过之后固定为该值）。
+    /// </summary>
     /// <remarks>
     /// 设成 <see cref="Color.Transparent"/> 时<b>不填充底色</b>（只描边），
     /// 此时文字色应自行设成可见色（如主色），否则白字白底看不见。
     /// </remarks>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public Color Accent
     {
-        get { return _accent; }
-        set { if (_accent.ToArgb() != value.ToArgb()) { _accent = value; Invalidate(); } }
+        // V1.3.1：未显式注入时实时读 Token——换肤后 getter 立刻返回新色，
+        // 配合 Changed 事件重绘即完成跟随；显式注入后以 _accent 为准（宿主定制优先）。
+        get { return _accentFromTheme ? KxThemeTokens.Get(KxToken.ButtonPrimaryBg) : _accent; }
+        set
+        {
+            _accentFromTheme = false;
+            if (_accent.ToArgb() != value.ToArgb()) { _accent = value; Invalidate(); }
+        }
     }
 
     /// <summary>悬停态底色；null = 从 <see cref="Accent"/> 自动派生（提亮 8%）。</summary>
@@ -204,7 +248,13 @@ public class KxPillButton : Button
         set { if (_borderWidth != value) { _borderWidth = value; Invalidate(); } }
     }
 
-    /// <summary>重刷配色（宿主换肤后调用；内部按当前交互态重算底色并重绘）。</summary>
+    /// <summary>
+    /// 重刷配色（宿主换肤后调用；V1.3.1 起真正跟随主题，不再是空壳）。
+    /// <para>「跟随主题」档（默认）的 <see cref="Accent"/> getter 实时读
+    /// <see cref="KxThemeTokens"/>，本方法触发重绘即可拿到新色；「显式注入」档颜色固定，
+    /// 本方法只重画。两条路径都已由句柄期间订阅的 <see cref="KxThemeTokens.Changed"/>
+    /// 自动兜住，宿主通常**不需要手动调**本方法。</para>
+    /// </summary>
     public void RefreshPillColors()
     {
         Invalidate();
@@ -309,9 +359,12 @@ public class KxPillButton : Button
         if (!Enabled) return SystemColors.Control;
         if (_pressed && _pressedBack.HasValue) return _pressedBack.Value;
         if (_hovered && _hoverBack.HasValue) return _hoverBack.Value;
-        if (_pressed) return Darken(_accent, 0.10f);
-        if (_hovered) return Lighten(_accent, 0.08f);
-        return _accent;
+
+        // V1.3.1：走 Accent 属性而不是 _accent 字段——跟随档才能拿到 Token 的实时主题色。
+        Color accent = Accent;
+        if (_pressed) return Darken(accent, 0.10f);
+        if (_hovered) return Lighten(accent, 0.08f);
+        return accent;
     }
     /// <summary>提亮（amount&gt;0）或压暗（amount&lt;0）一个颜色；保持 Alpha。</summary>
     private static Color Lighten(Color c, float amount)

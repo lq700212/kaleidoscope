@@ -49,3 +49,7 @@ Desktop.ini
 # ────────── Python 工具缓存（Kaleidoscope.UI/tools/kx_ui_audit.py）──────────
 __pycache__/
 *.pyc
+
+# ────────── 本地代码索引 / harness 工作区（不进库）──────────
+.codegraph/
+agent-harness/

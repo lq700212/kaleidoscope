@@ -56,15 +56,27 @@ namespace Kaleidoscope.UI.WinForms;
 [ToolboxItem(true)]
 public class KxPillComboBox : Panel
 {
-    // ---- 外观参数 ----
+    // ---- 外观参数（V1.3.1：默认跟随 KxThemeTokens，宿主显式设置后以宿主为准）----
     private Color _accent = Color.FromArgb(52, 152, 219);
+    private bool _accentFromTheme = true;
     private Color _borderColor = Color.FromArgb(180, 196, 216);
-    private Color? _borderColorFocused = Color.FromArgb(52, 152, 219);
+    private bool _borderFromTheme = true;
+    /// <summary>聚焦描边色；null（默认）= 用 <see cref="Accent"/>（即主题主色，V1.3.1 起默认主题跟随）。</summary>
+    private Color? _borderColorFocused;
     private KxPillShape _pillShape = KxPillShape.Capsule;
     private int _pillRadius = 8;
     private bool _focused;
     private bool _hovered;
     private Color _arrowColor = Color.FromArgb(52, 73, 94);
+    private bool _arrowFromTheme = true;
+    /// <summary>底色是否跟随主题（宿主显式设 BackColor 后置 false）。</summary>
+    private bool _backFromTheme = true;
+    /// <summary>前景色是否跟随主题（宿主显式设 ForeColor 后置 false）。</summary>
+    private bool _foreFromTheme = true;
+    /// <summary>构造期标记：区分"库自己初始化"与"宿主显式设置"。</summary>
+    private bool _initializing = true;
+    /// <summary>上次绘制时的主题版本（零订阅兜底，句柄未建就换肤时补同步）。</summary>
+    private int _paintedThemeVersion = -1;
 
     /// <summary>内嵌的原生 ComboBox（只承担数据与事件，视觉上隐藏）。</summary>
     private readonly ComboBox _inner;
@@ -75,26 +87,35 @@ public class KxPillComboBox : Panel
         SetStyle(ControlStyles.AllPaintingInWmPaint
                   | ControlStyles.UserPaint
                   | ControlStyles.OptimizedDoubleBuffer
-                  | ControlStyles.ResizeRedraw, true);
-        // 外壳不参与 Tab 序列焦点（焦点管理交给内嵌 ComboBox）。
-        SetStyle(ControlStyles.Selectable, false);
-        TabStop = false;
+                  | ControlStyles.ResizeRedraw
+                  | ControlStyles.Selectable, true);
+        // 【V1.3.1】外壳参与 Tab 序列：旧版 Selectable=false + TabStop=false，
+        // 键盘用户按 Tab 只能落到内层那个 1×1 的隐藏 ComboBox 上（看不见焦点、
+        // 上下键改了值也没视觉反馈）。现在外壳可聚焦，OnEnter 把焦点转给内层，
+        // 由原生 ComboBox 提供完整键盘行为，外壳负责画聚焦描边。
+        TabStop = true;
         Cursor = Cursors.Hand;
-        BackColor = Color.White;
+        // 【V1.3.1】构造期用 base.* 直接设基类字段，避免触发 override 里的
+        // "宿主定制"标记（_backFromTheme/_foreFromTheme）；主题色统一从这里起步。
+        base.BackColor = KxThemeTokens.Get(KxToken.InputBg);
+        base.ForeColor = KxThemeTokens.Get(KxToken.Fore);
 
         // ---- 内嵌原生 ComboBox：只做数据与事件，视觉上完全隐藏 ----
         _inner = new ComboBox();
         _inner.DropDownStyle = ComboBoxStyle.DropDownList;
         _inner.FlatStyle = FlatStyle.Flat;
+        // 内层不参与 Tab：Tab 落在外壳上，再由 OnEnter 把焦点转进来，
+        // 否则 Tab 直接跳进 (-10,-10) 的隐藏控件，用户看不到焦点在哪。
+        _inner.TabStop = false;
         _inner.Font = Font;
-        _inner.BackColor = BackColor;
-        _inner.ForeColor = ForeColor;
+        _inner.BackColor = base.BackColor;
+        _inner.ForeColor = base.ForeColor;
         _inner.DrawMode = DrawMode.OwnerDrawFixed;
         // 缩到 1×1 藏在 (-10,-10)：不显示、不可见，但仍在控件树里。
         // 【内层完全隐藏】1×1 且在控件外 → 看不见、点不到、不进无障碍树。
         // 弹出列表已改为自绘（KxDropList），不依赖内层的宽度/位置。
         _inner.Bounds = new Rectangle(-10, -10, 1, 1);
-        _inner.ForeColor = BackColor;      // 文字与底色同色 → 万一露出来也看不见
+        _inner.ForeColor = base.BackColor; // 文字与底色同色 → 万一露出来也看不见
         _inner.SelectedIndexChanged += (s, e) =>
         {
             Invalidate();                  // 文字变了要重绘外壳
@@ -103,6 +124,9 @@ public class KxPillComboBox : Panel
         _inner.DrawItem += OnDrawItem;
         Controls.Add(_inner);
 
+        // 构造结束：之后的 BackColor/ForeColor 赋值一律视为宿主定制。
+        _initializing = false;
+
         // 外壳点击 → 转发打开原生下拉列表。
         // ⚠️ 内层 ComboBox 的 **DropDown 事件不触发**（实测：日志无输出）——
         // 因为它被挪到外壳下方、不是可见控件，系统的"下拉展开"消息没走到它。
@@ -110,6 +134,11 @@ public class KxPillComboBox : Panel
         // 发 CBN_DROPDOWN 通知），这是唯一在"内层不可见"时也可靠的方式。
         _inner.DropDown += OnDropDownOpened;
         _inner.DropDownClosed += OnDropDownClosed;
+        // 【V1.3.1】焦点态描边接线：`_focused` 此前**只读不写**（CS0649），
+        // 边框的焦点色分支永远不会生效。焦点实际落在内层 ComboBox（外壳
+        // Selectable=false、TabStop=false），所以用内层 Enter/Leave 驱动重绘。
+        _inner.Enter += (s, e) => { _focused = true; Invalidate(); };
+        _inner.Leave += (s, e) => { _focused = false; Invalidate(); };
     }
 
     // ────────────── 转发到内层 ComboBox 的 API（宿主零改动）──────────────
@@ -143,6 +172,110 @@ public class KxPillComboBox : Panel
     {
         get { return _inner.SelectedText; }
         set { _inner.SelectedText = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 文本（V1.3.1 新增：转发内层 ComboBox）。
+    /// <para>【为什么必须补】宿主代码普遍是 <c>cmb.Text = "xxx"</c> / <c>if (cmb.Text == ...)</c>，
+    /// 旧版没有该成员，替换控件直接编译不过（CS1061），"API 转发"的承诺不成立。
+    /// DropDownList 样式下 getter 返回当前选中项文字，setter 匹配项则选中、不匹配则忽略
+    /// （与原生 ComboBox 行为一致）。</para>
+    /// </summary>
+    [Browsable(false)]
+    public new string Text
+    {
+        get { return _inner.Text; }
+        set
+        {
+            // 内层 ComboBox.Text 不接受 null，统一归一到空串。
+            string text = value ?? string.Empty;
+            _inner.Text = text;
+            // 同步基类 Text：通过 Control 引用访问时也能拿到值，并触发 TextChanged。
+            base.Text = text;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 底色（V1.3.1 新增：转发内层 ComboBox）。
+    /// <para>【为什么要 override】内层 ComboBox 是真正绘制文字与下拉内容的控件，
+    /// 只给外壳 Panel 设底色，输入区会保持原生白底——深色主题下表现为
+    /// "外壳深、输入区白块"的割裂。构造期 <c>_inner</c> 尚未创建，需判空。</para>
+    /// </summary>
+    public override Color BackColor
+    {
+        get { return base.BackColor; }
+        set
+        {
+            base.BackColor = value;
+            if (!_initializing) _backFromTheme = false;   // 宿主显式设置 → 不再跟主题
+            if (_inner == null) return;   // 构造期：_inner 还没建，等构造末尾同步
+            _inner.BackColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>前景色（V1.3.1 新增：转发内层 ComboBox，理由同 <see cref="BackColor"/>）。</summary>
+    public override Color ForeColor
+    {
+        get { return base.ForeColor; }
+        set
+        {
+            base.ForeColor = value;
+            if (!_initializing) _foreFromTheme = false;
+            if (_inner == null) return;
+            _inner.ForeColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 主题变化回调（V1.3.1；句柄存活期间订阅、销毁退订，防静态事件根住控件）。
+    /// </summary>
+    private void OnThemeTokensChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed) return;
+        ApplyThemeColors();
+        Invalidate();
+    }
+
+    /// <summary>
+    /// 按"是否跟随主题"把底色/前景色推给外壳与内层（V1.3.1）。
+    /// <para>宿主显式设过的通道不动（_backFromTheme/_foreFromTheme=false）。</para>
+    /// </summary>
+    private void ApplyThemeColors()
+    {
+        try
+        {
+            if (_backFromTheme)
+            {
+                Color back = KxThemeTokens.Get(KxToken.InputBg);
+                if (back.A == 0) back = SystemColors.Window;   // TextBox/ComboBox 不接受透明
+                base.BackColor = back;
+                if (_inner != null) _inner.BackColor = back;
+            }
+            if (_foreFromTheme)
+            {
+                Color fore = KxThemeTokens.Get(KxToken.Fore);
+                base.ForeColor = fore;
+                if (_inner != null) _inner.ForeColor = fore;
+            }
+        }
+        catch { /* 换肤失败保持现状，不影响下拉交互 */ }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        KxThemeTokens.Changed += OnThemeTokensChanged;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        KxThemeTokens.Changed -= OnThemeTokensChanged;
+        base.OnHandleDestroyed(e);
     }
 
     /// <summary>下拉样式（转发内层 ComboBox）。</summary>
@@ -206,21 +339,35 @@ public class KxPillComboBox : Panel
 
     // ────────────── 可配外观属性 ──────────────
 
-    /// <summary>主色（聚焦描边色来源）。</summary>
+    /// <summary>
+    /// 主色（聚焦描边色来源）。V1.3.1 起默认跟随 <see cref="KxThemeTokens"/> 的
+    /// <see cref="KxToken.Accent"/>，宿主显式设置后固定为该值。
+    /// </summary>
     public Color Accent
     {
-        get { return _accent; }
-        set { if (_accent.ToArgb() != value.ToArgb()) { _accent = value; Invalidate(); } }
+        get { return _accentFromTheme ? KxThemeTokens.Get(KxToken.Accent) : _accent; }
+        set
+        {
+            _accentFromTheme = false;
+            if (_accent.ToArgb() != value.ToArgb()) { _accent = value; Invalidate(); }
+        }
     }
 
-    /// <summary>描边色（默认 200,210,225）。</summary>
+    /// <summary>
+    /// 描边色。V1.3.1 起默认跟随 <see cref="KxToken.InputBorder"/>，
+    /// 宿主显式设置后固定为该值。
+    /// </summary>
     public Color BorderColor
     {
-        get { return _borderColor; }
-        set { if (_borderColor.ToArgb() != value.ToArgb()) { _borderColor = value; Invalidate(); } }
+        get { return _borderFromTheme ? KxThemeTokens.Get(KxToken.InputBorder) : _borderColor; }
+        set
+        {
+            _borderFromTheme = false;
+            if (_borderColor.ToArgb() != value.ToArgb()) { _borderColor = value; Invalidate(); }
+        }
     }
 
-    /// <summary>聚焦描边色；null = 用 <see cref="Accent"/>。</summary>
+    /// <summary>聚焦描边色；null（默认）= 用 <see cref="Accent"/>（即主题主色）。</summary>
     public Color? BorderColorFocused
     {
         get { return _borderColorFocused; }
@@ -241,11 +388,18 @@ public class KxPillComboBox : Panel
         set { if (_pillRadius != value) { _pillRadius = value; ApplySelfRegion(); Invalidate(); } }
     }
 
-    /// <summary>箭头颜色（默认跟随前景色）。</summary>
+    /// <summary>
+    /// 箭头颜色。V1.3.1 起默认跟随 <see cref="KxToken.Fore"/>，
+    /// 宿主显式设置后固定为该值。
+    /// </summary>
     public Color ArrowColor
     {
-        get { return _arrowColor; }
-        set { if (_arrowColor.ToArgb() != value.ToArgb()) { _arrowColor = value; Invalidate(); } }
+        get { return _arrowFromTheme ? KxThemeTokens.Get(KxToken.Fore) : _arrowColor; }
+        set
+        {
+            _arrowFromTheme = false;
+            if (_arrowColor.ToArgb() != value.ToArgb()) { _arrowColor = value; Invalidate(); }
+        }
     }
 
     /// <summary>
@@ -338,6 +492,59 @@ public class KxPillComboBox : Panel
         Invalidate();
     }
 
+    /// <summary>
+    /// 外壳获得焦点（Tab 进入 / 鼠标点中）→ 点亮聚焦描边（V1.3.1）。
+    /// <para>【为什么焦点留在外壳、不转交内层】内层 ComboBox 是 1×1 藏在控件外，
+    /// 把焦点交给它会出现"焦点看不见、无障碍树读到隐藏控件"的问题；键盘行为由
+    /// 外壳的 OnKeyDown 兜底 + 展开后的 KxDropList 自己接管，链路更干净。</para>
+    /// </summary>
+    protected override void OnEnter(EventArgs e)
+    {
+        base.OnEnter(e);
+        _focused = true;
+        Invalidate();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnLeave(EventArgs e)
+    {
+        _focused = false;
+        Invalidate();
+        base.OnLeave(e);
+    }
+
+    /// <summary>
+    /// 键盘兜底（V1.3.1）：焦点万一没转进内层（内层不可见/未上屏），
+    /// 在外壳上也要能上下选值、回车/空格展开自绘列表。
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        try
+        {
+            if (e.KeyCode == Keys.Down && e.Alt)
+            {
+                OpenDropList();
+                e.Handled = true;
+                return;
+            }
+            if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down)
+            {
+                int idx = _inner.SelectedIndex;
+                int step = e.KeyCode == Keys.Up ? -1 : 1;
+                int next = idx < 0 ? (step > 0 ? 0 : _inner.Items.Count - 1) : idx + step;
+                if (next >= 0 && next < _inner.Items.Count) _inner.SelectedIndex = next;
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+            {
+                OpenDropList();
+                e.Handled = true;
+            }
+        }
+        catch { /* 键盘兜底失败不影响鼠标交互 */ }
+    }
+
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
@@ -355,12 +562,22 @@ public class KxPillComboBox : Panel
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
+        OpenDropList();
+    }
+
+    /// <summary>
+    /// 展开自绘圆角列表（V1.3.1 抽出，鼠标点击与键盘回车共用）。
+    /// <para>顺序要紧：SetItems 会重建面板，**必须在之后**再设选中索引，
+    /// 否则高亮的是上一次的值（实测：列表打开时没有高亮行）。</para>
+    /// </summary>
+    private void OpenDropList()
+    {
         try
         {
             EnsureDropList();
+            // 显式判空：EnsureDropList 内部可能因异常返回 null，编译器也靠这句收窄可空性。
+            if (_dropList == null) return;
             _dropList.SetItems(_inner.Items.Cast<object>().ToList());
-            // ⚠️ 顺序要紧：SetItems 会重建面板，**必须在之后**再设选中索引，
-            //    否则高亮的是上一次的值（实测：列表打开时没有高亮行）。
             _dropList.SelectedIndex = _inner.SelectedIndex;
             // 选中回调：改内层 SelectedIndex → 触发 SelectedIndexChanged → 宿主回调。
             _dropList.ItemPicked -= OnDropListPicked;
@@ -385,10 +602,10 @@ public class KxPillComboBox : Panel
         if (_dropList != null) { SyncDropListStyle(); return; }
         _dropList = new KxDropList
         {
-            Accent = _accent,
+            Accent = Accent,
             BackColor = BackColor,
             ForeColor = ForeColor,
-            BorderColor = _borderColor,
+            BorderColor = BorderColor,
             CornerRadius = _dropDownRadius > 0 ? _dropDownRadius : 8,
             ItemHeight = Math.Max(18, _inner.ItemHeight + 2),
         };
@@ -400,10 +617,10 @@ public class KxPillComboBox : Panel
         if (_dropList == null) return;
         try
         {
-            _dropList.Accent = _accent;
+            _dropList.Accent = Accent;
             _dropList.BackColor = BackColor;
             _dropList.ForeColor = ForeColor;
-            _dropList.BorderColor = _borderColor;
+            _dropList.BorderColor = BorderColor;
             _dropList.CornerRadius = _dropDownRadius > 0 ? _dropDownRadius : 8;
         }
         catch { }
@@ -429,9 +646,21 @@ public class KxPillComboBox : Panel
         Rectangle rect = new Rectangle(0, 0, Width, Height);
         if (rect.Width <= 4 || rect.Height <= 4) return;
 
-        Color border = _focused ? (_borderColorFocused ?? _accent)
-                    : _hovered ? _accent
-                    : _borderColor;
+        // 【V1.3.1】零订阅兜底：控件未上屏（句柄还没建）时换肤，Changed 订阅尚未挂上，
+        // 这里比对版本号补一次同步，保证首帧就是新主题色。
+        int ver = KxThemeTokens.Version;
+        if (ver != _paintedThemeVersion)
+        {
+            _paintedThemeVersion = ver;
+            ApplyThemeColors();
+        }
+
+        // 【V1.3.1】一律走公开属性而不是私有字段：属性里才有「是否跟随主题」的解析，
+        // 直接读字段会绕过主题桥接（宿主设了 KxThemeTokens 也看不到变化）。
+        Color accent = Accent;
+        Color border = _focused ? (_borderColorFocused ?? accent)
+                    : _hovered ? accent
+                    : BorderColor;
 
         // 绘制路径（与 Region 同源，见 KxRoundPath 定稿）。
         using (GraphicsPath path = KxRoundPath.InnerPath(rect,
@@ -469,7 +698,7 @@ public class KxPillComboBox : Panel
         int cx = rect.Right - 14;
         int cy = rect.Height / 2;
         int w = 5, h = 3;
-        using (SolidBrush brush = new SolidBrush(Enabled ? _arrowColor : SystemColors.GrayText))
+        using (SolidBrush brush = new SolidBrush(Enabled ? ArrowColor : SystemColors.GrayText))
         {
             g.FillPolygon(brush, new Point[]
             {
@@ -489,7 +718,7 @@ public class KxPillComboBox : Panel
             Graphics g = e.Graphics;
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
 
-            using (SolidBrush back = new SolidBrush(selected ? _accent : BackColor))
+            using (SolidBrush back = new SolidBrush(selected ? Accent : BackColor))
             {
                 e.Graphics.FillRectangle(back, e.Bounds);
             }
@@ -560,7 +789,10 @@ public class KxPillComboBox : Panel
                     {
                         try
                         {
-                            var tt = (System.Windows.Forms.Timer)ts;
+                            // 【V1.3.1】用 as 收窄：Timer.Tick 的 sender 在 net8 目标下
+                            // 是可空 object，硬转换触发 CS8600/CS8602。
+                            var tt = ts as System.Windows.Forms.Timer;
+                            if (tt == null) return;
                             tt.Stop();
                             tt.Dispose();
                         }

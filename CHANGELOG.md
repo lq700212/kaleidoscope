@@ -151,6 +151,78 @@
   `HslCommunication.dll`(4.8MB)，放 Core 会让"只要授权+报表"的宿主被迫拖上 4.8MB；
   ③ 新增宿主时按"它用得到什么引什么"的原则，**别整个引 `Kaleidoscope.csproj`**。
 
+## V1.3.1（2026-12-04）宿主题桥接可用性：色板覆盖层 + 控件跟色 + 输入框套壳三修 + 告警清零
+
+> 需求来源：HJVision 接入本库控件做真实落地时逐个撞出来的问题——
+> ① 宿主有自己的调色板（AppTheme），库里缺省色写死，控件进宿主后与主题脱节；
+> ② `KxPillComboBox` 宣称"API 转发"，实际缺 `Text`/`BackColor`/`ForeColor`，
+>    宿主 `cmb.Text = ...` 直接 CS1061，替换根本编译不过；
+> ③ `KxPillInputConverter` 把"已套壳"标记拼进宿主 `Tag`，对象 Tag 被整个覆盖、
+>    同容器多输入框配对错乱；
+> ④ 库内 5 个历史编译告警，缺省双目标构建不干净。
+> 本轮全部修完，HJVision 首个真实落点 `mFormThresholdPairs` 两处下拉已换成
+> `KxPillComboBox`，深/浅色与自绘下拉实测通过。
+
+### `KxThemeTokens`：宿主色板覆盖层 + 版本号（本轮的地基）
+
+- **新增覆盖层**：`SetToken(KxToken token, Color light, Color dark)` 让宿主把自有
+  配色按语义键注入，`ResetOverrides()` 撤回，`Get()` 解析优先级＝覆盖层 → 内置缺省。
+  **不这么做就只能改库源码**——每个宿主一套色值，库不可能预置全。
+- **新增 `Version`（自增计数）与 `NotifyChanged()`**：主题变化从"只能靠事件"变成
+  "事件 + 版本号"双通道。控件未上屏（句柄未建）时事件订阅还不存在，靠 `OnPaint`
+  比对版本补同步，保证首次绘制就是新主题色。
+- **缺省 `InputBg` 由 `Transparent` 改为实底**（浅 `#FAFAFF` / 深 `#0A1322`）：
+  `TextBox`/`ComboBox` 不支持透明底色，赋值 `Color.Transparent` 会抛
+  `ArgumentException`，套壳流程被 `catch` 吞掉后控件静默不变（探针实测）。
+
+### `KxPillButton`：`Accent` 默认跟随主题
+
+- `_accentFromTheme` 缺省 true，`Accent` getter 实时读 `KxToken.ButtonPrimaryBg`；
+  宿主显式赋值后固定为该值。句柄存活期间订阅/退订 `KxThemeTokens.Changed`，
+  **退订写在 `OnHandleDestroyed`**——静态事件常驻订阅会根住控件，整窗泄漏。
+- 不设 `Accent` 的按钮从此跟着宿主换肤，不再要求每个窗体手工刷色。
+
+### `KxPillComboBox`：补齐转发 + 全通道跟色 + 键盘可达
+
+- **补 `Text` / `BackColor` / `ForeColor`**：`Text` 用 `new` 隐藏实现（net472/net8
+  双目标下 `Control.Text` 的可空签名不同，`override` 会 CS8764/CS8765）；
+  `BackColor`/`ForeColor` 走 `override` 并转发内层，解决"外壳深色、输入区白块"。
+- **外观参数全部改为"缺省跟主题、宿主设过即固定"**：`Accent`←`Accent`、
+  `BorderColor`←`InputBorder`、`ArrowColor`←`Fore`、底色←`InputBg`、前景←`Fore`；
+  `OnPaint`/`DrawArrow`/`OnDrawItem`/`KxDropList` 同步**一律读属性**，不再直接摸
+  私有字段（否则绕过主题解析）。构造期用 `base.*` 赋值 + `_initializing` 标记，
+  避免库自己的初始化被当成"宿主定制"。
+- **Tab 可达**：旧版 `Selectable=false + TabStop=false`，键盘用户按 Tab 只能落进
+  内层那个 1×1 隐藏 `ComboBox`（焦点不可见、改了值没反馈）。现在外壳可聚焦、
+  内层 `TabStop=false`，`OnKeyDown` 提供上下键选值、回车/空格展开；展开后的
+  `KxDropList` 自己接管上下键与回车。鼠标点击逻辑抽成 `OpenDropList()` 共用。
+- 非 `DropDownList`（可输入）样式本轮不做：内层 `ComboBox` 隐藏后无法输入，
+  宿主需要可编辑下拉时仍用原生 `ComboBox`。
+
+### `KxPillInputConverter`：三修 + 透明防御
+
+- **不再碰宿主 `Tag`**：旧实现把 `|KxPillShell` 拼进 `tb.Tag`，对象 Tag 被覆盖成
+  字符串、业务侧读 Tag 直接拿到 null；字符串 Tag 被追加脏后缀，按 Tag 相等判断的
+  分支全部失配。改由外壳 `TargetTextBox` 记录目标对象，按对象身份精确判重/配对。
+- **同容器多输入框不再配错**：`FindShell` 按目标对象匹配（旧实现按容器找第一个）。
+- **全通道跟主题**：底色/描边缺省取 `InputBg`/`InputBorder`，句柄期订阅主题变化并
+  同步上层 `TextBox.BackColor`；`FollowThemeBackColor=false` 时保留宿主定制底色。
+  新增 `ResolveInputBg()` 把透明的非法值退回 `SystemColors.Window`（对宿主覆盖值防御）。
+- 不再强制 `TextAlign=Left`（宿主右对齐数字框不受影响）。
+
+### 告警清零（双目标 0 error 0 warning）
+
+- `KxDropList`：`BackColor`/`ForeColor` 改 `override`；私有 `Move` 改名
+  `MoveSelection`（与 `Control.Move` 事件 CS0108 撞名），两处调用同步。
+- `KxPillComboBox`：`_focused` 接 `_inner.Enter/Leave`（原 CS0649 只写不读）；
+  `_dropList` 显式判空；`Timer.Tick` 的 `sender` 用 `as` 收窄。
+- `OnThemeTokensChanged` 参数统一 `object?`。
+
+### 宿主可裁剪目标框架（沿用 V1.3.0 后续补丁）
+
+- csproj 新增 `KaleidoscopeWinFormsTargetFrameworks`：设 `net472` 时只还原/构建
+  net472，离线工厂机无需 net8 targeting pack；不设＝双目标（原行为不变）。
+
 ## V1.3.0（2026-12-04）圆角口径定稿 + 下拉框外壳化 + 自绘圆角下拉列表 + 真胶囊徽标
 
 > 需求来源：IrisVision 现场反馈（实拍图）——

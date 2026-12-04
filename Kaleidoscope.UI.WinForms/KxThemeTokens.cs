@@ -88,6 +88,18 @@ public static class KxThemeTokens
 {
     private static bool _isDark;
 
+    /// <summary>
+    /// 色板版本号（V1.3.1 新增）：`SetIsDark` / `SetToken` / `NotifyChanged` 每次改动自增。
+    /// <para>【为什么要有】自绘控件要跟随换肤，但又**不能订阅静态 `Changed`**——
+    /// 控件实例被静态事件根住 = 整窗内存泄漏（本类文件头的血泪铁律）。版本号给出一条
+    /// 零订阅的跟随路径：控件在 `OnPaint` 里比对自己的缓存版本，发现变了就重取色，
+    /// 控件销毁后没有任何静态引用残留。</para>
+    /// </summary>
+    private static int _version;
+
+    /// <summary>当前色板版本号（只增不减；配合 `OnPaint` 惰性比对实现零订阅换肤）。</summary>
+    public static int Version => _version;
+
     /// <summary>当前是否深色主题（缺省 false=浅色方案C；与原版 AppTheme.IsDark 同语义）。</summary>
     public static bool IsDark => _isDark;
 
@@ -103,6 +115,7 @@ public static class KxThemeTokens
     {
         if (_isDark == dark) return;
         _isDark = dark;
+        _version++;
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
@@ -118,7 +131,7 @@ public static class KxThemeTokens
         [KxToken.Fore] = Color.FromArgb(0xFF, 0x24, 0x1F, 0x3D),        // －－fg 深靛字
         [KxToken.Muted] = Color.FromArgb(0xFF, 0x81, 0x78, 0xA3),       // －－muted
         [KxToken.Border] = Color.FromArgb(0xFF, 0xE6, 0xE4, 0xF4),      // －－border
-        [KxToken.InputBg] = Color.Transparent,                          // －－input 透明只留描边
+        [KxToken.InputBg] = Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFF),     // 输入框**实底**（V1.3.1：TextBox 不支持透明，原 Transparent 会让套壳异常）
         [KxToken.Accent] = Color.FromArgb(0xFF, 0x63, 0x66, 0xF1),
         [KxToken.StatusOk] = Color.FromArgb(0xFF, 0x0B, 0x7A, 0x55),
         [KxToken.StatusWarn] = Color.FromArgb(0xFF, 0x7A, 0x4D, 0x05),
@@ -146,7 +159,7 @@ public static class KxThemeTokens
         [KxToken.Fore] = Color.FromArgb(0xFF, 0xE8, 0xEF, 0xF9),
         [KxToken.Muted] = Color.FromArgb(0xFF, 0x8E, 0xA6, 0xC5),
         [KxToken.Border] = Color.FromArgb(0xFF, 0x22, 0x31, 0x4F),
-        [KxToken.InputBg] = Color.Transparent,
+        [KxToken.InputBg] = Color.FromArgb(0xFF, 0x0A, 0x13, 0x22),     // 输入框实底（同 HJVision 深色 InputBg）
         [KxToken.Accent] = Color.FromArgb(0xFF, 0x3E, 0x8B, 0xFF),
         [KxToken.StatusOk] = Color.FromArgb(0xFF, 0x10, 0xB9, 0x81),
         [KxToken.StatusWarn] = Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B),
@@ -164,9 +177,67 @@ public static class KxThemeTokens
         [KxToken.InputReadOnlyBg] = Color.FromArgb(0xFF, 0x33, 0x33, 0x38),
     };
 
-    /// <summary>按语义键取当前主题色（改主题后重取即新值）。</summary>
+    /// <summary>
+    /// 宿主色板覆盖层（V1.3.1 新增）。
+    /// <para>【为什么要有】本类的缺省色板是"从宿主 AppTheme 抄来的快照"，宿主侧色值一改
+    /// （HJVision 这类主题库仍在演进）就会双源漂移：库控件跟着旧快照走、宿主控件跟着
+    /// 新色板走，同一窗里两块颜色对不上。正解不是让库追着宿主改色板，而是把
+    /// **宿主自己的主题事实源注入进来**——库只提供语义键，值归宿主。</para>
+    /// <para>优先级：覆盖层 &gt; 库内缺省色板；未覆盖的键继续用缺省值（零破坏接入）。</para>
+    /// </summary>
+    private static readonly Dictionary<KxToken, Color> _lightOverride = new();
+
+    /// <summary>深色主题的宿主覆盖层（语义与 <see cref="_lightOverride"/> 相同）。</summary>
+    private static readonly Dictionary<KxToken, Color> _darkOverride = new();
+
+    /// <summary>
+    /// 覆盖一个语义键在某主题下的取值（null = 恢复该主题下的库内缺省值）。
+    /// <para>【怎么接】宿主的主题桥接层在启动时按自己的色板一次性注入
+    /// （深/浅两套同时给），之后库控件的 `Get(Token)` 就拿宿主的权威值；
+    /// 宿主换肤时改完注入值再调 <see cref="NotifyChanged"/> 让已建控件重刷。</para>
+    /// <para>【线程】UI 线程调用（与 <see cref="SetIsDark"/> 同纪律）。</para>
+    /// </summary>
+    /// <param name="token">语义键。</param>
+    /// <param name="light">浅色主题下的取值；null = 该主题继续用库内缺省值。</param>
+    /// <param name="dark">深色主题下的取值；null = 该主题继续用库内缺省值。</param>
+    public static void SetToken(KxToken token, Color? light, Color? dark)
+    {
+        // 逐主题独立覆盖：宿主只关心深色、浅色沿用库缺省也合法（传 null 即可）。
+        if (light.HasValue) _lightOverride[token] = light.Value; else _lightOverride.Remove(token);
+        if (dark.HasValue) _darkOverride[token] = dark.Value; else _darkOverride.Remove(token);
+        // 版本自增让已建控件在下一帧 OnPaint 自动重取色（零订阅，无泄漏）。
+        _version++;
+    }
+
+    /// <summary>
+    /// 清空全部宿主覆盖，回到库内缺省色板（测试/宿主退出主题接管时用）。
+    /// <para>清空后不会自动广播，调用方按需再调 <see cref="NotifyChanged"/>。</para>
+    /// </summary>
+    public static void ResetOverrides()
+    {
+        _lightOverride.Clear();
+        _darkOverride.Clear();
+    }
+
+    /// <summary>
+    /// 强制广播 <see cref="Changed"/>（V1.3.1 新增）。
+    /// <para>【为什么需要】`SetIsDark` 同值时不广播（防无谓重绘），但宿主"批量覆盖色板后
+    /// 主题没变、颜色变了"的场合必须重刷——这时调本方法，语义比"先反转再切回"干净。</para>
+    /// </summary>
+    public static void NotifyChanged()
+    {
+        _version++;
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    /// <summary>按语义键取当前主题色（改主题后重取即新值；宿主覆盖层优先）。</summary>
     public static Color Get(KxToken token)
     {
+        // 先查宿主覆盖层（V1.3.1）：宿主有自己主题事实源时以宿主为准，
+        // 库内缺省色板退化为"宿主没接管时的离线兜底"。
+        var overrides = _isDark ? _darkOverride : _lightOverride;
+        if (overrides.TryGetValue(token, out var overridden)) return overridden;
+
         var table = _isDark ? _dark : _light;
         return table.TryGetValue(token, out var c) ? c : Color.Magenta;   // 缺键.Magenta 可见性兜底（防静默黑）
     }
