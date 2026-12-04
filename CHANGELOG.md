@@ -7,6 +7,28 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.6.1（2026-12-04）下拉列表字体跟宿主 + 行高放宽
+
+> 背景：V1.6.0 的自绘 `KxDropList` 是独立 `ToolStripDropDown` 窗口，**不在宿主控件树里**，
+> 构造时又没把宿主 `Font` 传进去 → 列表退化成系统默认字体（中文 Windows = Microsoft YaHei UI
+> **9pt**）。宿主下拉框是 10pt 时，展开列表明显"小一号、字虚、行挤"（IrisVision 现场实拍）——
+> 圆角/描边其实一直是对的（`GetWindowRgn` 实测四角在外），观感问题主要来自字体与行高。
+
+### 修复
+
+- **`KxDropList.Font`（新增）**：列表文字字体，默认取 Panel 系统字体；宿主显式设置后
+  `KxDropListPanel` 用该字体绘制行文本，并在字体变化时重排窗口尺寸。
+- **`KxPillComboBox` 自动透传**：`EnsureDropList` 创建列表时、`OpenDropList` 每次展开前、
+  `OnFontChanged` 运行时换字号/换语言后，三处同步 `_dropList.Font = Font`。
+- **行高**：列表行高由 `max(18, 内层行高 + 2)` 放宽到 `max(24, 内层行高 + 4)`
+  （10pt 雅黑下 22px → 24px，行内上下留白不再贴着字顶/字底）。
+
+### 兼容性
+
+- 只新增属性、调整默认行高；`KxDropList.ItemHeight` / `KxPillComboBox.DropDownItemHeight`
+  显式设置的行为不变（显式值优先）。
+- 程序集版本 `1.6.0 → 1.6.1`（`Kaleidoscope.UI.WinForms.csproj`）。
+
 ## V1.6.0（2026-12-04）目录按平台重构 + 下拉框能力补强 + `KxDropDownRound`
 
 > 背景：宿主反复出现"下拉选择框重做也做不出圆角"的诉求——原生 ComboBox 的编辑区/箭头/

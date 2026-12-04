@@ -149,6 +149,26 @@ public class KxDropList : IDisposable
         }
     }
 
+    /// <summary>
+    /// 列表文字字体（V1.6.1 新增）。
+    /// <para><b>为什么必须由宿主显式传入</b>：本列表是独立的 ToolStripDropDown 窗口，
+    /// 不在宿主窗体的控件树里，Panel 取不到窗体的 Font 继承链，默认会退化成系统字体
+    /// （中文 Windows 上是 Microsoft YaHei UI 9pt）——与宿主 10pt 雅黑的下拉框放在一起
+    /// 明显"小一号"，这就是现场反馈"下拉列表很丑"的直接原因之一。</para>
+    /// <para>KxPillComboBox 会在创建/换字体时自动透传，宿主一般无需手动设置。</para>
+    /// </summary>
+    public Font? Font
+    {
+        get { return _panel.Font; }
+        set
+        {
+            if (value == null) return;
+            try { _panel.Font = value; } catch { }
+            // 字体变化会影响文字垂直居中的视觉效果，重排一次窗口尺寸（行高不变也不亏）。
+            LayoutPanel();
+        }
+    }
+
     /// <summary>行高（px，默认 24）。</summary>
     public int ItemHeight
     {

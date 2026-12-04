@@ -45,8 +45,10 @@
          V1.5.0 = 宿主增强控件能力下沉（KxStatusPill / KxGroupCard / KxTitleGlyph /
          KxDialogChrome + KxPillButton 语义档）；
          V1.6.0 = 目录按平台拆分（WinForms/ 子目录）+ KxPillComboBox 数据绑定/占位/滚动
-         + KxDropList 封顶滚动 + KxDropDownRound 圆角外壳（程序集名与命名空间不变）。 -->
-    <Version>1.6.0</Version>
+         + KxDropList 封顶滚动 + KxDropDownRound 圆角外壳（程序集名与命名空间不变）；
+         V1.6.1 = KxDropList 新增 Font（列表字体跟宿主，修独立弹出窗口退化成系统 9pt）
+         + 行高放宽到 max(24, 内层行高+4)。 -->
+    <Version>1.6.1</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 </Project>

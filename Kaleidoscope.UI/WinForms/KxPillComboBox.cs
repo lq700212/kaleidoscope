@@ -686,6 +686,18 @@ public class KxPillComboBox : Panel
     {
         base.OnFontChanged(e);
         if (_inner != null) _inner.Font = Font;
+        // V1.6.1：列表已创建时同步字体与行高（宿主运行时换字号/语言后展开也一致）。
+        if (_dropList != null)
+        {
+            try
+            {
+                _dropList.Font = Font;
+                // 空安全：_inner 理论恒非 null，但库开启可空分析，显式兜底避免 CS8602。
+                int innerItemHeight = _inner != null ? _inner.ItemHeight : 20;
+                _dropList.ItemHeight = Math.Max(24, innerItemHeight + 4);
+            }
+            catch { }
+        }
         Invalidate();
     }
 
@@ -826,7 +838,10 @@ public class KxPillComboBox : Panel
             ForeColor = ForeColor,
             BorderColor = BorderColor,
             CornerRadius = _dropDownRadius > 0 ? _dropDownRadius : 8,
-            ItemHeight = Math.Max(18, _inner.ItemHeight + 2),
+            // V1.6.1：列表字体跟宿主（此前不传 → 独立窗口退化成系统 9pt，比宿主小一号）。
+            Font = Font,
+            // V1.6.1：行高下限 24、内层行高 +4（原先 +2 的 22px 行高在 10pt 雅黑下太挤）。
+            ItemHeight = Math.Max(24, _inner.ItemHeight + 4),
             // V1.6.0：数据绑定显示字段 / 自定义格式化 / 可见行数封顶
             MaxVisibleItems = _maxDropDownItems,
             DisplayMember = DisplayMember,
@@ -847,6 +862,9 @@ public class KxPillComboBox : Panel
             _dropList.ForeColor = ForeColor;
             _dropList.BorderColor = BorderColor;
             _dropList.CornerRadius = _dropDownRadius > 0 ? _dropDownRadius : 8;
+            // V1.6.1：字体随宿主（含运行时换字号/换语言后重新展开）。
+            _dropList.Font = Font;
+            _dropList.ItemHeight = Math.Max(24, _inner.ItemHeight + 4);
         }
         catch { }
     }

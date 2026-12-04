@@ -268,6 +268,9 @@ cmb.DropDownClosed          += (s, e) => { };
 
 - `MaxVisibleItems`（默认 **10**）：超出后列表高度封顶，面板内滚动，不再随项数无限拉长。
 - `DisplayMember` / `Formatter`：数据对象直接入列表，显示文本自动解析。
+- **`Font`（V1.6.1）**：列表文字字体。**独立弹出窗口不在宿主控件树里，不显式传会退化成
+  系统 9pt 字体**（比宿主小一号）；`KxPillComboBox` 自动透传宿主 `Font`，单独用 `KxDropList`
+  时需自己设一次。
 - `Closed` 事件：透传给 `KxPillComboBox.DropDownClosed`。
 - 右侧 3px 滚动条 + 滚轮滚动 + 键盘选中项自动滚入视野（`EnsureSelectionVisible`）。
 - 窗口级圆角：`KxDropDownRound.ApplyWindowRegion` 已内置，四角不再是直角。
