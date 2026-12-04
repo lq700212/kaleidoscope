@@ -75,6 +75,11 @@
   重复调不叠两层）。
 - 与 `KxRoundForm` 分工：新窗可继承 → 用基类；存量窗不能动继承 → 用挂件。
 
+### 工程
+
+- `Kaleidoscope.UI.WinForms.csproj` 的 `<Version>` 由 1.3.1 → **1.5.0**（V1.4.0 当时漏升，
+  本轮一并补齐）：多宿主可直接按 DLL `AssemblyVersion` 判断能力档，不用再靠提交号。
+
 ### 验证
 
 - `dotnet build` 双目标（net472 + net8.0-windows）**0 error 0 warning**。
