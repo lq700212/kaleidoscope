@@ -26,6 +26,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Windows.Forms;
 
 namespace Kaleidoscope.UI.WinForms;
 
@@ -78,6 +79,65 @@ public enum KxToken
     InputBorderFocus,
     /// <summary>输入框只读底（V1.1.0 新增）。</summary>
     InputReadOnlyBg,
+
+    // ================= V1.5.0 新增键 =================
+    // 来源：宿主 HJVision AppTheme 的语义色表（状态胶囊 / 组框卡 / 弹窗外壳三件套
+    // 下沉时需要的键）。键名与语义和宿主一一对应，宿主经 KxThemeBridge 注入真值；
+    // 库内缺省值是同一套定稿色（离线宿主也不偏色）。
+
+    /// <summary>主色渐变终点（Accent2；按钮 45° 渐变尾色，与 <see cref="TitleGradTo"/> 同值但独立可调）。</summary>
+    Accent2,
+    /// <summary>OK 状态胶囊底（深=实底亮绿 / 浅=薄荷软底）。</summary>
+    StatusOkBg,
+    /// <summary>OK 状态胶囊文字/圆点（深=近白亮字 / 浅=深绿）。</summary>
+    StatusOkFore,
+    /// <summary>警告状态胶囊底（深=琥珀实底 / 浅=浅黄软底）。</summary>
+    StatusWarnBg,
+    /// <summary>警告状态胶囊文字/圆点。</summary>
+    StatusWarnFore,
+    /// <summary>NG 状态胶囊底（深=红实底 / 浅=浅红软底）。</summary>
+    StatusNgBg,
+    /// <summary>NG 状态胶囊文字/圆点（深=白 / 浅=深红）。</summary>
+    StatusNgFore,
+    /// <summary>中性状态胶囊底（灰档）。</summary>
+    LedMutedBg,
+    /// <summary>中性状态胶囊文字/圆点（灰档）。</summary>
+    LedMutedFore,
+    /// <summary>OK 语义弱底（9% 透明主色叠窗底后的实色；描边按钮悬停底）。</summary>
+    StatusOkDim,
+    /// <summary>警告语义弱底。</summary>
+    StatusWarnDim,
+    /// <summary>NG 语义弱底。</summary>
+    StatusNgDim,
+    /// <summary>OK 语义主色（按钮实底/描边用；深=亮绿 / 浅=深绿）。</summary>
+    StatusOkStrong,
+    /// <summary>警告语义主色（按钮实底/描边用）。</summary>
+    StatusWarnStrong,
+    /// <summary>NG 语义主色（按钮实底/描边用）。</summary>
+    StatusNgStrong,
+    /// <summary>提示/说明专用字色（比 <see cref="Muted"/> 再弱半档）。</summary>
+    HintFg,
+    /// <summary>计数条底。</summary>
+    CountBg,
+    /// <summary>计数条文字。</summary>
+    CountFore,
+}
+
+/// <summary>
+/// 状态胶囊的语义档位（V1.5.0 新增，配合 <see cref="KxStatusPill"/>）。
+/// <para>只表达"业务语义"，具体深浅两套色值由 <see cref="KxThemeTokens"/> 提供——
+/// 调用方永远不需要自己配颜色。</para>
+/// </summary>
+public enum KxStatusKind
+{
+    /// <summary>中性/未就绪（灰）。</summary>
+    Muted = 0,
+    /// <summary>正常/成功（绿）。</summary>
+    Ok = 1,
+    /// <summary>警告/待处理（琥珀）。</summary>
+    Warn = 2,
+    /// <summary>异常/失败（红）。</summary>
+    Ng = 3,
 }
 
 /// <summary>
@@ -147,6 +207,25 @@ public static class KxThemeTokens
         [KxToken.InputBorder] = Color.FromArgb(0xFF, 0xC8, 0xD2, 0xE1),           // 200,210,225
         [KxToken.InputBorderFocus] = Color.FromArgb(0xFF, 0x34, 0x98, 0xDB),
         [KxToken.InputReadOnlyBg] = Color.FromArgb(0xFF, 0xF0, 0xF2, 0xF5),       // 240,242,245
+        // ---- V1.5.0 状态/组框/弹窗外壳键（浅色档，与 HJVision AppTheme 定稿值逐字节一致）----
+        [KxToken.Accent2] = Color.FromArgb(0xFF, 0x22, 0xB1, 0xCF),
+        [KxToken.StatusOkBg] = Color.FromArgb(0xFF, 0xD5, 0xF8, 0xE8),
+        [KxToken.StatusOkFore] = Color.FromArgb(0xFF, 0x0B, 0x7A, 0x55),
+        [KxToken.StatusWarnBg] = Color.FromArgb(0xFF, 0xFD, 0xEE, 0xCF),
+        [KxToken.StatusWarnFore] = Color.FromArgb(0xFF, 0x7A, 0x4D, 0x05),
+        [KxToken.StatusNgBg] = Color.FromArgb(0xFF, 0xFD, 0xDC, 0xDC),
+        [KxToken.StatusNgFore] = Color.FromArgb(0xFF, 0xCF, 0x43, 0x43),
+        [KxToken.LedMutedBg] = Color.FromArgb(0xFF, 0xE8, 0xE7, 0xF2),
+        [KxToken.LedMutedFore] = Color.FromArgb(0xFF, 0x5F, 0x57, 0x79),
+        [KxToken.StatusOkDim] = Color.FromArgb(0xFF, 0xD5, 0xF8, 0xE8),
+        [KxToken.StatusWarnDim] = Color.FromArgb(0xFF, 0xFD, 0xEE, 0xCF),
+        [KxToken.StatusNgDim] = Color.FromArgb(0xFF, 0xFD, 0xDC, 0xDC),
+        [KxToken.StatusOkStrong] = Color.FromArgb(0xFF, 0x0B, 0x7A, 0x55),
+        [KxToken.StatusWarnStrong] = Color.FromArgb(0xFF, 0xD9, 0x77, 0x06),
+        [KxToken.StatusNgStrong] = Color.FromArgb(0xFF, 0xDC, 0x26, 0x26),
+        [KxToken.HintFg] = Color.FromArgb(0xFF, 0x9A, 0x93, 0xB8),
+        [KxToken.CountBg] = Color.FromArgb(0xFF, 0xD5, 0xF8, 0xE8),
+        [KxToken.CountFore] = Color.FromArgb(0xFF, 0x0B, 0x7A, 0x55),
     };
 
     private static readonly Dictionary<KxToken, Color> _dark = new()
@@ -175,6 +254,26 @@ public static class KxThemeTokens
         [KxToken.InputBorder] = Color.FromArgb(0xFF, 0x44, 0x44, 0x48),
         [KxToken.InputBorderFocus] = Color.FromArgb(0xFF, 0x3E, 0x8B, 0xFF),
         [KxToken.InputReadOnlyBg] = Color.FromArgb(0xFF, 0x33, 0x33, 0x38),
+        // ---- V1.5.0 状态/组框/弹窗外壳键（深色档，与 HJVision AppTheme 定稿值逐字节一致）----
+        [KxToken.Accent2] = Color.FromArgb(0xFF, 0x22, 0xD3, 0xEE),
+        [KxToken.StatusOkBg] = Color.FromArgb(0xFF, 0x10, 0xB9, 0x81),
+        [KxToken.StatusOkFore] = Color.FromArgb(0xFF, 0xF2, 0xFF, 0xF9),
+        [KxToken.StatusWarnBg] = Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B),
+        [KxToken.StatusWarnFore] = Color.FromArgb(0xFF, 0xFF, 0xF8, 0xE8),
+        [KxToken.StatusNgBg] = Color.FromArgb(0xFF, 0xEF, 0x44, 0x44),
+        [KxToken.StatusNgFore] = Color.White,
+        [KxToken.LedMutedBg] = Color.FromArgb(0xFF, 0x24, 0x30, 0x4A),
+        [KxToken.LedMutedFore] = Color.FromArgb(0xFF, 0x9A, 0xA9, 0xC2),
+        // 深色弱底 = 语义主色 ~9% alpha 叠在任意底上（GDI 直接给 ARGB，控件不透明绘制可读）
+        [KxToken.StatusOkDim] = Color.FromArgb(24, 0x10, 0xB9, 0x81),
+        [KxToken.StatusWarnDim] = Color.FromArgb(24, 0xF5, 0x9E, 0x0B),
+        [KxToken.StatusNgDim] = Color.FromArgb(24, 0xEF, 0x44, 0x44),
+        [KxToken.StatusOkStrong] = Color.FromArgb(0xFF, 0x10, 0xB9, 0x81),
+        [KxToken.StatusWarnStrong] = Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B),
+        [KxToken.StatusNgStrong] = Color.FromArgb(0xFF, 0xEF, 0x44, 0x44),
+        [KxToken.HintFg] = Color.FromArgb(0xFF, 0x7E, 0x94, 0xB4),
+        [KxToken.CountBg] = Color.FromArgb(0xFF, 0x12, 0x3E, 0x4E),
+        [KxToken.CountFore] = Color.FromArgb(0xFF, 0x3B, 0xE3, 0xA4),
     };
 
     /// <summary>
@@ -246,5 +345,101 @@ public static class KxThemeTokens
     public static LinearGradientBrush CreateTitleBrush(Rectangle rect)
     {
         return new LinearGradientBrush(rect, Get(KxToken.TitleGradFrom), Get(KxToken.TitleGradTo), 45f);
+    }
+
+    // ================= V1.5.0：状态语义取色辅助 =================
+
+    /// <summary>
+    /// 状态档 → 胶囊底色的语义键映射（V1.5.0，供 <see cref="KxStatusPill"/> 等控件共用）。
+    /// <para>调用方只表达业务语义（灰/绿/黄/红），深浅两套配色由色板负责——
+    /// 不要在窗体里写死 Color.Green/Color.Red。</para>
+    /// </summary>
+    /// <param name="kind">状态语义档。</param>
+    /// <returns>当前主题下的状态底色。</returns>
+    public static Color GetStatusBg(KxStatusKind kind)
+    {
+        switch (kind)
+        {
+            case KxStatusKind.Ok: return Get(KxToken.StatusOkBg);
+            case KxStatusKind.Warn: return Get(KxToken.StatusWarnBg);
+            case KxStatusKind.Ng: return Get(KxToken.StatusNgBg);
+            default: return Get(KxToken.LedMutedBg);
+        }
+    }
+
+    /// <summary>
+    /// 状态档 → 胶囊文字/圆点色的语义键映射。
+    /// <para>与 <see cref="GetStatusBg"/> 成对使用：文字色在对应底色上恒可读
+    /// （浅色=深字、深色=亮字/白字），调用方不用自己算对比度。</para>
+    /// </summary>
+    /// <param name="kind">状态语义档。</param>
+    /// <returns>当前主题下的状态文字色。</returns>
+    public static Color GetStatusFore(KxStatusKind kind)
+    {
+        switch (kind)
+        {
+            case KxStatusKind.Ok: return Get(KxToken.StatusOkFore);
+            case KxStatusKind.Warn: return Get(KxToken.StatusWarnFore);
+            case KxStatusKind.Ng: return Get(KxToken.StatusNgFore);
+            default: return Get(KxToken.LedMutedFore);
+        }
+    }
+
+    /// <summary>
+    /// 状态档 → "弱底"（9% 主色叠窗底后的实色）：语义描边按钮的悬停底、
+    /// 图标胶丸的底色等用。深色档是带 Alpha 的色值，绘制时不透明铺底也自然。
+    /// </summary>
+    /// <param name="kind">状态语义档。</param>
+    /// <returns>当前主题下的语义弱底。</returns>
+    public static Color GetStatusDim(KxStatusKind kind)
+    {
+        switch (kind)
+        {
+            case KxStatusKind.Ok: return Get(KxToken.StatusOkDim);
+            case KxStatusKind.Warn: return Get(KxToken.StatusWarnDim);
+            case KxStatusKind.Ng: return Get(KxToken.StatusNgDim);
+            default: return Get(KxToken.LedMutedBg);
+        }
+    }
+
+    /// <summary>
+    /// 状态档 → "主色"（饱和语义色，用于实底按钮/描边按钮/图标）：
+    /// 与胶囊底的 <see cref="GetStatusBg"/> 区分——胶囊底配深/亮字，主色配白字。
+    /// </summary>
+    /// <param name="kind">状态语义档。</param>
+    /// <returns>当前主题下的语义主色。</returns>
+    public static Color GetStatusStrong(KxStatusKind kind)
+    {
+        switch (kind)
+        {
+            case KxStatusKind.Ok: return Get(KxToken.StatusOkStrong);
+            case KxStatusKind.Warn: return Get(KxToken.StatusWarnStrong);
+            case KxStatusKind.Ng: return Get(KxToken.StatusNgStrong);
+            default: return Get(KxToken.LedMutedBg);
+        }
+    }
+
+    /// <summary>
+    /// 沿父链找第一个不透明底色（A&gt;0），用于"伪透明"自绘控件的四角垫色（V1.5.0 下沉）。
+    /// <para>【为什么需要】容器可以设 BackColor=Transparent（A=0），直接读 Parent.BackColor
+    /// 再 FillRectangle 等于"什么都不画"，控件四角会露出自身底色变成直角块。
+    /// 沿链跳过透明中间层，找不到时退回 <paramref name="fallback"/>（一般传窗底色）。</para>
+    /// <para>【线程】UI 线程（访问控件属性）。</para>
+    /// </summary>
+    /// <param name="start">起始控件（一般是控件的 Parent）。</param>
+    /// <param name="fallback">整条链都没有不透明底时的兜底色。</param>
+    /// <returns>第一个不透明底色，或 fallback。</returns>
+    public static Color ResolveOpaqueBackColor(Control? start, Color fallback)
+    {
+        try
+        {
+            for (Control? c = start; c != null; c = c.Parent)
+            {
+                Color bc = c.BackColor;
+                if (bc.A > 0) return bc;
+            }
+        }
+        catch { /* 控件销毁/跨线程访问异常 → 用兜底色 */ }
+        return fallback;
     }
 }

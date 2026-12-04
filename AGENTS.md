@@ -39,7 +39,13 @@
   KxPillInputConverter 运行时套壳 / KxRoundForm 圆角弹窗基类 + **V1.2.0 新增
   KxCloseButton 自绘关闭钮（✕ 两对角线自绘、悬停变红）/ KxTopCornerRegion
   标题栏顶部两角圆** + **V1.3.0 新增 KxDropList 自绘圆角下拉列表 +
-  KxPillComboBox 改外壳化（Panel 外壳 + 内嵌隐藏 ComboBox）**），
+  KxPillComboBox 改外壳化（Panel 外壳 + 内嵌隐藏 ComboBox）** + **V1.4.0
+  KxPillButton 状态色块模式/Auto 形状档/多行文字** + **V1.5.0 宿主增强控件能力下沉：
+  KxStatusPill 语义状态胶囊（配方 A 铺父底 / 配方 B 叠图 Region 硬裁）/ KxGroupCard
+  组框卡（悬浮胶囊标题挂父容器）/ KxTitleGlyph 15 种 GDI+ 标题图标族 / KxDialogChrome
+  挂件式弹窗外壳（Attach 任意 Form 得圆角+渐变标题条+系统钮，WndProc 级圆角自愈；
+  与 KxRoundForm 二选一）/ KxPillButton 语义档 Variant+Tag 兼容+AutoLabel；
+  色板补 18 个状态/计数/Hint 语义键**），
   零 SunnyUI 依赖，独立版本线，
   详见 `Kaleidoscope.UI.WinForms/README.md`（含"七个实测坑"对照表与三条纪律）
   **宿主可裁剪目标框架（V2.1.1）**：宿主设 `KaleidoscopeUITargetFrameworks=net472` 即只还原/构建

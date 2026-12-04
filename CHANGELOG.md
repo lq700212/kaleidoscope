@@ -7,6 +7,82 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.5.0（2026-12-04）WinForms 能力下沉：状态胶囊 + 组框卡 + 图标族 + 弹窗外壳挂件
+
+> 背景：HJVision V4.4.x 里自研的四件增强控件（`ThemeStatusPill` / `ThemePillButton` /
+> `ThemeGroupCard` + `ThemeDialogForm` 的弹窗外壳能力）已在 40+ 窗体、593 处引用上跑熟，
+> 但一直长在宿主 `AppTheme.cs` 里，IrisVision 等其它 WinForms 宿主用不上。本轮把**能力**
+> （不是形状）沉进库：宿主零改继承链、零引 SunnyUI，挂件/属性即可获得同款外观。
+> HJVision 存量 593 处引用本轮**不换**（下轮按窗体分批迁移），先让库具备完整能力。
+
+### 色板（`Kaleidoscope.UI.WinForms/KxThemeTokens.cs`）
+
+- **新增 18 个语义键**：`Accent2`、`StatusOkBg/Fore`、`StatusWarnBg/Fore`、`StatusNgBg/Fore`、
+  `LedMutedBg/Fore`、`StatusOkDim/WarnDim/NgDim`、`StatusOkStrong/WarnStrong/NgStrong`、
+  `HintFg`、`CountBg`、`CountFore`——深浅两档色值与宿主定稿逐字节一致，离线宿主也不偏色。
+- **新增取色辅助**：`GetStatusBg/GetStatusFore/GetStatusDim/GetStatusStrong(KxStatusKind)`、
+  `ResolveOpaqueBackColor(start, fallback)`（沿父链跳过 Transparent 找第一个不透明底，
+  伪透明自绘控件四角垫色的标准解）。
+- **新增枚举 `KxStatusKind`**（Muted/Ok/Warn/Ng）：调用方只表达业务语义，深浅配色由色板负责。
+
+### 新控件 `KxStatusPill`（状态胶囊）
+
+- 圆点 + 文字 + 自动量宽（可设上限，超长省略）+ `PillHeight` 大号档。
+- 两种四角配方：默认 **配方 A**（沿父链铺不透明底色，适合面板/卡片）；
+  `PillOverImage=true` 切 **配方 B**（窗口 Region 硬裁胶囊轮廓，四角透出下层实时图像，
+  适合叠在相机画面上——铺父色会在图像上绕一圈 halo）。
+- `SetState(kind, text[, maxWidth])` 双载、`GetStateText()`、换肤自动重绘（句柄期订阅）。
+
+### 新控件 `KxGroupCard`（组框卡）
+
+- 圆角面板 + 1px 弱边框 + **悬浮胶囊标题**（跨在上边框上，mockup `.gb-t` 同款）。
+- 标题胶囊挂卡片 `Parent`（WinForms 子控件裁剪限制，挂自己 Controls 里会被裁掉）；
+  `EnsureTitlePill()` 在加入父容器后调，`SetTitle()` 运行中改标题，
+  `ParentChanged/LocationChanged/VisibleChanged` 自动跟随。
+- `CornerRadius` / `TitleForeColor` 可配；换肤自动跟随。
+
+### 新控件 `KxTitleGlyph`（标题图标族）
+
+- 15 种 GDI+ 手绘字形：Key/Swap/Gear/Signal/Camera/Cloud/Region/Laser/Vibration/Bolt/
+  Chart/Globe/Tool/Logo/Chip（+ None）。
+- `DrawBadge(g, bounds, kind)` 直接画"半透明白胶囊 + 字形"（18×18 设计基准），
+  标题栏/卡片/按钮任意位置可复用；纯绘制函数、零资源依赖、任意线程可调。
+- 为什么不用 emoji/字体图标：小字号锯齿、ClearType 彩边、环孔糊点、`.notdef` 方框
+  （宿主两轮 8x 目检结论，见方法头注释）。
+
+### 增量升级 `KxPillButton`（**只增不改，IrisVision 181 处零变化**）
+
+- **`Variant`（语义档）**：`Default/Ghost/OkLine/DangerLine/Ok/Danger/Warn`。
+  实底档 45° 渐变 + 白字，描边档语义边字 + 悬停弱底，Ghost 档父链底 + 主色悬停。
+- **Tag 兼容**：`Variant=Default` 时识别宿主旧 Tag 字符串
+  （`BtnGhost/BtnOkLine/BtnDangerLine/BtnOk/BtnDanger/BtnWarn`）——批量迁移时
+  Designer 的 Tag 行原样保留、只换类型名，视觉逐像素同源。
+- **`AutoLabel`（标签双模）**：反射检测是否订阅过 Click，没订阅 = 纯展示胶囊标签
+  （悬停不变色、不出手型、不响应按下）；默认 false，存量按钮行为不变。
+- **`GradientEndColor`**（45° 渐变尾色）、**`BoldText`**（语义档建议开）、
+  `ForeColor` 显式设置优先于语义字色。
+
+### 新控件 `KxDialogChrome`（挂件式弹窗外壳）
+
+- **零 SunnyUI、不改继承链**：`KxDialogChrome.Attach(this)` 一行，给任意 Form 挂上
+  圆角窗口 + 45° 渐变标题条 + 图标徽标 + 标题/副标题 + —/▢/✕ 自绘系统钮。
+- 圆角：深色 10px / 浅色 14px 自动换档（`CornerRadius` 可覆盖），最大化自动取消；
+  **WndProc 级自愈**（`GetWindowRgn != COMPLEXREGION` 时补设，治"显示/恢复后偶发变直角"）。
+- 交互：标题条空白拖动（`WM_NCLBUTTONDOWN/HTCAPTION`）、双击最大化/还原、
+  关闭钮悬停红（`CloseHover`）；`CloseOnEsc` 可选。
+- 换肤：`KxThemeTokens.Changed` 实时跟随（窗底/字色/标题条/圆角档）。
+- `Detach()` 还原窗体原始边框/底色；`Attach` 幂等（`ConditionalWeakTable` 弱表，
+  重复调不叠两层）。
+- 与 `KxRoundForm` 分工：新窗可继承 → 用基类；存量窗不能动继承 → 用挂件。
+
+### 验证
+
+- `dotnet build` 双目标（net472 + net8.0-windows）**0 error 0 warning**。
+- 临时 WinForms 探针实测（深浅双主题、真实屏幕截图）：
+  4 档状态胶囊 + 叠图配方 B 四角透出图像无 halo、7 档语义按钮 + Tag 兼容档、
+  4 张组框卡悬浮胶囊标题完整不截断、弹窗圆角/渐变/图标/副标题/系统钮全部正确，
+  **模拟点击关闭钮 `close-button=True`**（命中 → Form.Close 全链通过）。
+
 ## V1.4.0（2026-12-04）KxPillButton 状态色块模式 + Auto 形状档自解析 + 多行文字
 
 > 背景：IrisVision V2.18.16「所有按钮换库内 KxPillButton」实拍反馈——

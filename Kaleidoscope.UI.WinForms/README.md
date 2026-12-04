@@ -21,12 +21,12 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 - **大容器不能裁**：布局容器（Panel / TableLayoutPanel）裁成胶囊后，
   整窗会被一个巨大圆弧切开、内容被切掉一块。
 
-## 内容清单（V1.1.0）
+## 内容清单（V1.1.0，V1.5.0 增补）
 
 | 类 | 干什么 | 典型用法 |
 | --- | --- | --- |
 | `KxRoundPath` | 圆角/胶囊路径构建（**唯一事实源**） | 圆角半径钳制、胶囊半径 = 短边一半 |
-| `KxPillButton` | 自绘胶囊按钮（可换肤/描边/悬停态） | 主按钮、次按钮 |
+| `KxPillButton` | 自绘胶囊按钮（可换肤/描边/悬停态/**语义档 Variant**） | 主按钮、次按钮、OK/NG 语义按钮 |
 | `KxPillPanel` | 自绘圆角/胶囊色块（+文字） | OK/NG 徽标、状态胶囊 |
 | `KxPillDisplay` | 自绘圆角**只读**展示框 | 扫码枪 SN 显示框、只读参数位 |
 | `KxPillComboBox` | 自绘圆角下拉框（**自绘箭头**） | 型号/参数下拉 |
@@ -38,6 +38,10 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxTopCornerRegion` | 给标题栏套"顶部两角圆"的 Region | 圆角弹窗的标题栏 |
 | `KxDropList` | **自绘圆角下拉列表**（ToolStripDropDown + 全自绘行） | 圆角下拉的弹出列表 |
 | `KxPillLabel` | **自绘圆角/胶囊色块标签**（继承 Label） | OK/NG 徽标、状态灯 |
+| `KxStatusPill` | **语义状态胶囊**（圆点+文字+自动量宽；配方 A 铺父底 / 配方 B 叠图硬裁） | 运行状态、通讯状态、NG 原因 |
+| `KxGroupCard` | **组框卡**（圆角面板 + 悬浮胶囊标题，标题挂父容器跨边框） | 配置页分组、看板分区 |
+| `KxTitleGlyph` | **标题图标族**（15 种 GDI+ 手绘字形 + DrawBadge 徽标） | 弹窗标题条、卡片、任意标题区 |
+| `KxDialogChrome` | **挂件式弹窗外壳**（圆角+渐变标题条+图标+系统钮，零 SunnyUI、不改继承） | 存量 Form 一行 Attach |
 | `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
 
 ## 【核心铁律】Region 与绘制路径必须完全一致（V1.3.0 定稿）
@@ -210,6 +214,58 @@ private static void SyncKxTokens(bool dark)
    会被库退回 `SystemColors.Window`（防御已内置，但视觉会与宿主不一致）。
 
 
+## V1.5.0 能力下沉：状态胶囊 / 组框卡 / 图标族 / 弹窗外壳挂件
+
+> 来源：HJVision 自研四件套（`ThemeStatusPill` / `ThemePillButton` / `ThemeGroupCard` +
+> 弹窗外壳能力）在 40+ 窗体跑熟后下沉。**只沉能力、不搬形状**：宿主零改继承链即可用。
+
+```csharp
+// ① 状态胶囊（4 档语义；宽度随文本自动量）
+var pill = new KxStatusPill { Location = new Point(12, 8) };
+parent.Controls.Add(pill);
+pill.SetState(KxStatusKind.Ok, "运行中 · 节拍 1.2s");
+pill.SetState(KxStatusKind.Ng, "通讯异常", 240);      // 第三参 = 宽度上限
+pill.PillOverImage = true;                            // 叠在相机实时画面上时开（配方 B）
+
+// ② 组框卡（悬浮胶囊标题跨在上边框）
+var card = new KxGroupCard("设备通讯");
+card.Size = new Size(420, 260);
+parent.Controls.Add(card);
+card.EnsureTitlePill();                               // ← 必须在 Add 之后调
+card.SetTitle("设备通讯 · 3 台");                      // 运行中改标题
+
+// ③ 标题图标（15 种；DrawBadge = 半透明白胶囊 + 字形）
+KxTitleGlyph.DrawBadge(g, new Rectangle(14, 13, 18, 18), KxTitleGlyphKind.Gear);
+
+// ④ 弹窗外壳挂件（一行给任意 Form 圆角 + 渐变标题条 + 系统钮）
+public partial class MyDialog : Form {
+    public MyDialog() {
+        InitializeComponent();
+        var chrome = KxDialogChrome.Attach(this);
+        chrome.Glyph = KxTitleGlyphKind.Chart;
+        chrome.Subtitle = "只读本机 SQLite · 与 MES 解耦";
+        chrome.ShowMinimizeButton = true;
+    }
+}
+
+// ⑤ 语义按钮（V1.5.0：Variant / Tag 兼容 / AutoLabel / 渐变尾色）
+var ok = new KxPillButton { Text = "保存", Variant = KxPillVariant.Ok };
+var ghost = new KxPillButton { Text = "取消", Variant = KxPillVariant.Ghost };
+var tagOld = new KxPillButton { Text = "删除", Tag = "BtnDanger" };   // 旧宿主 Tag 档自动识别
+var label = new KxPillButton { Text = "只读标签", AutoLabel = true }; // 无 Click = 纯展示胶囊
+```
+
+**四条注意**：
+
+1. `KxGroupCard.EnsureTitlePill()` 必须在卡片 `Parent` 非空后调（构造期父容器为空，
+   胶囊挂不出去）；`ParentChanged/LocationChanged` 库内已自动跟随。
+2. `KxStatusPill.PillOverImage=true` 时它的父容器必须是"要透出的图像控件"
+   （如 `PictureBox`），Region 硬裁后四角透出的是父控件画面；父容器是纯色面板时用默认配方 A。
+3. `KxDialogChrome` 会把 `FormBorderStyle` 改成 `None`（圆角前提），内容区建议 `Dock=Fill`
+   自动让位；绝对定位控件需宿主自行下移 `TitleBarHeight`。`Detach()` 还原原始边框。
+4. 语义实底按钮（Ok/Danger/Warn）的渐变尾色库内自动派生；只有 Default 档需要
+   `GradientEndColor` 时才手动给。
+
 ## 三条纪律
 
 1. **胶囊半径恒 = 短边的一半**（`KxRoundPath.Capsule`）。
@@ -220,7 +276,7 @@ private static void SyncKxTokens(bool dark)
 3. **布局容器不裁**（Panel / TableLayoutPanel / FlowLayoutPanel / GroupBox / TabControl）。
    要圆角的面板请显式用 `KxPillPanel`。
 
-## 已知限制（V1.3.1）
+## 已知限制（V1.5.0）
 
 - **`KxPillComboBox` 只支持 `DropDownList` 语义**（纯选择、不可输入）。内层原生
   `ComboBox` 被藏在 (-10,-10) 且仅 1×1，无法承担文本输入；宿主需要"可输入下拉"
@@ -228,17 +284,23 @@ private static void SyncKxTokens(bool dark)
   或在窗体层自己做组合控件。
 - **`KxPillInputConverter` 不处理多行 `TextBox`**（保留原生边框与滚动行为），
   也不处理 `Sunny.UI.UITextBox` 这类复合控件（其内部是 `UIEdit`，套壳会打架）。
-- **`KxPillButton` 没有 Tag 语义档体系**：HJVision 的 `BtnGhost/BtnOkLine/BtnDanger`
-  等靠 `Tag` 字符串决定外观，属宿主业务约定，不下沉进库；库只提供 `Accent/PillShape`
-  等显式属性。
+- **`KxPillButton` 的 Tag 语义档是"兼容读取"不是新契约**（V1.5.0 起）：
+  `BtnGhost/BtnOkLine/BtnDangerLine/BtnOk/BtnDanger/BtnWarn` 六个旧宿主字符串能被识别，
+  新代码请直接用强类型 `Variant`；未识别的 Tag 字符串按 `Default` 档处理（不会崩）。
+- **`KxDialogChrome` 只接管"窗口外壳"**：不改宿主的 `FormBorderStyle` 之外属性、
+  不搬动宿主已有绝对定位控件（内容区需宿主自行让位或 `Dock=Fill`），
+  且与 `KxRoundForm` 二选一（同一窗体不要既继承基类又 Attach 挂件）。
 
 ## 与 WPF 侧的对应关系
 
 | 场景 | WinForms（本库） | WPF（`Kaleidoscope.UI`） |
 | --- | --- | --- |
 | 胶囊圆角 | `KxRoundPath.Capsule` / `KxPillButton` / `KxPillInput` | `KxCapsuleBorder` 控件 |
-| 圆角弹窗 | `KxRoundForm`（无边框 + 自绘标题栏） | `ChromeDialogWindow`（WindowChrome + 圆角 Border） |
-| 圆角自检 | 路径构建口径（半径钳制在 `KxRoundPath` 内） | `KxRadiusAudit.Scan(...)` |
+| 圆角弹窗 | `KxRoundForm`（新窗基类）/ `KxDialogChrome.Attach`（存量窗挂件） | `ChromeDialogWindow`（WindowChrome + 圆角 Border） |
+| 状态胶囊 | `KxStatusPill` + `KxStatusKind`（4 档语义） | 键板状态色 + `KxCapsuleBorder` 组合 |
+| 组框/分区卡 | `KxGroupCard`（悬浮胶囊标题） | 键板 `CardBrush` + 样式化 Border |
+| 标题图标 | `KxTitleGlyph.DrawBadge(...)`（15 种 GDI+ 字形） | 标题条 `TitleBar` 图标槽 |
+| 圆角自检 | 路径构建口径（半径钳制在 `KxRoundPath` 内）+ 挂件 `GetWindowRgn` 自愈 | `KxRadiusAudit.Scan(...)` |
 | 主题色 | `KxThemeTokens.Get(KxToken.X)` | 语义键 `Brush.Shell.X`（`DynamicResource`） |
 
 ## 构建

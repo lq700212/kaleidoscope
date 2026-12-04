@@ -1,5 +1,5 @@
 // =========================================================================
-// KxPillButton：WinForms 自绘胶囊按钮（V1.1.0 新增）
+// KxPillButton：WinForms 自绘胶囊按钮（V1.1.0 新增；V1.5.0 能力下沉升级）
 //
 // 【干什么】自绘一个"两端半圆"的按钮：
 //   ① 画圆角/胶囊底（抗锯齿，边缘无锯齿毛边）；
@@ -9,8 +9,7 @@
 // 【为什么必须自绘（三个实测结论，不是审美偏好）】
 //   ① Region 裁剪对"纯色控件"有效（Button 蓝底白字裁完就是干净胶囊），
 //      但**裁不出抗锯齿边缘**——Region 是像素级硬裁，弧线是台阶状锯齿。
-//      用户说的"太锐利"正是指这个。自绘走 GDI+ GraphicsPath + AntiAlias，
-//      弧线平滑。
+//      自绘走 GDI+ GraphicsPath + AntiAlias，弧线平滑。
 //   ② 系统 Button 的边框/焦点虚线框是系统绘制的，Region 裁不掉焦点虚线。
 //      自绘可以完全不画焦点框（视觉更干净），或按需画。
 //   ③ TextBox 的 FixedSingle 边框、ComboBox 的下拉箭头都是系统绘制的，
@@ -21,13 +20,30 @@
 //     var btn = new KxPillButton { Text = "人工补录", Size = new Size(88, 30) };
 //     btn.PillShape = KxPillShape.Capsule;    // 胶囊（默认）
 //     btn.PillShape = KxPillShape.Rounded;   // 圆角矩形（半径走 PillRadius）
-//     btn.Accent = KxThemeTokens.Get(KxToken.Accent);
-//     btn.ForeColor = Color.White;
+//     btn.Variant = KxPillVariant.Ok;        // 语义档（绿实底）
 //   事件（Click/MouseEnter/...）与原生 Button 完全一致。
 //
-// 【主题接入】颜色不写死：底色取 Accent/ForeColor，悬停/按下由宿主给
-//   HoverBackColor / PressedBackColor，没给就自动从 Accent 派生（压暗/提亮）。
-//   换肤时调 RefreshPillColors() 重刷（KxThemeTokens.Changed 订阅由宿主负责）。
+// 【V1.5.0 新增：语义档（Variant）——与宿主 HJVision ThemePillButton 同源】
+//   Default     主色实底（默认；可配 GradientEndColor 走 45° 渐变）
+//   Ghost       描边胶囊（父链底 + 边框描边 + 正文色字，悬停边/字转主色）
+//   OkLine      语义描边（绿字/绿边，悬停 OkDim 弱底）
+//   DangerLine  语义描边（红字/红边，悬停 NgDim 弱底）
+//   Ok/Danger/Warn  语义实底 45° 渐变 + 白字（悬停提亮 12%）
+//
+//   【Tag 兼容】Variant 保持 Default 时，会识别宿主旧代码写在 Tag 上的语义档
+//   字符串（"BtnGhost"/"BtnOkLine"/"BtnDangerLine"/"BtnOk"/"BtnDanger"/"BtnWarn"）——
+//   存量窗体批量迁移时 Designer 的 Tag 行原样保留、只换类型名，视觉逐像素同源。
+//
+// 【V1.5.0 新增：标签双模（AutoLabel）】
+//   AutoLabel=true 时反射检测"是否订阅过 Click"：没订阅 = 纯展示胶囊标签
+//   （悬停不变色、不出手型、不响应按下）；订阅了 = 正常按钮。
+//   默认 false（普通按钮），存量宿主行为零变化。
+//
+// 【V1.5.0 新增：BoldText】文字加粗副本（语义档默认加粗；Default 档默认不加粗，
+//   与 IrisVision 存量观感一致）。
+//
+// 【主题接入】颜色不写死：默认档底色取 Accent（缺省跟 KxToken.ButtonPrimaryBg），
+//   语义档取 KxToken 状态色板；换肤时句柄期订阅 Changed 自动重绘。
 //
 // 【线程】UI 线程构造与使用（WinForms 常规纪律）。
 // =========================================================================
@@ -62,6 +78,28 @@ public enum KxPillShape
 }
 
 /// <summary>
+/// 胶囊按钮的语义档位（V1.5.0，与宿主 HJVision ThemePillButton 的 Tag 语义档一一对应）。
+/// <para>色值全部走 <see cref="KxThemeTokens"/>，不要在窗体里写死。</para>
+/// </summary>
+public enum KxPillVariant
+{
+    /// <summary>默认档：主色实底（Accent；可配 <see cref="KxPillButton.GradientEndColor"/> 渐变）。</summary>
+    Default = 0,
+    /// <summary>描边胶囊：父链底 + 边框描边 + 正文色字，悬停时边/字转主色。</summary>
+    Ghost = 1,
+    /// <summary>语义描边（绿）：绿字绿边，悬停铺 OkDim 弱底。</summary>
+    OkLine = 2,
+    /// <summary>语义描边（红）：红字红边，悬停铺 NgDim 弱底。</summary>
+    DangerLine = 3,
+    /// <summary>语义实底（绿）：45° 渐变 + 白字，悬停提亮。</summary>
+    Ok = 4,
+    /// <summary>语义实底（红）：45° 渐变 + 白字。</summary>
+    Danger = 5,
+    /// <summary>语义实底（琥珀）：45° 渐变 + 白字。</summary>
+    Warn = 6,
+}
+
+/// <summary>
 /// 自绘胶囊按钮（WinForms 侧）。视觉与 WPF 侧 <c>KxCapsuleBorder</c> + 按钮族对齐，
 /// 供各 WinForms 宿主直接用，不再各写一套 Region 裁剪。
 ///
@@ -79,12 +117,8 @@ public enum KxPillShape
 /// </list>
 ///
 /// <para><b>结论</b>：日常"把按钮变圆角"用 <see cref="KxPillApplier"/> 套原生
-/// Button 就够了（最快、零风险）；本控件的价值在于需要<b>渐变底/描边/自定义
+/// Button 就够了（最快、零风险）；本控件的价值在于需要<b>渐变底/描边/语义档/自定义
 /// 悬停态</b>等原生 Button 给不了的场合。</para>
-///
-/// <para><b>实现要点</b>：自绘时若要与原生 Button 同等干净，
-/// 需在 <c>OnPaint</c> 里先 <c>FillRectangle</c> 铺满整块再 <c>FillPath</c> 圆角
-/// ——但那样四角外仍是方块（视觉变成矩形），所以<b>自绘控件必须配合 Region 裁剪</b>。</para>
 /// </summary>
 public class KxPillButton : Button
 {
@@ -114,6 +148,16 @@ public class KxPillButton : Button
     //   悬停/按下仍自动派生；BackColor 变化触发重绘。
     private bool _useBackColorAsAccent;
 
+    // ---- 语义档 / 标签双模 / 渐变（V1.5.0）----
+    private KxPillVariant _variant = KxPillVariant.Default;
+    private Color? _gradientEnd;
+    private bool _autoLabel;
+    private bool _boldText;
+    private bool _foreColorExplicit;
+    private Font? _boldFont;
+    /// <summary>Control 私有静态字段 EventClick 的键（反射一次缓存，检测 Click 是否有订阅）。</summary>
+    private static object? s_eventClickKey;
+
     // ---- 交互态 ----
     private bool _hovered;
     private bool _pressed;
@@ -137,6 +181,7 @@ public class KxPillButton : Button
         // 不裁的话那圈空洞会露出底层色块（深色主题下表现为黑角残影）。
         // PoC 实测：原生 Button + Region = 完美；自绘 + 不裁 = 黑角。
         ApplySelfRegion();
+        RebuildBoldFont();
     }
 
     /// <summary>
@@ -173,7 +218,8 @@ public class KxPillButton : Button
     {
         if (IsDisposed) return;
         // 只在跟随主题时重绘：显式注入 Accent 的按钮颜色不归主题管。
-        if (_accentFromTheme) Invalidate();
+        // 语义档的颜色恒走 Token，必须重绘。
+        if (_accentFromTheme || ResolveVariant() != KxPillVariant.Default) Invalidate();
     }
 
     /// <inheritdoc/>
@@ -271,6 +317,129 @@ public class KxPillButton : Button
     }
 
     /// <summary>
+    /// 语义档（V1.5.0）：Default/Ghost/OkLine/DangerLine/Ok/Danger/Warn。
+    /// <para>保持 Default 时还会识别 Tag 上的旧宿主语义档字符串（见类头"Tag 兼容"）。</para>
+    /// </summary>
+    public KxPillVariant Variant
+    {
+        get { return _variant; }
+        set
+        {
+            if (_variant == value) return;
+            _variant = value;
+            ApplySelfRegion();   // 形状不受影响，但语义档可能改字重 → 统一重绘
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 渐变尾色（V1.5.0）：非 null 时主色底走 45° 渐变（起色=Accent，尾色=本值）；
+    /// null（默认）= 纯色实底，与存量宿主视觉一致。
+    /// <para>语义实底档（Ok/Danger/Warn）自带渐变，不需要设本属性。</para>
+    /// </summary>
+    public Color? GradientEndColor
+    {
+        get { return _gradientEnd; }
+        set { _gradientEnd = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 标签双模（V1.5.0）：true 时反射检测是否订阅过 Click——
+    /// 没订阅 = 纯展示胶囊标签（悬停不变色、不出手型、不响应按下）；
+    /// 订阅了 = 正常按钮。默认 false（普通按钮，存量行为零变化）。
+    /// </summary>
+    public bool AutoLabel
+    {
+        get { return _autoLabel; }
+        set { _autoLabel = value; Invalidate(); }
+    }
+
+    /// <summary>文字是否加粗（V1.5.0；语义档建议开启，Default 档默认关闭以保存量观感）。</summary>
+    public bool BoldText
+    {
+        get { return _boldText; }
+        set { if (_boldText != value) { _boldText = value; RebuildBoldFont(); Invalidate(); } }
+    }
+
+    /// <summary>
+    /// 当前是否处于"标签模式"（AutoLabel=true 且从未订阅 Click）。
+    /// <para>探针/宿主可用它判断控件当前是按钮还是纯展示标签。</para>
+    /// </summary>
+    public bool IsLabelMode
+    {
+        get { return _autoLabel && !HasClickHandler; }
+    }
+
+    /// <summary>
+    /// 是否订阅过 Click（反射查 Control 内部 EventHandlerList 的 EventClick 键）。
+    /// 查失败按"是按钮"处理（保守：交互反馈宁可多给）。
+    /// </summary>
+    private bool HasClickHandler
+    {
+        get
+        {
+            try
+            {
+                if (s_eventClickKey == null)
+                {
+                    s_eventClickKey = typeof(Control).GetField("EventClick",
+                        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+                        ?.GetValue(null);
+                }
+                return s_eventClickKey != null && Events[s_eventClickKey] != null;
+            }
+            catch { return true; }
+        }
+    }
+
+    /// <summary>
+    /// 解析当前语义档：显式 <see cref="Variant"/> 优先；Default 时读 Tag 旧宿主档
+    /// （"BtnGhost"/"BtnOkLine"/"BtnDangerLine"/"BtnOk"/"BtnDanger"/"BtnWarn"）。
+    /// </summary>
+    private KxPillVariant ResolveVariant()
+    {
+        if (_variant != KxPillVariant.Default) return _variant;
+        switch (Tag as string)
+        {
+            case "BtnGhost": return KxPillVariant.Ghost;
+            case "BtnOkLine": return KxPillVariant.OkLine;
+            case "BtnDangerLine": return KxPillVariant.DangerLine;
+            case "BtnOk": return KxPillVariant.Ok;
+            case "BtnDanger": return KxPillVariant.Danger;
+            case "BtnWarn": return KxPillVariant.Warn;
+            default: return KxPillVariant.Default;
+        }
+    }
+
+    /// <summary>重建文字加粗副本（构造 / OnFontChanged / BoldText 变化时调）。</summary>
+    private void RebuildBoldFont()
+    {
+        try
+        {
+            if (_boldFont != null && _boldFont != Font) _boldFont.Dispose();
+            _boldFont = Font.Bold ? Font : new Font(Font, FontStyle.Bold);
+        }
+        catch { _boldFont = Font; }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnFontChanged(EventArgs e)
+    {
+        base.OnFontChanged(e);
+        RebuildBoldFont();   // Designer 设的字号生效后同步重建加粗副本
+    }
+
+    /// <summary>
+    /// 显式字色开关（V1.5.0）：语义档缺省用语义字色（白/绿/红），
+    /// 宿主显式设置 ForeColor 后以宿主的为准。
+    /// </summary>
+    public override Color ForeColor
+    {
+        get { return base.ForeColor; }
+        set { _foreColorExplicit = true; base.ForeColor = value; }
+    }
+
+    /// <summary>
     /// 解析形状档位为"是否胶囊"（<see cref="KxPillShape.Auto"/> 按宽高比现算）：
     /// 高 ≤44px 且长边/短边 ≤2.2 → 胶囊；否则圆角矩形。
     /// <para>口径与 <see cref="KxPillApplierOptions.AutoShapeRatio"/> 一致——
@@ -314,29 +483,36 @@ public class KxPillButton : Button
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
+        if (IsLabelMode) return;              // 标签模式：悬停完全静态（不变色不出手型）
         _hovered = true;
+        try { Cursor = Cursors.Hand; } catch { }
         Invalidate();
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        if (!_hovered && !_pressed) return;
         _hovered = false;
-        _pressed = false;
+        _pressed = false;                     // 快速划过时按下态一并复位（防卡在按压色）
+        try { Cursor = Cursors.Default; } catch { }
         Invalidate();
     }
 
     protected override void OnMouseDown(MouseEventArgs mevent)
     {
         base.OnMouseDown(mevent);
-        if (mevent.Button == MouseButtons.Left) { _pressed = true; Invalidate(); }
+        if (mevent.Button == MouseButtons.Left && Enabled && !IsLabelMode)
+        {
+            _pressed = true;
+            Invalidate();
+        }
     }
 
     protected override void OnMouseUp(MouseEventArgs mevent)
     {
         base.OnMouseUp(mevent);
-        _pressed = false;
-        Invalidate();
+        if (_pressed) { _pressed = false; Invalidate(); }
     }
 
     protected override void OnEnabledChanged(EventArgs e)
@@ -346,9 +522,8 @@ public class KxPillButton : Button
     }
 
     /// <summary>
-    /// 绘制：圆角/胶囊底 → 描边 → 居中文字。
-    /// <para>文字用 TextRenderer 画（ClearType），不用 Graphics.DrawString——
-    /// DrawString 默认走 GDI+ 抗锯齿，与系统其它控件文字发虚、清晰度不一致。</para>
+    /// 绘制入口：Default 档走存量逻辑（Accent/BackColor 纯色或渐变），
+    /// 语义档走 <see cref="PaintSemantic"/>（V1.5.0）。
     /// </summary>
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -356,26 +531,63 @@ public class KxPillButton : Button
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
+        Rectangle rect = new Rectangle(0, 0, Width, Height);
+        if (rect.Width <= 2 || rect.Height <= 2) return;
+
+        KxPillVariant variant = ResolveVariant();
+        if (variant == KxPillVariant.Default)
+            PaintDefault(g, rect);
+        else
+            PaintSemantic(g, rect, variant);
+    }
+
+    /// <summary>
+    /// 默认档绘制（存量行为 + V1.5.0 的渐变尾色/标签双模/可选加粗）。
+    /// </summary>
+    private void PaintDefault(Graphics g, Rectangle rect)
+    {
+        bool label = IsLabelMode;
         // 底色：按下 > 悬停 > 常态；禁用态走系统灰。
         Color back = ResolveBackColor();
         // 禁用态文字：普通按钮用系统灰；状态色块模式尊重宿主设的 ForeColor
         // （WindowPointForm 禁用格子是"灰底 + 浅灰字"宿主自己配好的）。
         Color fore = Enabled || _useBackColorAsAccent ? ForeColor : SystemColors.GrayText;
 
+        // 渐变尾色（V1.5.0）：仅默认档 + 显式给了尾色 + 非状态色块模式。
+        bool gradient = _gradientEnd.HasValue && !_useBackColorAsAccent && back.A > 0;
+        Color back2 = back;
+        if (gradient)
+        {
+            back2 = _gradientEnd!.Value;
+            // 与底色同步做状态变换，避免 hover 时只有起色变、尾色不动造成色带断裂。
+            if (!Enabled)
+            {
+                back2 = ControlPaint.Light(back2, 0.55f);
+            }
+            else if (!label)
+            {
+                if (_pressed) back2 = ControlPaint.Dark(back2, 0.10f);
+                else if (_hovered) back2 = ControlPaint.Light(back2, 0.08f);
+            }
+        }
+
         // 画底：绘制路径内缩 1px、半径同步少 1（V1.3.0 口径），
         // 与 Region（外扩）配对 → 1px 描边完整落在裁剪区内侧，圆弧平滑无断口。
-        Rectangle rect = new Rectangle(0, 0, Width, Height);
-        if (rect.Width <= 2 || rect.Height <= 2) return;
-
-        using (GraphicsPath path = KxRoundPath.InnerPath(rect,
-            ResolveCapsule(), _pillRadius))
+        using (GraphicsPath path = KxRoundPath.InnerPath(rect, ResolveCapsule(), _pillRadius))
         {
-            // Accent=Transparent 时不填充（描边档），否则填父容器底色会更自然。
             if (back.A > 0)
             {
-                using (SolidBrush brush = new SolidBrush(back))
+                if (gradient)
                 {
-                    g.FillPath(brush, path);
+                    // 画笔矩形外扩 1px：防线性渐变两端抗锯齿出淡边（GDI 经典坑）。
+                    Rectangle ext = rect; ext.Inflate(1, 1);
+                    using (LinearGradientBrush brush = new LinearGradientBrush(ext, back, back2, 45f))
+                        g.FillPath(brush, path);
+                }
+                else
+                {
+                    using (SolidBrush brush = new SolidBrush(back))
+                        g.FillPath(brush, path);
                 }
             }
             if (_borderWidth > 0 && _borderColor.A > 0)
@@ -395,25 +607,177 @@ public class KxPillButton : Button
         // 【多行支持（V1.4.0）】WindowPointForm 的格子文字是 "窗口 N\r\n已禁用" 这种两行，
         // 旧实现固定 SingleLine 会把第二行吃掉（只显示"窗口 N"）。
         // 判定：文本含换行 → WordBreak 多行绘制并内缩留白；否则保持单行（原行为）。
+        Font textFont = _boldText ? (_boldFont ?? Font) : Font;
         bool multiLine = !string.IsNullOrEmpty(Text) && Text.IndexOf('\n') >= 0;
         Rectangle textRect = multiLine ? Rectangle.Inflate(rect, -6, -4) : rect;
         TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
             | TextFormatFlags.NoPrefix
             | (multiLine ? TextFormatFlags.WordBreak : TextFormatFlags.SingleLine);
-        TextRenderer.DrawText(g, Text, Font, textRect, fore, flags);
+        TextRenderer.DrawText(g, Text, textFont, textRect, fore, flags);
     }
 
-    /// <summary>不画系统背景（底色由 OnPaint 一次画完，避免二次填充导致的闪色）。</summary>
-    protected override void OnPaintBackground(PaintEventArgs e)
+    /// <summary>
+    /// 语义档绘制（V1.5.0）：按 <see cref="KxPillVariant"/> 解析底/字/边，
+    /// 再叠加悬停/按下/置灰状态与宿主显式覆盖（HoverBackColor/BorderColor/ForeColor）。
+    /// </summary>
+    private void PaintSemantic(Graphics g, Rectangle rect, KxPillVariant variant)
     {
-        // 留空：自绘控件的背景由 OnPaint 统一处理。
-        // 【为什么不调 base】base 会先用 BackColor 铺一个矩形，把圆角外的角也填上，
-        // 圆角就"露底"了。
+        bool label = IsLabelMode;
+        bool interactive = Enabled && !label;
+        bool hover = interactive && _hovered;
+        bool press = interactive && _pressed;
+
+        Color face, face2, fore, border;
+        bool gradient;
+        ResolveVariantBase(variant, out face, out face2, out gradient, out fore, out border);
+
+        // —— 交互态覆盖（标签模式恒初始态；禁用恒置灰）——
+        if (!Enabled)
+        {
+            // 置灰：底色往宿主底里褪（半透明观感）+ 文字灰，一眼"不可用但看得见"
+            face = ControlPaint.Light(face, 0.55f);
+            face2 = ControlPaint.Light(face2, 0.55f);
+            fore = KxThemeTokens.Get(KxToken.Muted);
+            border = ControlPaint.Light(border, 0.55f);
+        }
+        else if (press)
+        {
+            face = ControlPaint.Dark(face, 0.05f);
+            face2 = ControlPaint.Dark(face2, 0.05f);
+        }
+        else if (hover)
+        {
+            if (variant == KxPillVariant.OkLine)
+            {
+                face = face2 = KxThemeTokens.Get(KxToken.StatusOkDim);
+            }
+            else if (variant == KxPillVariant.DangerLine)
+            {
+                face = face2 = KxThemeTokens.Get(KxToken.StatusNgDim);
+            }
+            else if (variant == KxPillVariant.Ghost)
+            {
+                // Ghost 描边档：底保持不变，边/字转主色
+                fore = KxThemeTokens.Get(KxToken.Accent);
+                border = fore;
+            }
+            else
+            {
+                // 实底档：底提亮 12%
+                face = ControlPaint.Light(face, 0.12f);
+                face2 = ControlPaint.Light(face2, 0.12f);
+            }
+        }
+
+        // —— 宿主显式覆盖（与 Default 档的属性语义保持一致）——
+        if (hover && _hoverBack.HasValue) { face = face2 = _hoverBack.Value; gradient = false; }
+        if (press && _pressedBack.HasValue) { face = face2 = _pressedBack.Value; gradient = false; }
+        if (_borderWidth > 0 && _borderColor.A > 0) border = _borderColor;
+        if (_foreColorExplicit) fore = ForeColor;
+
+        // —— 胶囊本体（InnerPath 与 Region 完全一致；描边走 StrokePath 内缩 1px）——
+        using (GraphicsPath path = KxRoundPath.InnerPath(rect, ResolveCapsule(), _pillRadius))
+        {
+            if (gradient && face.A > 0)
+            {
+                Rectangle ext = rect; ext.Inflate(1, 1);
+                using (LinearGradientBrush br = new LinearGradientBrush(ext, face, face2, 45f))
+                    g.FillPath(br, path);
+            }
+            else if (face.A > 0)
+            {
+                using (SolidBrush fb = new SolidBrush(face))
+                    g.FillPath(fb, path);
+            }
+
+            bool stroke = border.A > 0 && border != Color.Transparent;
+            if (stroke)
+            {
+                int bw = _borderWidth > 0 ? _borderWidth : 1;
+                using (var strokePath = KxRoundPath.StrokePath(rect.Width, rect.Height,
+                    ResolveCapsule(), _pillRadius))
+                using (var pen = new Pen(border, bw))
+                    g.DrawPath(pen, strokePath);
+            }
+        }
+
+        // —— 文字（语义档恒加粗：mockup .btn{font-weight:700}）——
+        Font textFont = _boldFont ?? Font;
+        TextRenderer.DrawText(g, Text, textFont, rect, fore,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+            | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis
+            | TextFormatFlags.NoPrefix);
     }
 
-    /// <summary>解析当前态底色（按下/悬停/常态/禁用）。</summary>
+    /// <summary>
+    /// 解析语义档"初始态"配色（V1.5.0，与宿主 HJVision ThemePillButton 的 ResolveBase 同源）：
+    /// 底/尾色/是否渐变/字色/描边色。
+    /// </summary>
+    private void ResolveVariantBase(KxPillVariant variant, out Color face, out Color face2,
+        out bool gradient, out Color fore, out Color border)
+    {
+        bool dark = KxThemeTokens.IsDark;
+        // 缺省假设：主色渐变实底 + 白字（Default 档与宿主"无语义 Tag"档同语言）
+        gradient = true;
+        face = KxThemeTokens.Get(KxToken.Accent);
+        face2 = KxThemeTokens.Get(KxToken.Accent2);
+        fore = Color.White;
+        border = face;
+
+        switch (variant)
+        {
+            case KxPillVariant.Ghost:
+                // 描边胶囊：底=父链不透明底（伪透明，比死填 FormBg 更准——卡上也完美）
+                gradient = false;
+                face = face2 = KxThemeTokens.ResolveOpaqueBackColor(Parent, KxThemeTokens.Get(KxToken.FormBg));
+                fore = dark ? Color.White : KxThemeTokens.Get(KxToken.Fore);
+                border = KxThemeTokens.Get(KxToken.Border);
+                break;
+
+            case KxPillVariant.OkLine:
+            case KxPillVariant.DangerLine:
+                // 语义描边档：透明底 + 语义描边 + 语义字
+                gradient = false;
+                face = face2 = KxThemeTokens.ResolveOpaqueBackColor(Parent, KxThemeTokens.Get(KxToken.FormBg));
+                fore = KxThemeTokens.GetStatusStrong(variant == KxPillVariant.OkLine
+                    ? KxStatusKind.Ok : KxStatusKind.Ng);
+                border = fore;
+                break;
+
+            case KxPillVariant.Ok:
+            case KxPillVariant.Danger:
+            case KxPillVariant.Warn:
+                // 语义实底渐变：尾端深 12% 压白字（与宿主 ApplySunny 色表同源）
+                {
+                    KxStatusKind kind = variant == KxPillVariant.Ok ? KxStatusKind.Ok
+                        : variant == KxPillVariant.Danger ? KxStatusKind.Ng
+                        : KxStatusKind.Warn;
+                    Color c1 = KxThemeTokens.GetStatusStrong(kind);
+                    gradient = true;
+                    face = c1;
+                    face2 = ControlPaint.Dark(c1, 0.12f);
+                    border = c1;
+                    fore = Color.White;
+                }
+                break;
+        }
+    }
+
+    /// <summary>底色亮度（0~1，感知加权）：>0.55 配黑字，否则白字。</summary>
+    private static double Luminance(Color c)
+    {
+        return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+    }
+
+    /// <summary>
+    /// 解析当前态底色（按下/悬停/常态/禁用）。标签模式下恒常态（无悬停/按下反馈）。
+    /// </summary>
     private Color ResolveBackColor()
     {
+        bool interactive = Enabled && !IsLabelMode;
+        bool hover = interactive && _hovered;
+        bool press = interactive && _pressed;
+
         // 状态色块模式：常态底色 = BackColor（宿主按业务状态设好的色）。
         // 禁用态**保留 BackColor**（格子禁用=灰底灰字，底色语义由宿主决定），
         // 只有普通模式才回落系统灰（按钮"变灰"语义）。
@@ -421,23 +785,24 @@ public class KxPillButton : Button
         {
             Color baseColor = BackColor;
             if (!Enabled) return baseColor;
-            if (_pressed && _pressedBack.HasValue) return _pressedBack.Value;
-            if (_hovered && _hoverBack.HasValue) return _hoverBack.Value;
-            if (_pressed) return Darken(baseColor, 0.10f);
-            if (_hovered) return Lighten(baseColor, 0.06f);
+            if (press && _pressedBack.HasValue) return _pressedBack.Value;
+            if (hover && _hoverBack.HasValue) return _hoverBack.Value;
+            if (press) return Darken(baseColor, 0.10f);
+            if (hover) return Lighten(baseColor, 0.06f);
             return baseColor;
         }
 
         if (!Enabled) return SystemColors.Control;
-        if (_pressed && _pressedBack.HasValue) return _pressedBack.Value;
-        if (_hovered && _hoverBack.HasValue) return _hoverBack.Value;
+        if (press && _pressedBack.HasValue) return _pressedBack.Value;
+        if (hover && _hoverBack.HasValue) return _hoverBack.Value;
 
         // V1.3.1：走 Accent 属性而不是 _accent 字段——跟随档才能拿到 Token 的实时主题色。
         Color accent = Accent;
-        if (_pressed) return Darken(accent, 0.10f);
-        if (_hovered) return Lighten(accent, 0.08f);
+        if (press) return Darken(accent, 0.10f);
+        if (hover) return Lighten(accent, 0.08f);
         return accent;
     }
+
     /// <summary>提亮（amount&gt;0）或压暗（amount&lt;0）一个颜色；保持 Alpha。</summary>
     private static Color Lighten(Color c, float amount)
     {
@@ -457,5 +822,24 @@ public class KxPillButton : Button
     {
         float k = 1f - amount;
         return Color.FromArgb(c.A, (int)(c.R * k), (int)(c.G * k), (int)(c.B * k));
+    }
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            try { if (_boldFont != null && _boldFont != Font) _boldFont.Dispose(); } catch { }
+            _boldFont = null;
+        }
+        base.Dispose(disposing);
+    }
+
+    /// <summary>不画系统背景（底色由 OnPaint 一次画完，避免二次填充导致的闪色）。</summary>
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // 留空：自绘控件的背景由 OnPaint 统一处理。
+        // 【为什么不调 base】base 会先用 BackColor 铺一个矩形，把圆角外的角也填上，
+        // 圆角就"露底"了。
     }
 }
