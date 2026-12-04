@@ -155,6 +155,20 @@ public class KxPillButton : Button
     private bool _boldText;
     private bool _foreColorExplicit;
     private Font? _boldFont;
+    /// <summary>
+    /// <see cref="_boldFont"/> 是否为**本控件自己 new 出来的副本**（即拥有所有权、可以 Dispose）。
+    /// <para><b>为什么需要这个标志（V1.6.2 血泪，IrisVision DeveloperModeForm 实拍崩溃）</b>：
+    /// 当 <see cref="Control.Font"/> 本身已是粗体时，<see cref="RebuildBoldFont"/> 直接借用
+    /// <c>Font</c> 的引用缓存到 <see cref="_boldFont"/>（不 new 副本）。而 WinForms 控件的
+    /// Font 属性在"继承父容器字体"时返回的**就是父容器/窗体的同一个 Font 对象引用**（不是克隆）。
+    /// 旧实现不区分"借用"与"自建"，字体一变就把 <see cref="_boldFont"/> Dispose 掉——
+    /// 继承场景下这等于**把父容器的字体对象释放了**：随后任何 `parent.Font.Height` /
+    /// `GroupBox.DisplayRectangle`（Label.AutoSize 内部会走）都会抛
+    /// <c>ArgumentException: 参数无效</c>，整个窗体构造失败。
+    /// 修复原则：**只 Dispose 自己 new 的副本（_boldFontOwned=true），借用引用一律不碰**。
+    /// </para>
+    /// </summary>
+    private bool _boldFontOwned;
     /// <summary>Control 私有静态字段 EventClick 的键（反射一次缓存，检测 Click 是否有订阅）。</summary>
     private static object? s_eventClickKey;
 
@@ -416,10 +430,33 @@ public class KxPillButton : Button
     {
         try
         {
-            if (_boldFont != null && _boldFont != Font) _boldFont.Dispose();
-            _boldFont = Font.Bold ? Font : new Font(Font, FontStyle.Bold);
+            // 【V1.6.2 红线】只释放"自己 new 出来的副本"。
+            // Font 本身是 Bold 时 _boldFont 只是借用 Font 的引用（可能就是父容器/窗体的
+            // 同一个字体对象），Dispose 它会让父容器 Font.Height 抛"参数无效"
+            // （DeveloperModeForm 构造时 GroupBox 字体被按钮误释放、Label.AutoSize 崩溃）。
+            // 判定所有权必须靠 _boldFontOwned，不能靠 "_boldFont != Font"——
+            // 前后两次 Font 不是同一对象时，旧对象可能仍是外部传入的借用引用。
+            if (_boldFont != null && _boldFont != Font && _boldFontOwned)
+            {
+                try { _boldFont.Dispose(); } catch { }
+            }
+
+            if (Font.Bold)
+            {
+                _boldFont = Font;          // 借用，不拥有
+                _boldFontOwned = false;
+            }
+            else
+            {
+                _boldFont = new Font(Font, FontStyle.Bold);   // 自建副本，拥有
+                _boldFontOwned = true;
+            }
         }
-        catch { _boldFont = Font; }
+        catch
+        {
+            _boldFont = Font;
+            _boldFontOwned = false;
+        }
     }
 
     /// <inheritdoc/>
@@ -829,8 +866,11 @@ public class KxPillButton : Button
     {
         if (disposing)
         {
-            try { if (_boldFont != null && _boldFont != Font) _boldFont.Dispose(); } catch { }
+            // 同 RebuildBoldFont：借用父容器/窗体的字体引用绝不能释放（V1.6.2 红线），
+            // 只 Dispose 自己 new 的加粗副本。
+            try { if (_boldFont != null && _boldFont != Font && _boldFontOwned) _boldFont.Dispose(); } catch { }
             _boldFont = null;
+            _boldFontOwned = false;
         }
         base.Dispose(disposing);
     }

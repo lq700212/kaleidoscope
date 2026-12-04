@@ -48,7 +48,7 @@
          + KxDropList 封顶滚动 + KxDropDownRound 圆角外壳（程序集名与命名空间不变）；
          V1.6.1 = KxDropList 新增 Font（列表字体跟宿主，修独立弹出窗口退化成系统 9pt）
          + 行高放宽到 max(24, 内层行高+4)。 -->
-    <Version>1.6.1</Version>
+    <Version>1.6.2</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 </Project>

@@ -7,6 +7,36 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.6.2（2026-12-04）KxPillButton 字体所有权修复（误释放父容器字体）
+
+> 背景：IrisVision 现场点【设置】→【软件调试】弹 `DeveloperModeForm` 报 WinForms 未处理异常
+> 「参数无效」，堆栈 `Label.set_AutoSize → GroupBox.DisplayRectangle → Font.GetHeight →
+> ArgumentException`。根因不在宿主窗体，而在本控件的字体缓存逻辑：**WinForms 控件继承父容器
+> 字体时返回的是同一个 Font 对象引用（不是克隆）**。`RebuildBoldFont` 在 Font 本身为粗体时把
+> 该引用当自己的加粗副本缓存（`_boldFont = Font`），下次字体变化时执行 `_boldFont.Dispose()`
+> ——等于把父容器/窗体的字体对象释放了。宿主随后任何 `parent.Font.Height`
+> （`GroupBox.DisplayRectangle` 内部必用）都会抛「参数无效」，整个窗体构造失败。
+
+### 修复
+
+- **新增 `_boldFontOwned` 所有权标志**：只有 `new Font(Font, FontStyle.Bold)` 自建的副本才允许
+  Dispose；`Font.Bold == true` 时借用的 `Font` 引用一律不释放。
+- **`RebuildBoldFont` / `Dispose` 两处同步**：释放条件加 `_boldFontOwned`，杜绝「借用引用被当
+  副本释放」。
+- **行为不变**：`BoldText` 加粗显示、字体重建时机、主题重绘均保持原样。
+
+### 兼容性
+
+- 纯内部资源所有权修正，公开 API 无变化；宿主无需改代码，重新引用本版本即可。
+- 程序集版本 `1.6.1 → 1.6.2`（`Kaleidoscope.UI.WinForms.csproj`）。
+- 回归锚点：IrisVision UiProbe ⑨ 组（GroupBox + KxPillButton + Label.AutoSize 复刻崩溃路径）。
+
+### 文档
+
+- `Kaleidoscope.UI/WinForms/README.md` 新增「字体所有权：借用引用绝不 Dispose」核心铁律小节：
+  借用 vs 自建对照表 + 本次事故背景，供所有引用库的宿主（含 HuaJiVision）接入时对照；
+  新增自绘控件缓存字体一律照此办理。
+
 ## V1.6.1（2026-12-04）下拉列表字体跟宿主 + 行高放宽
 
 > 背景：V1.6.0 的自绘 `KxDropList` 是独立 `ToolStripDropDown` 窗口，**不在宿主控件树里**，

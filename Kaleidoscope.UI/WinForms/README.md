@@ -66,6 +66,24 @@ Region 是 **1-bit 硬裁剪**，两者差一点就会出问题：
 3. **纯色控件不要用 Region 裁**（裁出来是"直线 + 一小段弧"的**假圆角**，
    视觉上是"鼓包"）→ 用库内自绘控件（`KxPillLabel` / `KxPillButton` / `KxPillPanel`）。
 
+## 【核心铁律】字体所有权：借用引用绝不 Dispose（V1.6.2 定稿）
+
+WinForms 控件**继承父容器字体时返回的是父容器/窗体的同一个 `Font` 对象引用**（不是克隆）。
+自绘控件内部缓存"加粗副本"时必须区分两类：
+
+| 来源 | 例子 | 归属 | 能否 Dispose |
+| --- | --- | --- | --- |
+| **借用引用** | `Font.Bold == true` 时直接缓存 `Font` | 父容器 / 窗体 / 宿主 | **绝对不能**（释放后 `parent.Font.Height` 抛「参数无效」） |
+| **自建副本** | `new Font(Font, FontStyle.Bold)` | 本控件 | 可以（且应在字体变化/Dispose 时释放） |
+
+判定所有权靠**显式布尔标志**（`KxPillButton._boldFontOwned`），不能靠"对象引用是否变化"
+——前后两次 `Font` 不是同一对象时，旧对象仍可能是外部传入的借用引用。
+
+> **事故背景（IrisVision `DeveloperModeForm` 实拍）**：GroupBox 设 10pt Bold → 内部
+> `KxPillButton` 设 9pt → 旧实现把借用的 GroupBox 字体当加粗副本 Dispose → 随后
+> `Label.AutoSize` 触发 `GroupBox.DisplayRectangle → Font.GetHeight` 抛
+> `ArgumentException: 参数无效`，整个窗体构造失败。**新增自绘控件凡缓存字体，照此办理。**
+
 ## 下拉框：为什么是「外壳 Panel + 内嵌 ComboBox」（V1.3.0 实测定稿）
 
 原生 ComboBox 的**编辑区、下拉箭头、焦点框全是系统绘制**的，
