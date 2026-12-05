@@ -44,6 +44,7 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxTitleGlyph` | **标题图标族**（15 种 GDI+ 手绘字形 + DrawBadge 徽标） | 弹窗标题条、卡片、任意标题区 |
 | `KxDialogChrome` | **挂件式弹窗外壳**（圆角+渐变标题条+图标+系统钮，零 SunnyUI、不改继承） | 存量 Form 一行 Attach |
 | `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
+| `KxFrost` | **屏幕毛玻璃背景**（V1.7.0：截屏 → 缩图 + 多遍盒式模糊 + 叠磨砂色，返回小图） | 全屏模态弹窗压暗底层；与 WPF `KxWpfFrost` 共用 `../Shared/KxFrostCore.cs` 内核 |
 
 ## 【核心铁律】Region 与绘制路径必须完全一致（V1.3.0 定稿）
 
@@ -203,6 +204,10 @@ cmb.DisplayMember = "Name";
 cmb.ValueMember = "Id";
 cmb.PlaceholderText = "请选择设备";
 cmb.MaxDropDownItems = 8;
+
+// V1.7.0：全屏毛玻璃背景（模糊算法在 Shared/KxFrostCore.cs，与 WPF 侧同一份）
+var backdrop = KxFrost.TryCreateBackdrop(this, KxFrostOptions.ForTheme(AppTheme.IsDark));
+// 返回的是 1/ScaleDown 小图；绘制时用 KxFrost.Upscale(backdrop, targetSize) 或 GDI+ 拉伸
 ```
 
 ### ③ 宿主有自己的调色板？接主题桥（V1.3.1，必读）
@@ -237,6 +242,35 @@ private static void SyncKxTokens(bool dark)
 3. **`InputBg` 必须是实底**：`TextBox`/`ComboBox` 不支持透明底色，给 `Color.Transparent`
    会被库退回 `SystemColors.Window`（防御已内置，但视觉会与宿主不一致）。
 
+
+## 全屏毛玻璃背景 `KxFrost`（V1.7.0）
+
+**干什么**：把"当前屏幕内容"截下来 → 缩小 → 多遍盒式模糊 → 叠一层磨砂色，得到一张
+低分辨率背景图。典型用途：全屏模态弹窗把底下的界面糊成雾面、只突出自己的表盘/卡片。
+算法内核 `KxFrostCore` 在 `Kaleidoscope.UI/Shared/`，**WPF 侧 `KxWpfFrost` 链接同一份源文件**
+（参数、观感天然一致，不存在两套实现漂移）。
+
+**怎么用（一行）**：
+
+```csharp
+// 截图失败（锁屏 / 远程桌面）返回 null，宿主回退纯色即可
+var backdrop = KxFrost.TryCreateBackdrop(this, KxFrostOptions.ForTheme(AppTheme.IsDark));
+if (backdrop != null)
+{
+    _backdrop = KxFrost.Upscale(backdrop, ClientSize);   // 预放大，绘制时 DrawImageUnscaled 零插值
+    backdrop.Dispose();                                  // Upscale 返回新图，小图用完即释放
+}
+```
+
+**默认参数（实拍定档，别随手改）**：`2×` 缩图 · 半径 `3` · `2` 遍；
+磨砂色浅色 α90 `(90,244,248,252)` / 深色 α100 `(100,20,26,36)`，由
+`KxFrostOptions.ForTheme(isDark)` 给出。再淡看不出糊、再浓白底糊成纯白。
+需要自定义就改 `KxFrostOptions` 的 `ScaleDown/Radius/Passes/Tint`（内部自动钳到安全范围）。
+
+**分层**：`KxFrostCore` 只做纯 `byte[]` 算法（零 `System.Drawing`、零 UI 框架依赖，
+net8 目标也能链接）；`KxFrost` 这一层负责截屏（`Graphics.CopyFromScreen`）、
+`LockBits` 搬运（直接用 `BitmapData.Stride`）和 GDI+ `HighQualityBicubic` 放大。
+`TryCreateBackdrop` 截屏失败返回 `null`、不抛异常；`CreateBackdrop` 失败抛异常。
 
 ## V1.6.0 下拉框增强 + `KxDropDownRound`（圆角外壳通用化）
 

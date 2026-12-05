@@ -7,6 +7,77 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.7.0（2026-12-05）KxFrost 屏幕毛玻璃沉库 + 跨栈共享内核（IrisVision 全屏点位弹窗反哺）
+
+> 背景：IrisVision V2.18.40 的【窗口N】点位弹窗要做"全屏毛玻璃模糊"遮罩——宿主先自建
+> `Utils/ImageBlur.cs`（缩图 + 多遍盒式模糊 + 叠磨砂色），实拍调参后用户要求"抽出共用的逻辑，
+> 让 WPF 和 WinForms 都能用"。于是把算法内核抽象成不依赖任何 UI 框架的共享层：两平台各自只留
+> "截屏 / 位图搬运 / 放大"的薄适配，模糊算法只有一份实现。
+
+### 改动范围
+
+- **新增 `Kaleidoscope.UI/Shared/KxFrostCore.cs`（跨栈共享内核）**：
+  - `KxFrostSettings` 参数模型：`ScaleDown`（1~8，默认 **2**）/ `Radius`（1~50，默认 **3**）/
+    `Passes`（1~8，默认 **2**）/ `TintArgb`（uint ARGB；浅色 α90 `0x5AF4F8FC`、
+    深色 α100 `0x64141A24`）；`ForTheme(bool)` 按主题给默认值。
+  - `KxFrostCore` 纯函数：`Process`（BGRA32 → 缩小 → 多遍盒式模糊 → 叠磨砂色，输出
+    `byte[]` + 宽高）、`Downscale`（块平均缩小）、`BoxBlur`（四通道合并的盒式模糊，
+    多遍逼近高斯、耗时与半径无关 O(n)）、`ApplyTint`（逐像素 alpha 混合）。
+  - **零 UI 框架依赖、零 `System.Drawing`**——只吃 `byte[]` 与 stride，WinForms / WPF
+    以及 net8.0-windows 目标都能直接链接。
+- **`Kaleidoscope.UI/WinForms/KxFrost.cs` 改为 WinForms 薄适配**：
+  - 保留宿主友好的 `Color` 入口：`KxFrostOptions`（ScaleDown / Radius / Passes / Tint +
+    `ForTheme`），内部转换成共享层 `KxFrostSettings`；
+  - `Blur(Bitmap, …)`：LockBits（复用 `BitmapData` 的 stride）→ `KxFrostCore` → 新 Bitmap；
+  - `CreateBackdrop(Control, …)`：截控件所在屏幕区域（`Graphics.CopyFromScreen`）；
+    `TryCreateBackdrop` 失败返回 null（锁屏 / 远程桌面可能截不到，宿主回退纯色）；
+  - `Upscale` 保留 GDI+ `HighQualityBicubic`（放大是平台职责，不进共享层）；
+  - `BoxBlur(Bitmap, radius, passes)` 保留为公开工具（回归探针 / 单测直调）。
+- **新增 `Kaleidoscope.UI/WPF/Views/KxWpfFrost.cs`（WPF 对等物）**：
+  - `Blur(BitmapSource, …)` / `TryBlur`、`CreateBackdrop(FrameworkElement, …)` /
+    `TryCreateBackdrop`：`RenderTargetBitmap` 取像素 → BGRA32 拷贝 → `KxFrostCore` →
+    `BitmapSource.Create` + `Freeze()`（跨线程可安全绑定）；
+  - DPI 感知：按 `VisualTreeHelper.GetDpi` 换算设备像素，图像不因缩放糊两次；
+  - **WPF 侧不引 `System.Drawing.Common`**（net8 目标没有该程序集）——位图搬运全部走
+    `BitmapSource.CopyPixels`（BGRA32）。
+- **两工程 csproj 链接同一份源文件**（不复制）：
+  `<Compile Include="..\Shared\KxFrostCore.cs" Link="Shared/KxFrostCore.cs" />`
+  ——与库既有"源码只有一份"策略一致，杜绝两套实现漂移。
+- **程序集版本**：WinForms `1.6.2 → 1.7.0`；WPF `2.5.3 → 2.6.0`（两条版本线独立演进。
+  本文件另有一个 2026-12-01 的 V2.6.0 属主库 `Kaleidoscope` 授权线，按日期区分）。
+
+### 用法（宿主一行）
+
+```csharp
+// WinForms
+var bmp = KxFrost.TryCreateBackdrop(this, KxFrostOptions.ForTheme(AppTheme.IsDark));
+// WPF（返回冻结 BitmapSource，可直接给 Image.Source）
+var src = KxWpfFrost.TryCreateBackdrop(element, KxFrostOptions.ForTheme(isDark));
+```
+
+参数经四组离屏对照实拍定档：**2× 缩图 · 半径 3 · 2 遍 · 浅色 α90 / 深色 α100**——
+再淡看不出糊、再浓白底糊成纯白（IrisVision V2.18.40 实拍坐实）。
+
+### 兼容性
+
+- `KxFrost` / `KxWpfFrost` 均为新增类型，不改任何既有控件/API；宿主不调用则零影响。
+- 共享层只增加源文件，不改变两工程目标框架与依赖；WinForms net472 与 WPF net472/net8 均可编译。
+- 回归锚点：IrisVision UiProbe ⑥（类型 / 默认参数 / 宿主旧 `ImageBlur` 已删）与 ⑫（`KxFrostCore.Process` 直测）。
+
+## V2.6.0（2026-12-05）WPF 侧毛玻璃 KxWpfFrost（与 WinForms 共用 KxFrostCore）
+
+> 本条是 **WPF UI 库**自身的版本记录（独立版本线 `2.5.3 → 2.6.0`），功能背景与参数定档
+> 见上一条 V1.7.0（两平台同一轮改动）。
+
+- 新增 `Kaleidoscope.UI/WPF/Views/KxWpfFrost.cs`：WPF 薄适配（`RenderTargetBitmap` 抓像素 →
+  共享 `KxFrostCore` → 冻结 `BitmapSource`），API 与 WinForms `KxFrost` 一一对应：
+  `Blur / TryBlur / CreateBackdrop / TryCreateBackdrop / Upscale`。
+- `Kaleidoscope.UI.csproj` 链接 `..\Shared\KxFrostCore.cs`（与 WinForms 工程同一份源文件）；
+  程序集版本 `2.5.3 → 2.6.0`。
+- WPF 侧**不引 `System.Drawing.Common`**（net8 目标无此程序集），像素搬运走
+  `BitmapSource.CopyPixels` / `BitmapSource.Create`（BGRA32），DPI 按 `VisualTreeHelper.GetDpi` 换算。
+- 兼容性：纯新增类型，既有 WPF 控件/键板/宿主零改动。
+
 ## V1.6.2（2026-12-04）KxPillButton 字体所有权修复（误释放父容器字体）
 
 > 背景：IrisVision 现场点【设置】→【软件调试】弹 `DeveloperModeForm` 报 WinForms 未处理异常

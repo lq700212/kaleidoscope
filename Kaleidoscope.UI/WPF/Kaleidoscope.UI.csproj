@@ -26,7 +26,9 @@
         即用；宿主可同名覆盖换品牌色）；
       ⑦ Converters——通用值转换器（InverseBool/StringEquals/CapsuleRadius）；
       ⑧ FormField / NumericUpDownLite / PasswordInput / EyeIconView——表单
-        共用控件（V2.1.0 自 HJVision 迁入）。
+        共用控件（V2.1.0 自 HJVision 迁入）；
+      ⑨ KxWpfFrost——毛玻璃背景工具（V2.6.0，WPF 侧薄适配，算法内核与
+        WinForms 侧 KxFrost 共用 Shared/KxFrostCore.cs）。
 
     【为什么】"换新客户做新界面时底层服务一行不改"是本仓库定位（AGENTS.md），
       界面层此前没有对应物——每个 WPF 宿主都重抄一遍骨架与样式族，像素级
@@ -76,7 +78,12 @@
     <RootNamespace>Kaleidoscope.UI</RootNamespace>
     <AssemblyName>Kaleidoscope.UI</AssemblyName>
     <!-- 与主库 Kaleidoscope（net472）同仓独立版本线：UI 库按自身演进记 CHANGELOG -->
-    <Version>2.5.3</Version>
+    <Version>2.6.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- V2.6.0：跨栈共享的毛玻璃算法内核（与 WinForms 侧 Kaleidoscope.UI.WinForms
+         链接同一份源文件；纯 byte[]/BGRA32，不引 System.Drawing）。 -->
+    <Compile Include="..\Shared\KxFrostCore.cs" Link="Shared\KxFrostCore.cs" />
+  </ItemGroup>
 </Project>

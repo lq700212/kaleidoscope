@@ -5,13 +5,13 @@
 
     【干什么】与 Kaleidoscope.UI（WPF 版）平行的 WinForms 侧控件沉淀：
       ① KxThemeTokens——双栈语义色板 Token 层（IsDark + 语义键→Color 表 + Changed
-        事件）：WinForms 基类消费本层取色，WPF 键板（DefaultLight|Dark.xaml）按同
-        语义键对齐——两栈配色同源，换皮只改一处；
+         事件）：WinForms 基类消费本层取色，WPF 键板（DefaultLight|Dark.xaml）按同
+         语义键对齐——两栈配色同源，换皮只改一处；
       ② ShellDialogForm——WinForms 圆角自绘弹窗基类（Region 物理圆角 + GDI 渐变
-        标题栏 + 模板方法时序），对标宿主 HJVision 原版 SubForm/ThemeDialogForm
-        （V4.4.342 从 40+ 弹窗抽取的统一基类）的口径，但**不依赖 SunnyUI**——
-        原版 ThemeDialogForm : UIForm 绑死 SunnyUI 3.3.0，库级沉淀必须零第三方
-        UI 依赖，观感语义一比一、实现自绘。
+         标题栏 + 模板方法时序），对标宿主 HJVision 原版 SubForm/ThemeDialogForm
+         （V4.4.342 从 40+ 弹窗抽取的统一基类）的口径，但**不依赖 SunnyUI**——
+         原版 ThemeDialogForm : UIForm 绑死 SunnyUI 3.3.0，库级沉淀必须零第三方
+         UI 依赖，观感语义一比一、实现自绘。
 
     【为什么】"同时支持 WinForms 和 WPF 的基类控件"宿主诉求（2026-11-19 HJVision
       融合沉库轮提出）：原版 WinForms 工程（E:\Project\HJVision）还挂在 SunnyUI
@@ -47,8 +47,16 @@
          V1.6.0 = 目录按平台拆分（WinForms/ 子目录）+ KxPillComboBox 数据绑定/占位/滚动
          + KxDropList 封顶滚动 + KxDropDownRound 圆角外壳（程序集名与命名空间不变）；
          V1.6.1 = KxDropList 新增 Font（列表字体跟宿主，修独立弹出窗口退化成系统 9pt）
-         + 行高放宽到 max(24, 内层行高+4)。 -->
-    <Version>1.6.2</Version>
+         + 行高放宽到 max(24, 内层行高+4)；
+         V1.7.0 = KxFrost 屏幕毛玻璃背景（截屏/缩小/盒式模糊/磨砂色/预放大，
+         IrisVision V2.18.40 全屏点位弹窗反哺）+ 算法内核抽到 Shared/KxFrostCore
+         供 WPF 侧 KxWpfFrost 共用。 -->
+    <Version>1.7.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- V1.7.0：跨栈共享的毛玻璃算法内核（与 WPF 侧 Kaleidoscope.UI
+         链接同一份源文件，避免两套实现漂移；不复制文件）。 -->
+    <Compile Include="..\Shared\KxFrostCore.cs" Link="Shared\KxFrostCore.cs" />
+  </ItemGroup>
 </Project>
