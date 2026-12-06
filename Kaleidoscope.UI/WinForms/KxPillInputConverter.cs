@@ -99,6 +99,22 @@ public static class KxPillInputConverter
         var parent = tb.Parent;
         if (parent == null) return false;
 
+        // 【V1.8.3 关键修正：绝不处理"系统复合控件内部的编辑框"】
+        // NumericUpDown / DomainUpDown 内部有一个系统管理的编辑框（UpDownEdit，
+        // 是 TextBox 子类，会被上面的递归收集捞到）；ComboBox 的 DropDown 风格同样
+        // 带一个内部 Edit 子控件。它们**不是宿主摆放的独立输入框**，而是父控件自己
+        // 布局、自己画边框的零件——给它套壳会出两类肉眼难归因的事故：
+        //   ① 壳（白底圆角）被插进 NumericUpDown.Controls，位置 = tb.Left - inset，
+        //      会**伸到 NumericUpDown 左边界以外 10 多像素**，把父控件自己绘制的
+        //      **左边框整条盖成白色**（实拍：系统配置页"显示窗口行/列"两个数字框
+        //      左边框消失，用户反馈"左侧边框被遮挡"）；
+        //   ② 数字被内缩（Left += inset）、宽度被砍掉 2×inset，内容显示发挤。
+        // 为什么"平时看不出来、一放大就中招"：UpDownEdit 未缩放时高度只有 13px，
+        // 被下面"太小不套（Height < 16）"挡掉；一旦 UiLayout.FitDialog / 高 DPI 把
+        // 窗体放大到 1.25 倍，内部编辑框高度涨到 21px ≥ 16，套壳立刻生效——
+        // 表现成"只有某档分辨率/某台机器上边框没了"，极难归因。
+        if (parent is UpDownBase || parent is ComboBox) return false;
+
         // 已经套过 → 跳过。
         // 【V1.3.1 关键修正：不再用 Tag 打标记】旧实现把标记拼进 tb.Tag
         // （`(tb.Tag as string ?? "") + "|KxPillShell"`），有两个真实事故：

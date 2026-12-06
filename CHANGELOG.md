@@ -7,6 +7,37 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.8.3（2026-12-06）输入框套壳不再吃 NumericUpDown/ComboBox 的内部编辑框（修"数字框左侧边框被遮挡"）
+
+> 来源：IrisVision V2.18.46 用户实拍——"系统配置"页"显示窗口行/列"两个数字框
+> **左侧边框整条消失**（顶/底/右都在，唯独左边没有），小窗放大后必现。
+> 定位：`KxPillInputConverter.ApplyAll` 递归收集控件树时，把 NumericUpDown 内部的
+> 系统编辑框 `UpDownEdit`（继承自 TextBox）也当成"宿主摆放的独立输入框"套了圆角壳。
+
+### 改动范围
+
+- **`KxPillInputConverter.ApplyShell` 增加父容器判定**：
+  `if (parent is UpDownBase || parent is ComboBox) return false;`
+  - **为什么必须跳过**：壳的几何是 `Left = tb.Left - inset`、`Width = tb.Width + inset*2`，
+    对独立输入框是把壳"包"在框外；但 UpDownEdit 在 NumericUpDown 内部坐标只有 0~2，
+    减掉 inset（13~19px）后壳左缘**跑到父控件左边界外十几像素**，白色不透明底
+    把 NumericUpDown 自己绘制的左竖线整条盖成白色（右侧不出问题：壳右缘恰好与原
+    UpDownEdit 右边界重合，落在箭头列左侧）。
+  - **为什么"平时看不见、一放大就中招"**：默认 9pt 时 UpDownEdit 高 13px，被
+    `tb.Height < 16` 的"太小不套"挡掉；IrisVision 的 `UiLayout.FitDialog` 在
+    1366×768 等档位放大到 1.25 后 Edit 高 21px ≥ 16，套壳立刻生效 →
+    表现成"只有某台机器 / 某档分辨率才丢边框"。
+  - **ComboBox 一并跳过**：它的编辑框是原生子窗口，但 DropDown 风格在部分主题下会
+    暴露内部 Edit（同类风险，一次性掐掉）。
+
+### 回归锚点
+
+- IrisVision `.opencode/skills/irisvision-test`：
+  - `TestRunner` ㉖ 组新增"NumericUpDown 内部编辑框不套壳"——用 14pt 字体把 Edit
+    撑到 24px，稳定复现高风险场景；断言子控件数量不变、无 `KxPillShell`、Region 仍为 null；
+  - `UiProbe` ⑫ 组在**真实 SettingsForm**（已过 FitDialog）上断言
+    `nudRows` / `nudCols` / `nudPlcPort` 内部均无 `KxPillShell`。
+
 ## V1.8.2（2026-12-06）毛玻璃默认改按需刷新（修"背景一直闪 + 截图时弹窗消失"）
 
 > 背景：IrisVision V2.18.45 用户实测两条硬反馈——"**这个页面和上一级页面打开后背景一直闪**"

@@ -60,7 +60,7 @@
          V1.8.2 = 毛玻璃默认改按需刷新（LiveRefresh 默认 false，修"背景一直闪 +
          用户截图时弹窗消失"；捕获排除只包截屏）+ 进程级共享排除表 +
          OnResize 补帧改最小化恢复边沿（_wasMinimized）。 -->
-    <Version>1.8.2</Version>
+    <Version>1.8.3</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

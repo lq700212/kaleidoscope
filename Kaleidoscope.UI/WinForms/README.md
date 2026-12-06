@@ -398,6 +398,13 @@ KxFrostDialog.DefaultOptions = KxFrostOptions.ForTheme(MyTheme.IsDark);
 8. **`KxPillInputConverter` 的壳不参与外部 `Control.Scale`**（V1.8.1）：`KxPillShell` 重写了
    `GetScaledBounds` 返回当前 `Bounds`，几何只由目标 TextBox 驱动（`SyncShellBounds` 幂等）。
    **不要为了"让壳跟随缩放"删掉这个重写**——外部 Scale 再乘一次就是双重放大，壳会盖住旁边控件。
+9. **不要给"系统复合控件的内部编辑框"套壳**（V1.8.3）：`ApplyShell` 已加
+   `if (parent is UpDownBase || parent is ComboBox) return false;`。
+   NumericUpDown / DomainUpDown 内部的 `UpDownEdit` 也是 TextBox 子类，会被 `Collect`
+   递归捞到；它的父坐标只有 0~2，套壳后壳左缘（`tb.Left - inset`）会**伸出父控件左边界
+   十几像素**，白底把 NumericUpDown 自己画的**左竖线整条盖白**（用户实拍："这个控件左侧
+   边框被遮挡了"）。默认 9pt 时 Edit 高 13px（<16 被"太小不套"挡掉），
+   一旦宿主屏幕适配/高 DPI 放大到 Edit ≥16px 就必现——**"只有某档分辨率才丢边框"先查这条**。
 
 ## V1.6.0 下拉框增强 + `KxDropDownRound`（圆角外壳通用化）
 
