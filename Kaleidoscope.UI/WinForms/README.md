@@ -45,6 +45,8 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxDialogChrome` | **挂件式弹窗外壳**（圆角+渐变标题条+图标+系统钮，零 SunnyUI、不改继承） | 存量 Form 一行 Attach |
 | `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
 | `KxFrost` | **屏幕毛玻璃背景**（V1.7.0：截屏 → 缩图 + 多遍盒式模糊 + 叠磨砂色，返回小图） | 全屏模态弹窗压暗底层；与 WPF `KxWpfFrost` 共用 `../Shared/KxFrostCore.cs` 内核 |
+| `KxFrostForm` | **全屏毛玻璃弹窗基类**（V1.8.0：截屏/模糊/淡入淡出/关闭动画全部内置） | 新弹窗从零写时继承；子类只管内容区 |
+| `KxFrostDialog` | **存量弹窗一行包装**（V1.8.0：垫一个全屏毛玻璃 owner，弹窗本身零改动） | 设计器窗体/`FixedDialog` 不想改继承 |
 
 ## 【核心铁律】Region 与绘制路径必须完全一致（V1.3.0 定稿）
 
@@ -271,6 +273,92 @@ if (backdrop != null)
 net8 目标也能链接）；`KxFrost` 这一层负责截屏（`Graphics.CopyFromScreen`）、
 `LockBits` 搬运（直接用 `BitmapData.Stride`）和 GDI+ `HighQualityBicubic` 放大。
 `TryCreateBackdrop` 截屏失败返回 `null`、不抛异常；`CreateBackdrop` 失败抛异常。
+
+## 全屏毛玻璃弹窗 `KxFrostForm` / `KxFrostDialog`（V1.8.0）
+
+`KxFrost` 只给"一张模糊图"，背景绘制、淡入淡出、关闭动画还得宿主自己写。
+V1.8.0 把这一整套沉淀成**两个开箱即用的弹窗入口**：
+
+| 场景 | 用什么 |
+| --- | --- |
+| **新弹窗从零写**（自绘内容、全屏遮罩） | 继承 `KxFrostForm` |
+| **存量弹窗不想动继承**（设计器画的 `FixedDialog`、带标题栏的普通 Form、`Bounds=WorkingArea` 的全屏窗） | `KxFrostDialog.ShowDialog(dlg, owner)` |
+
+### ① 继承 `KxFrostForm`（新弹窗）
+
+```csharp
+public sealed class MyDialog : KxFrostForm
+{
+    public MyDialog()
+    {
+        // 内容区 560×560 在屏幕居中；所有控件坐标 = origin + 内容区坐标
+        Point origin = CenterContent(new Size(560, 560));
+        // …建控件…
+    }
+
+    // 截图完成、淡入开始前：启动开场动画 / 设焦点
+    protected override void OnFrostReady() { }
+
+    // 关闭请求已受理、淡出前：播"确定"确认动画（可选）
+    protected override void OnFrostCloseRequested(DialogResult result) { }
+
+    // 宿主有自己的主题系统时，把深浅色换算成磨砂色
+    protected override KxFrostOptions FrostOptions =>
+        KxFrostOptions.ForTheme(MyTheme.IsDark);
+
+    // 关闭一律走基类（不要直接赋 DialogResult，否则跳过淡出且可能重复关闭）
+    private void OnOk() => CloseWithResult(DialogResult.OK);
+}
+```
+
+基类内置：全屏无边框 + `TopMost` + 跟随鼠标屏、整屏截图 → 模糊 → 淡入（约 120ms）、
+`CloseWithResult` 的 130ms 确认窗口期 + 淡出 + 幂等（动画期间重复调用忽略）、
+背景图与 Timer 在 `Dispose(bool)` 统一释放。
+截图入口是**公开幂等**的 `PrepareBackdrop()`（`OnShown` 会自动调；需要"弹窗显示前先截"的场景
+可提前主动调，见下方红线 3）。
+可关：`FrostEnabled=false`（退纯色遮罩）、`FrostFade=false`（无动画）。
+
+### ② `KxFrostDialog.ShowDialog`（存量弹窗一行包装）
+
+```csharp
+// 改前
+using (var dlg = new SettingsForm(cfg)) dlg.ShowDialog(this);
+
+// 改后（只改这一行；dlg 的继承/边框/尺寸/控件/事件全部原样）
+using (var dlg = new SettingsForm(cfg)) KxFrostDialog.ShowDialog(dlg, this);
+```
+
+内部先显示一个全屏 `KxFrostForm` 遮罩（`Show()` → **立即 `PrepareBackdrop()` 截图/模糊**，
+弹窗出现前截到干净界面），再以它为 owner `dialog.ShowDialog(overlay)`——`StartPosition=CenterParent`
+相对全屏遮罩天然等于屏幕居中，**不需要也不允许**改 dialog 的 `StartPosition/Location/Size`
+（会破坏 `Bounds=WorkingArea` 这类自己定位的全屏窗）。只临时 `dialog.TopMost = true` 并在
+`finally` 恢复。
+
+**自带最小化按钮的弹窗自动获得"遮罩跟随"**：`ShowDialog` 订阅 `dialog.Resize`，弹窗最小化时
+把遮罩**移到屏幕外**（`-32000,-32000`，尺寸不变）、恢复时移回原屏幕矩形（`SyncOverlayBounds`
+幂等 + 已释放防御）；`finally` 先退订再关遮罩。**不能改成 `overlay.Hide()`**——遮罩是弹窗的
+owner，Win32 规则"owner 隐藏会连带隐藏 owned windows"，弹窗会从任务栏一起消失、用户无法恢复。
+
+宿主有自己的主题时，在主题初始化/切换处设一次即可，所有调用点不必逐个传参：
+
+```csharp
+KxFrostDialog.DefaultOptions = KxFrostOptions.ForTheme(MyTheme.IsDark);
+```
+
+### 红线（改这两个类先读）
+
+1. **不要给已继承 `KxFrostForm` 的弹窗再套 `KxFrostDialog`**——会截两次屏、叠两层遮罩。
+2. **不要用系统对话框**（`OpenFileDialog`/`FolderBrowserDialog`）——不是 `Form`、有自己的模态循环。
+3. **截图必须在弹窗可见之前做**：`KxFrostForm` 的 `PrepareBackdrop()` 是公开幂等的（`OnShown`
+   会自动调，只截一次）；`KxFrostDialog` 必须在 `overlay.Show()` 之后、`dialog.ShowDialog()`
+   之前主动调一次。WinForms 的 `Shown` 在 `Show()` 返回后才触发——等 `OnShown` 再截，弹窗已经
+   在屏幕上，白色边缘会被模糊半径向外扩散成一圈亮色光晕（看起来像给弹窗加了阴影）。
+4. **`Form.Opacity` 合法区间 0~1**：淡入先算 `next` 再夹，直接 `+=` 会抛 `ArgumentException`。
+5. **遮罩窗与背景图由库释放**，调用方只管 dialog（原 `using` 写法不变）。
+6. **弹窗最小化必须让遮罩离场**（V1.8.0 实测）：遮罩是全屏 `TopMost` 窗口，弹窗最小化后它仍盖住
+   桌面和任务栏（连任务栏图标都点不到）。`KxFrostDialog` 已订阅 `dialog.Resize` 并把遮罩移到屏幕外
+   （`SyncOverlayBounds`）；**绝不要改成 `overlay.Hide()`**——owner 隐藏会连带隐藏 owned 弹窗，
+   弹窗从任务栏消失、无法恢复（实测坐实）。
 
 ## V1.6.0 下拉框增强 + `KxDropDownRound`（圆角外壳通用化）
 

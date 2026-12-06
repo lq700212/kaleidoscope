@@ -50,8 +50,10 @@
          + 行高放宽到 max(24, 内层行高+4)；
          V1.7.0 = KxFrost 屏幕毛玻璃背景（截屏/缩小/盒式模糊/磨砂色/预放大，
          IrisVision V2.18.40 全屏点位弹窗反哺）+ 算法内核抽到 Shared/KxFrostCore
-         供 WPF 侧 KxWpfFrost 共用。 -->
-    <Version>1.7.0</Version>
+         供 WPF 侧 KxWpfFrost 共用；
+         V1.8.0 = 毛玻璃弹窗两个入口：KxFrostForm（新弹窗继承，背景/淡入/关闭动画内置）
+         + KxFrostDialog（存量弹窗一行包装，垫全屏毛玻璃 owner，弹窗零改动）。 -->
+    <Version>1.8.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
