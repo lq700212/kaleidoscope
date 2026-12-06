@@ -44,9 +44,10 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxTitleGlyph` | **标题图标族**（15 种 GDI+ 手绘字形 + DrawBadge 徽标） | 弹窗标题条、卡片、任意标题区 |
 | `KxDialogChrome` | **挂件式弹窗外壳**（圆角+渐变标题条+图标+系统钮，零 SunnyUI、不改继承） | 存量 Form 一行 Attach |
 | `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
-| `KxFrost` | **屏幕毛玻璃背景**（V1.7.0：截屏 → 缩图 + 多遍盒式模糊 + 叠磨砂色，返回小图） | 全屏模态弹窗压暗底层；与 WPF `KxWpfFrost` 共用 `../Shared/KxFrostCore.cs` 内核 |
-| `KxFrostForm` | **全屏毛玻璃弹窗基类**（V1.8.0：截屏/模糊/淡入淡出/关闭动画全部内置） | 新弹窗从零写时继承；子类只管内容区 |
-| `KxFrostDialog` | **存量弹窗一行包装**（V1.8.0：垫一个全屏毛玻璃 owner，弹窗本身零改动） | 设计器窗体/`FixedDialog` 不想改继承 |
+| `KxFrost` | **屏幕毛玻璃背景**（V1.7.0：截屏 → 缩图 + 多遍盒式模糊 + 叠磨砂色，返回小图；V1.8.1 加 `CreateBackdropFromCapture` + 帧采样去重） | 全屏模态弹窗压暗底层；与 WPF `KxWpfFrost` 共用 `../Shared/KxFrostCore.cs` 内核 |
+| `KxCaptureGuard` | **截图捕获排除守卫**（V1.8.1：`WDA_EXCLUDEFROMCAPTURE` + `DwmFlush`；V1.8.2 起只在**补帧截屏的那一瞬间**生效，默认不周期刷新，不会让弹窗长时间对截图工具不可见） | `KxFrostForm` 内部用；自定义截屏也可用 |
+| `KxFrostForm` | **全屏毛玻璃弹窗基类**（V1.8.0：截屏/模糊/淡入淡出/关闭动画内置；V1.8.1 真·实时刷新；**V1.8.2 默认改按需刷新**：打开截首帧 + 最小化恢复/宿主 `RefreshLiveFrameNow()` 补帧，`LiveRefresh` 默认 false；显式开启才 300ms 周期） | 新弹窗从零写时继承；子类只管内容区 |
+| `KxFrostDialog` | **存量弹窗一行包装**（V1.8.0：垫一个全屏毛玻璃 owner，弹窗本身零改动；V1.8.2：按需补帧——最小化移出屏幕暂停、恢复时补一帧，`dialog.Shown` 注册弹窗句柄避免自糊） | 设计器窗体/`FixedDialog` 不想改继承 |
 
 ## 【核心铁律】Region 与绘制路径必须完全一致（V1.3.0 定稿）
 
@@ -274,10 +275,14 @@ net8 目标也能链接）；`KxFrost` 这一层负责截屏（`Graphics.CopyFro
 `LockBits` 搬运（直接用 `BitmapData.Stride`）和 GDI+ `HighQualityBicubic` 放大。
 `TryCreateBackdrop` 截屏失败返回 `null`、不抛异常；`CreateBackdrop` 失败抛异常。
 
-## 全屏毛玻璃弹窗 `KxFrostForm` / `KxFrostDialog`（V1.8.0）
+## 全屏毛玻璃弹窗 `KxFrostForm` / `KxFrostDialog`（V1.8.0；V1.8.1 实时刷新；V1.8.2 默认按需刷新）
 
 `KxFrost` 只给"一张模糊图"，背景绘制、淡入淡出、关闭动画还得宿主自己写。
-V1.8.0 把这一整套沉淀成**两个开箱即用的弹窗入口**：
+V1.8.0 把这一整套沉淀成**两个开箱即用的弹窗入口**；V1.8.1 曾把"一次性快照"升级为真·实时毛玻璃，
+**V1.8.2 按现场反馈改回"按需刷新"**——V1.8.1 的 300ms 周期有两个硬伤：
+① 多层毛玻璃弹窗各自轮询、各自只排除自己，A 的截图把 B 截进背景、B 又截到 A 的新背景，帧帧不同 = **背景一直闪**；
+② 每帧都要设 `WDA_EXCLUDEFROMCAPTURE`，窗口约 1/3 时间对截图工具不可见，两层叠加时**用户截图几乎必丢当前弹窗**。
+所以默认只在"打开首帧 + 最小化恢复 + 宿主显式请求"时截屏；确需背景持续跟变的宿主可显式 `LiveRefresh=true`。
 
 | 场景 | 用什么 |
 | --- | --- |
@@ -318,6 +323,19 @@ public sealed class MyDialog : KxFrostForm
 可提前主动调，见下方红线 3）。
 可关：`FrostEnabled=false`（退纯色遮罩）、`FrostFade=false`（无动画）。
 
+**按需刷新（V1.8.2 默认）**：`PrepareBackdrop()` 只截首帧；之后仅在
+`ResumeLiveRefresh()`（最小化恢复）或宿主调用 `RefreshLiveFrameNow()` 时补帧。
+**`LiveRefresh` 默认 false，`LiveRefreshActive` 默认恒 false 是刻意行为、不是故障**。
+需要"背景持续跟变"的宿主可显式打开 `LiveRefresh=true`：淡入到 `Opacity=1` 后起 300ms
+`System.Windows.Forms.Timer`，后台重截 → `KxFrost.CreateBackdropFromCapture` → `BeginInvoke` 换图；
+静止画面靠 `SamplePixels`/`SamplesEqual` 采样去重，遮罩与弹窗自己靠 `KxCaptureGuard`
+在**捕获层**排除（`WDA_EXCLUDEFROMCAPTURE`，作用域只包截屏那一下），不会"越糊越白"。
+可调：`LiveRefreshIntervalMs`（120~5000，默认 300）、`RefreshLiveFrameNow()`（立刻补一帧）、
+`SuspendLiveRefresh()`/`ResumeLiveRefresh()`（宿主移窗/最小化时用，恢复时补一帧）、
+`RegisterExcludedWindow()`/`UnregisterExcludedWindow()`（把额外窗口排除出截图）。
+**不支持 `WDA_EXCLUDEFROMCAPTURE` 的系统（Win7 / Win10 <19041）整块关周期刷新**，
+退回一次性快照，绝不做"降频实时"。
+
 ### ② `KxFrostDialog.ShowDialog`（存量弹窗一行包装）
 
 ```csharp
@@ -338,6 +356,13 @@ using (var dlg = new SettingsForm(cfg)) KxFrostDialog.ShowDialog(dlg, this);
 把遮罩**移到屏幕外**（`-32000,-32000`，尺寸不变）、恢复时移回原屏幕矩形（`SyncOverlayBounds`
 幂等 + 已释放防御）；`finally` 先退订再关遮罩。**不能改成 `overlay.Hide()`**——遮罩是弹窗的
 owner，Win32 规则"owner 隐藏会连带隐藏 owned windows"，弹窗会从任务栏一起消失、用户无法恢复。
+**V1.8.1 起遮罩移出屏幕时同步 `SuspendLiveRefresh()`、移回时 `ResumeLiveRefresh()`**——
+遮罩在屏幕外截图会截到桌面空白/黑块，暂停即可；**V1.8.2 默认模式下这次恢复补帧就是
+"背景跟变"的唯一入口**（用户切回来看到的是最新背景）。
+**V1.8.1 起自动注册弹窗句柄**：`dialog.Shown` 时 `overlay.RegisterExcludedWindow(dialog.Handle)`、
+`finally` 退订——否则补帧/周期刷新会把弹窗本身糊进背景（弹窗边缘一圈亮光晕）。
+**V1.8.2 起所有遮罩句柄进进程级共享排除表**（`OnHandleCreated` 登记、`OnHandleDestroyed`/`Dispose`
+注销）：多层毛玻璃同时存在时一次排除全部遮罩，截到同一张干净底层；普通弹窗只进实例表。
 
 宿主有自己的主题时，在主题初始化/切换处设一次即可，所有调用点不必逐个传参：
 
@@ -359,6 +384,20 @@ KxFrostDialog.DefaultOptions = KxFrostOptions.ForTheme(MyTheme.IsDark);
    桌面和任务栏（连任务栏图标都点不到）。`KxFrostDialog` 已订阅 `dialog.Resize` 并把遮罩移到屏幕外
    （`SyncOverlayBounds`）；**绝不要改成 `overlay.Hide()`**——owner 隐藏会连带隐藏 owned 弹窗，
    弹窗从任务栏消失、无法恢复（实测坐实）。
+7. **背景刷新四条死穴（V1.8.2，改 `KxFrostForm` 前必读）**：
+   ① **默认不跑周期定时器**（`LiveRefresh` 默认 false）——V1.8.1 的 300ms 周期实测导致
+      "背景一直闪 + 用户截图时弹窗消失"（多层遮罩互相截入 + WDA 排除占空比过高），
+      只有宿主确需背景持续跟变才显式打开。
+   ② **必须等 `Opacity=1` 再启动周期刷新**——分层窗口淡入期间 `SetWindowDisplayAffinity`
+      可能不生效，截出来会把遮罩自己框进去；`OnFadeTick` 到 1 才 `StartLiveRefresh()`。
+   ③ **截图必须排除遮罩 + 所有弹窗**——否则每一帧都把上一帧的毛玻璃截进去，越糊越白
+      （自反馈雪崩）。用 `KxCaptureGuard.Exclude(handles)`，**作用域只包 `CopyFromScreen`**
+      （~10ms），采样/模糊放在作用域外；多层遮罩靠进程级共享排除表一次排除。
+   ④ **不支持 `WDA_EXCLUDEFROMCAPTURE` 的系统（Win7 / Win10 <19041）整块关周期刷新**——
+      退回一次性快照，绝不做"降频实时"（会把遮罩糊进背景）。
+8. **`KxPillInputConverter` 的壳不参与外部 `Control.Scale`**（V1.8.1）：`KxPillShell` 重写了
+   `GetScaledBounds` 返回当前 `Bounds`，几何只由目标 TextBox 驱动（`SyncShellBounds` 幂等）。
+   **不要为了"让壳跟随缩放"删掉这个重写**——外部 Scale 再乘一次就是双重放大，壳会盖住旁边控件。
 
 ## V1.6.0 下拉框增强 + `KxDropDownRound`（圆角外壳通用化）
 

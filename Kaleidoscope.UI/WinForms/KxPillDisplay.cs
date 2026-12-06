@@ -135,6 +135,8 @@ public class KxPillDisplay : Control
     {
         base.OnSizeChanged(e);
         ApplySelfRegion();
+        // 同上：Region 差集失效区不够，外部 Scale 后文字会被裁（V1.8.1）。
+        Invalidate();
     }
 
     /// <summary>画外壳：圆角/胶囊底 + 描边 + 文字。</summary>

@@ -150,8 +150,17 @@ public static class KxPillInputConverter
             tb.BorderStyle = BorderStyle.None;
             // 底色与壳同色；跟随档的初次赋值也在这里（之后换肤由壳的 Changed 回调同步）。
             tb.BackColor = followThemeBack ? ResolveInputBg() : shell.BackColor;
-            int radius = Math.Max(1, shell.Height / 2);      // 胶囊半径 = 高/2
-            int sideInset = radius + 2;                        // 端头留出圆角空间
+            // 【V1.8.1 关键修正：内缩量必须由**输入框自身高度**推导，不能读壳的高度】
+            // 旧实现用 shell.Height / 2，而 shell.Height 在"外部 Control.Scale 期间"
+            // 正处于中间态（可能已被放大、也可能还没），读它算出的内缩量一次一个样；
+            // 更糟的是 tb.Resize 回调也在那一刻被触发，于是"壳被 Scale 放大一次"
+            // + "回调又按放大后的坐标重写一次" = 双重放大。
+            // 实测：报表窗 UiLayout.FitDialog 缩放 1.25 后，SN 输入框的壳从应在
+            // (558,14,248,24) 跑成 (701,18,305,25)，把右边【查询】【导出 Excel】
+            // 两个按钮整个盖住（浅色壳底 + 按钮蓝底，肉眼只见极淡轮廓）。
+            // 新公式只用 tb 的当前尺寸，**幂等**：同一 tb 尺寸永远算出同一个壳矩形，
+            // 因此不论 Scale/Resize 以什么顺序触发多少次，最终都收敛到正确值。
+            int sideInset = ShellInsetFor(tb.Height);
             tb.Location = new Point(bounds.X + sideInset, bounds.Y + 2);
             tb.Size = new Size(Math.Max(1, bounds.Width - sideInset * 2),
                                Math.Max(1, bounds.Height - 4));
@@ -170,6 +179,9 @@ public static class KxPillInputConverter
             //    （见 FindShell），宿主 Tag 原样保留。
 
             // ⑤ 尺寸变化时外壳跟着变（窗体缩放/布局变化）。
+            //    【V1.8.1】统一走 SyncShellBounds 这个幂等函数——它只用 tb 的当前尺寸
+            //    推导壳矩形，重复调用无副作用（旧实现在回调里读 sh.Height，与外部
+            //    Control.Scale 叠加时会双重放大，见上面 sideInset 处的血泪注释）。
             tb.Resize += (s, e) =>
             {
                 try
@@ -178,20 +190,51 @@ public static class KxPillInputConverter
                     if (t == null || t.IsDisposed) return;
                     var sh = FindShell(t);
                     if (sh == null) return;
-                    // 偏移口径与上面一致（sideInset = 半径+2）。
-                    int r2 = Math.Max(1, sh.Height / 2);
-                    int inset2 = r2 + 2;
-                    sh.Location = new Point(t.Left - inset2, t.Top - 2);
-                    sh.Size = new Size(t.Width + inset2 * 2, t.Height + 4);
+                    SyncShellBounds(sh, t);
                 }
                 catch { }
             };
+            // 首次创建时也走同一函数校准一遍（创建用的是 bounds，可能与内缩后不一致）。
+            SyncShellBounds(shell, tb);
             return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// 壳的左右内缩量（= 半个胶囊直径 + 端头留白），**只由输入框高度推导**。
+    /// <para>为什么不用壳自身高度：外部 <see cref="Control.Scale(SizeF)"/> 期间壳的
+    /// 尺寸处于中间态，读它会算出漂移的内缩量（V1.8.1 报表窗按钮被壳盖住的事故）。</para>
+    /// </summary>
+    private static int ShellInsetFor(int textBoxHeight)
+    {
+        // 壳高 = 输入框高 + 4（上下各 2px），胶囊半径 = 壳高 / 2。
+        return Math.Max(3, (Math.Max(1, textBoxHeight) + 4) / 2 + 2);
+    }
+
+    /// <summary>
+    /// 把壳矩形同步到"正好包住目标输入框"。**幂等**：同一 tb 尺寸反复调用结果相同。
+    /// <para>【V1.8.1 为什么要幂等】<see cref="Control.Scale(SizeF)"/> 会缩放整棵控件树，
+    /// 期间 tb 的 Resize 会被多次触发（父容器先缩放、子控件后缩放），若回调不是幂等的，
+    /// 每次触发都会把壳往错误方向再推一次（实测放大 1.25 倍时壳跑到 ×1.56 的位置）。</para>
+    /// </summary>
+    private static void SyncShellBounds(KxPillShell shell, TextBox tb)
+    {
+        if (shell == null || shell.IsDisposed || tb == null || tb.IsDisposed) return;
+        int inset = ShellInsetFor(tb.Height);
+        int left = tb.Left - inset;
+        int top = tb.Top - 2;
+        int width = tb.Width + inset * 2;
+        int height = tb.Height + 4;
+        if (width < 1) width = 1;
+        if (height < 1) height = 1;
+        if (shell.Left != left) shell.Left = left;
+        if (shell.Top != top) shell.Top = top;
+        if (shell.Width != width) shell.Width = width;
+        if (shell.Height != height) shell.Height = height;
     }
 
     /// <summary>
@@ -440,6 +483,25 @@ internal class KxPillShell : Control
     {
         base.OnSizeChanged(e);
         ApplySelfRegion();
+        // 同上：Region 差集失效区不够，外部 Scale 后文字会被裁（V1.8.1）。
+        Invalidate();
+    }
+
+    /// <summary>
+    /// 外壳**不参与**外部 <see cref="Control.Scale(SizeF)"/>（V1.8.1 关键）。
+    /// <para>【为什么】壳的几何完全由目标 TextBox 驱动：<c>KxPillInputConverter.SyncShellBounds</c>
+    /// 会在 tb 每次 Resize 时按"tb 当前矩形 + 固定内缩量"重算，**已经是按缩放后比例算出的结果**。
+    /// 若再让 WinForms 把壳本身乘一次缩放系数，就是双重放大——实测 1.25 倍时壳从
+    /// (558,14,248,24) 跑成 (701,18,305,25)，盖住右侧两个按钮。</para>
+    /// <para>【为什么重写这个方法最稳】<see cref="Control.Scale(SizeF)"/> 的唯一入口就是
+    /// <c>GetScaledBounds → SetBounds</c>；返回当前 Bounds 等于"原地不动"，不会触发
+    /// 任何 Resize/重绘，也不需要猜 Scale 的内部时序（父容器/子控件的缩放顺序不保证）。</para>
+    /// </summary>
+    protected override Rectangle GetScaledBounds(Rectangle bounds, SizeF factor, BoundsSpecified specified)
+    {
+        // 返回**当前**Bounds（不是入参 bounds）：外部 Scale 想写什么值都保持现状，
+        // 真正的尺寸由 SyncShellBounds 在 tb.Resize 时写入。
+        return Bounds;
     }
 
     protected override void OnPaint(PaintEventArgs e)

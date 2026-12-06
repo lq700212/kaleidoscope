@@ -7,6 +7,128 @@
 > 存图清理防误删 V2.14.12 等）已沉淀在 `AGENTS.md`「已知通讯关键点」（位于仓库根），需要
 > 原始完整记录时查原 CommandCenter 项目的 CHANGELOG.md。
 
+## V1.8.2（2026-12-06）毛玻璃默认改按需刷新（修"背景一直闪 + 截图时弹窗消失"）
+
+> 背景：IrisVision V2.18.45 用户实测两条硬反馈——"**这个页面和上一级页面打开后背景一直闪**"
+> 以及"**截图时打开的页面/弹窗会消失，只能截到上一级弹窗**"。
+> 根因都在 V1.8.1 的每 300ms 实时刷新：
+> ① 周期刷新必须反复用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` 把遮罩/弹窗
+>    排除出屏幕捕获，V1.8.1 还把"模糊 ~95ms"包在排除作用域内 → 300ms 周期下约 1/3 时间
+>    窗口对截图工具不可见；两层毛玻璃叠加时几乎必丢，用户截图只能截到下一层；
+> ② 两层毛玻璃（窗口点位配置遮罩 + 光环转盘遮罩）各自轮询、只排除自己，A 的截图把 B 截进去、
+>    B 的截图又截到 A 的新背景 → 两层互相驱动，帧帧都不同，肉眼就是"背景一直在闪"。
+
+### 改动范围
+
+- **`KxFrostForm.LiveRefresh` 默认值 true → false（V1.8.2 核心）**：
+  - 默认走"按需刷新"：打开时 `PrepareBackdrop` 截一帧；`KxFrostDialog` 最小化恢复时
+    `ResumeLiveRefresh()` 补一帧（V1.8.1 要解决的"最小化去关网页、切回来还是旧背景"
+    场景仍满足）；宿主显式调 `RefreshLiveFrameNow()` 也可随时补帧。
+  - 只有宿主显式 `LiveRefresh = true` 才启动 300ms 周期定时器——保留能力、不再默认开启。
+  - `OnShown`（不淡入分支）与 `OnFadeTick`（淡入完成）仍调 `StartLiveRefresh()`，
+    但该方法的首行 `if (!LiveRefresh ...) return;` 让默认模式自然跳过。
+- **`OnResize` 补帧改"最小化→恢复"边沿判定（新增 `_wasMinimized`）**：
+  V1.8.1 的 `_liveActive == false && !_livePausedByHost` 在默认按需模式下恒成立，
+  会导致构造/布局/DPI 变化等每次 Resize 都白截一帧全屏。改为只有"上一拍最小化、这一拍不是"
+  才补帧；宿主接管（`_livePausedByHost`）时由 `ResumeLiveRefresh()` 统一负责。
+- **`ResumeLiveRefresh()` 不再要求周期刷新已启动**：恢复瞬间无条件补一帧（按需模式的唯一跟变入口）。
+- **排除作用域只包"截屏"（`CaptureLiveFrame` 重构）**：
+  - V1.8.1 的 `using (KxCaptureGuard.Exclude)` 同时包住采样 + 模糊（~95ms），
+    窗口对用户截图不可见时间过长；V1.8.2 截完立即恢复 WDA，采样/模糊在作用域外做，
+    不可见时间从 ~100ms 压到 ~10ms。
+  - 抽出 `CaptureLiveFrame(force)` 供 `RefreshLiveFrameNow()`（force=true，跳过去重）
+    与周期 Tick（force=false，帧去重）共用。
+- **进程级共享排除表（新增）**：所有 `KxFrostForm` 遮罩在 `OnHandleCreated` 登记、
+  `OnHandleDestroyed` / `Dispose` 注销；`BuildExcludeHandles()` 把"本窗体 + 全部遮罩 +
+  宿主注册弹窗"一起排除。这样即使宿主显式开启周期刷新，多层毛玻璃也截到同一张干净底层，
+  不再互相驱动。**注意：普通弹窗只进本遮罩的实例表（`RegisterExcludedWindow`），不进共享表**——
+  内层遮罩的背景本来就该包含外层弹窗的内容。
+- **`KxCaptureGuard` 注释同步**：明确"只在按需补帧时短暂生效"，并记录 V1.8.1 的两条副作用
+  （用户截图丢窗口、多层互相驱动）作为默认关闭周期刷新的依据。
+- **`KxFrostDialog` 注释同步**：最小化恢复补帧是默认模式下的唯一跟变入口；
+  `RegisterExcludedWindow` 在补帧时同样必须排除弹窗自己。
+
+### 优化点
+
+- **用户截图恢复可见**：默认模式下 WDA 只在恢复补帧的 ~10ms 内生效，截图工具不再撞上"弹窗消失"。
+- **背景不再闪**：不再每 300ms 全屏换图；多层毛玻璃静止时零重绘。
+- **CPU 更省**：默认模式没有周期截屏/模糊（1920×1080 一帧 ~95ms）。
+- 需要"背景跟着动"的宿主仍可显式开启 `LiveRefresh = true`，能力未删。
+
+### 回归锚点
+
+- `KxFrostForm.LiveRefresh` 默认 false、`LiveRefreshActive` 在默认模式下恒 false（不是故障）。
+- `RefreshLiveFrameNow()` / `ResumeLiveRefresh()` 在 `LiveRefresh=false` 时仍能补帧。
+- 共享表登记/注销幂等；句柄重建不残留。
+
+## V1.8.1（2026-12-06）毛玻璃改真·实时刷新 + 自绘控件缩放重绘 + 输入框壳几何幂等化
+
+> 背景：IrisVision V2.18.42 全部弹窗接入毛玻璃后，用户实测提了一条硬要求——
+> "**我刚刚想办法将窗口最小化了，然后把背景的网页关掉了，但是我切回弹窗，还是模糊的旧背景，
+> 所以这个毛玻璃不是实时毛玻璃吗？需要优化为实时的，即背景变了也能实时更新背景，就像真的有块
+> 毛玻璃盖在上面，下面的内容变化了，也能实时看到，而不是现在这样**"。
+> 旧版只在弹出瞬间截一张图（V1.8.0 的 `PrepareBackdrop` 一次性快照），背景变化后遮罩里永远是旧画面。
+> 另外 IrisVision 的屏幕适配（`UiLayout.FitDialog` 整体 `Control.Scale`）暴露了两个库内缺陷：
+> ① 自绘控件 `OnSizeChanged` 只重裁 `Region` 不 `Invalidate`，缩放后文字被裁；
+> ② `KxPillInputConverter` 的胶囊外壳被"外部 Scale + tb.Resize 回调"双重放大，盖住旁边的按钮。
+
+### 改动范围
+
+- **`KxFrostForm` 升级为真·实时毛玻璃（V1.8.1 核心）**：
+  - 新增 `System.Windows.Forms.Timer`（`LiveRefreshIntervalMs`，默认 **300ms**，钳 120~5000），
+    每次 Tick 在**后台线程**重新截整屏 → `KxFrost.CreateBackdropFromCapture` 出模糊帧 →
+    `BeginInvoke` 换掉缓存图 + `Invalidate`。UI 线程只做贴图，不参与截图/模糊。
+  - **帧采样去重**：截完图先按固定网格采样 `KxFrost.SamplePixels`，与上一帧 `SamplesEqual`
+    相同就整帧丢弃，不重算模糊、不重绘——静止桌面 CPU 占用接近零（实测 300ms 轮询下
+    静止画面连续 100 帧全部命中缓存）。
+  - **捕获排除（`KxCaptureGuard`，新增文件）**：遮罩自身是 `TopMost` 全屏窗，如果不排除，
+    每一帧都会把"上一帧的毛玻璃"截进去 → 越糊越白（自反馈雪崩）。做法 = 截图前对
+    "遮罩 + 所有已注册弹窗"句柄 `SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE=0x11)`
+    + `DwmFlush`，截完立刻恢复 `WDA_NONE`。**只影响截图，不影响屏幕显示**，用户视觉无感。
+  - **不支持的系统自动降级**：`WDA_EXCLUDEFROMCAPTURE` 需要 Win10 2004（build 19041）+；
+    `KxCaptureGuard.EnsureSupported()` 检测失败（Win7 / 老 Win10 / 部分远程桌面）时
+    整块关掉实时刷新（`_liveUnsupported`），退回 V1.8.0 的一次性快照——**绝不出现
+    "半实时"（遮罩自己被糊进背景）的丑陋效果**。
+  - **必须等淡入结束（`Opacity=1`）才启动**：WinForms 分层窗口（`Opacity<1`）期间
+    `SetWindowDisplayAffinity` 可能不生效，截图会把遮罩自己框进去。`OnFadeTick` 淡入到 1
+    之后才 `StartLiveRefresh()`；`PrepareBackdrop` 的首帧仍保留（保证弹窗一出现就有背景）。
+  - **最小化暂停 / 恢复立即补帧**：`KxFrostDialog` 在弹窗最小化时把遮罩移出屏幕
+    （`-32000,-32000`），此时截图会截到桌面空白/黑块，故 `SyncOverlayBounds` 同步调
+    `SuspendLiveRefresh()`；恢复时 `ResumeLiveRefresh()` + `RefreshLiveFrameNow()` 立刻补
+    一帧，用户切回来看到的就是最新背景，不用等 300ms。
+  - **弹窗句柄注册**：`RegisterExcludedWindow/UnregisterExcludedWindow`（公开、线程安全）；
+    `KxFrostDialog` 在 `dialog.Shown` 注册、`finally` 退订——否则弹窗自己会被糊进背景。
+  - **重入保护**：`_liveBusy` 用 `Interlocked.CompareExchange` 令牌，上一帧截图/模糊没结束时
+    本轮直接跳过（远程桌面下截屏可能 >300ms，不跳会堆积后台任务）。
+  - 新增公开成员：`LiveRefresh`（默认 true）、`LiveRefreshIntervalMs`、`LiveRefreshActive`、
+    `RefreshLiveFrameNow()`、`SuspendLiveRefresh()`、`ResumeLiveRefresh()`、
+    `RegisterExcludedWindow()`、`UnregisterExcludedWindow()`。
+- **`KxFrost` 扩展**：新增 `CreateBackdropFromCapture(Bitmap, Size, options)`——把"截屏 + 模糊 +
+  预放大"拆开，实时刷新复用同一套算法内核；`SamplePixels`/`SamplesEqual` 改 public 供去重。
+- **8 个自绘控件 `OnSizeChanged` 补 `Invalidate()`**（`KxPillButton` / `KxCloseButton` /
+  `KxPillDisplay` / `KxPillInput` / `KxPillLabel` / `KxPillPanel` / `KxPillComboBox` /
+  `KxStatusPill` / `KxPillInputConverter` 内部壳）：`ApplySelfRegion()` 只是重设窗口 Region，
+  **Region 的差集失效区不足以覆盖"文字被裁掉/挪位"的区域**，外部 `Control.Scale` 把控件放大后
+  文字仍按旧区域绘制 → 被裁一半。显式 `Invalidate()` 让整块重绘。
+- **`KxPillInputConverter` 壳几何幂等化（V1.8.1 事故修复）**：
+  - 新增 `ShellInsetFor(textBoxHeight)`：壳的左右内缩量**只由输入框高度推导**
+    （`max(3, (h+4)/2+2)`），不再读 `shell.Height`（缩放中间态会漂移）。
+  - 新增 `SyncShellBounds(shell, tb)`：壳矩形 = `tb.Bounds` 外扩固定内缩，**幂等**——
+    同一 tb 尺寸不管调用多少次结果相同。原 `tb.Resize` 回调改为调它。
+  - `KxPillShell` 重写 `GetScaledBounds(...)` 返回**当前 Bounds**：壳不参与外部 `Control.Scale`，
+    几何完全由 tb 驱动。否则"壳被 Scale 放大一次 + 回调按放大后坐标再写一次"= 双重放大
+    （实测 1.25 倍时壳从 `(558,14,248,24)` 跑到 `(701,18,305,25)`，盖住右侧【查询】【导出】按钮）。
+
+### 实测修正（勿推翻）
+
+- **`WDA_EXCLUDEFROMCAPTURE` 在 `Opacity=1` 之前不可靠**：先用 `FrostProbe.exe` 验证
+  "背景蓝 → 遮罩显示后采样仍是蓝 → 背景改绿后 1.2s 采样变绿"；再用 `FrostProbe2.exe`
+  验证 `KxFrostDialog` 场景中心是蓝灰（弹窗未糊进背景）。两次探针都确认"排除 + 实时"链路成立。
+- **不能靠"截图后把自己贴回去"**：分层窗口 + `TopMost` 的组合下，GDI 截图与 DWM 合成不同步，
+  贴回去必然错位；正确做法就是让系统在捕获层直接排除。
+- **降级必须是"整块关"不是"降频"**：老系统上实时刷新会把遮罩自己糊进背景，一张比一张白，
+  比一次性快照差得多。
+
 ## V1.8.0（2026-12-06）毛玻璃弹窗类 KxFrostForm + 存量弹窗助手 KxFrostDialog（IrisVision 反哺）
 
 > 背景：IrisVision V2.18.40 把【窗口N】点位弹窗改成全屏毛玻璃后，用户又提两条要求——

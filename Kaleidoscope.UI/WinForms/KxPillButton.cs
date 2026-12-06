@@ -220,6 +220,12 @@ public class KxPillButton : Button
     {
         base.OnSizeChanged(e);
         ApplySelfRegion();
+        // 【V1.8.1 血泪】Region 一变，WinForms 只让"新旧 Region 差集"那一小块失效——
+        // 若尺寸是由外部 Control.Scale 整体放大的（UiLayout.FitDialog），失效区可能
+        // 只覆盖控件的一部分，OnPaint 的 ClipRectangle 就带着这个残区，文字只画了
+        // 落在 clip 里的那半截（实测：报表窗放大 1.25 倍后"导出 Excel"只剩 "xel"、
+        // "查询"整字消失，DrawToBitmap 却完全正常）。必须显式全控件重绘一次。
+        Invalidate();
     }
 
     /// <summary>

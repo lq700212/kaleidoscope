@@ -39,16 +39,23 @@
 //   ④ 订阅 dialog.Resize：**弹窗最小化时把遮罩移到屏幕外，恢复时移回**——
 //      遮罩是全屏 TopMost，弹窗收进任务栏后遮罩仍盖住整个桌面（连任务栏一起
 //      糊住，用户点不到任何东西），必须跟随离场（详见 SyncOverlayBounds 注释）；
-//   ⑤ 弹窗关闭 → finally 退订 Resize → 恢复 dialog.TopMost → 关遮罩（释放背景图）。
+//      **V1.8.1 起同一处还要暂停/恢复背景刷新**（遮罩在屏幕外时不必截屏，
+//      恢复时立即补一帧——这正是"最小化去关网页、切回来还是旧背景"的修复点；
+//      V1.8.2 默认按需模式下，这一帧就是背景"跟上变化"的唯一来源）；
+//   ⑤ 订阅 dialog.Shown：把弹窗句柄注册给遮罩，补帧截图时**连同弹窗一起
+//      排除出捕获**（只排除遮罩不够，弹窗也会被截进背景、每帧糊自己一层）；
+//   ⑥ 弹窗关闭 → finally 退订 Resize/Shown → 恢复 dialog.TopMost → 关遮罩。
 //
 // 【红线】
 //   ① 不要给已经是全屏毛玻璃的弹窗（继承 KxFrostForm 的，如 PointWheelForm）
 //      再套本类——会叠两层遮罩、两层截图；
 //   ② 不要用本类包系统对话框（OpenFileDialog/FolderBrowserDialog 等）——
 //      它们不是 Form，且有自己的模态循环；
-//   ③ 截图必须在显示弹窗之前完成（本类在 Show() 后主动调 PrepareBackdrop）：
+//   ③ 首帧截图必须在显示弹窗之前完成（本类在 Show() 后主动调 PrepareBackdrop）：
 //      WinForms 的 Shown 在 Show() 返回后才触发，等 OnShown 再截会把弹窗自己
-//      糊进背景（白色边缘扩散成一圈光晕，看起来像阴影）；
+//      糊进背景（白色边缘扩散成一圈光晕，看起来像阴影）。
+//      **注意这与 V1.8.1/V1.8.2 的补帧机制不矛盾**：首帧仍要"干净地截一次"（此时
+//      弹窗还没显示），后续补帧靠"捕获排除"保证不糊自己——两套机制并存，缺一不可；
 //   ④ **不要用 overlay.Hide() 响应最小化**：遮罩是弹窗的 owner，Win32 规则
 //      "owner 隐藏会连带隐藏 owned windows"——弹窗会从任务栏一起消失，用户
 //      无法恢复；必须用本类的"移出屏幕"方案（见 SyncOverlayBounds）；
@@ -136,6 +143,17 @@ public static class KxFrostDialog
             EventHandler onDialogResize = (s, e) => SyncOverlayBounds(overlay, dialog, screenBounds);
             dialog.Resize += onDialogResize;
 
+            // 【补帧时排除弹窗自己（V1.8.1 引入，V1.8.2 按需模式下同样必守）】
+            // 遮罩补帧会重截背景；只排除遮罩不够——弹窗（独立 Form）也会被截进去，
+            // 每次把它自己再糊一层，几帧后弹窗轮廓会变成越来越重的白雾。
+            // 用 Shown 注册：此时句柄必然已建；补帧最早也要等 Opacity=1（~120ms 后），
+            // 时间上绰绰有余。
+            EventHandler onDialogShown = (s, e) =>
+            {
+                try { overlay.RegisterExcludedWindow(dialog.Handle); } catch { }
+            };
+            dialog.Shown += onDialogShown;
+
             try
             {
                 // 遮罩是 TopMost，弹窗作为它的 owned window 本应自动在其上；
@@ -148,6 +166,7 @@ public static class KxFrostDialog
             {
                 // 先退订：弹窗关闭过程还会触发 Resize，此时不能再动遮罩。
                 dialog.Resize -= onDialogResize;
+                dialog.Shown -= onDialogShown;
 
                 // 恢复原状态：弹窗对象可能被调用方缓存后再次打开。
                 // 用 try/catch 兜底——极少数调用方会在 ShowDialog 返回后
@@ -193,7 +212,8 @@ public static class KxFrostDialog
         // 最小化 → 挪到屏幕外；其它状态（Normal/Maximized）→ 回原位。
         // 注意 ReportForm 的"最大化"是自绘 Bounds 模拟的（WindowState 仍是 Normal），
         // 这里只认 Minimized，不会误判。
-        Rectangle target = dialog.WindowState == FormWindowState.Minimized
+        bool minimized = dialog.WindowState == FormWindowState.Minimized;
+        Rectangle target = minimized
             ? new Rectangle(OffscreenOffset, OffscreenOffset, screenBounds.Width, screenBounds.Height)
             : screenBounds;
 
@@ -201,6 +221,22 @@ public static class KxFrostDialog
         if (overlay.Bounds != target)
         {
             overlay.Bounds = target;
+        }
+
+        // 【背景刷新跟随最小化（V1.8.1 引入；V1.8.2 默认按需模式下更重要）】
+        // 遮罩移屏幕外后没人看得见，继续截屏纯属浪费 CPU；而最小化期间用户正是在
+        // 操作背景（关网页/切窗口），恢复时必须立刻重算一帧，否则用户第一眼看到的
+        // 还是旧背景（本次实诉的场景）。**这是默认按需模式下背景跟变的唯一入口。**
+        if (overlay is KxFrostForm frost)
+        {
+            if (minimized)
+            {
+                frost.SuspendLiveRefresh();
+            }
+            else
+            {
+                frost.ResumeLiveRefresh();
+            }
         }
     }
 

@@ -52,8 +52,15 @@
          IrisVision V2.18.40 全屏点位弹窗反哺）+ 算法内核抽到 Shared/KxFrostCore
          供 WPF 侧 KxWpfFrost 共用；
          V1.8.0 = 毛玻璃弹窗两个入口：KxFrostForm（新弹窗继承，背景/淡入/关闭动画内置）
-         + KxFrostDialog（存量弹窗一行包装，垫全屏毛玻璃 owner，弹窗零改动）。 -->
-    <Version>1.8.0</Version>
+         + KxFrostDialog（存量弹窗一行包装，垫全屏毛玻璃 owner，弹窗零改动）；
+         V1.8.1 = 毛玻璃改实时（KxFrostForm 每 300ms 后台重截，KxCaptureGuard 用
+         WDA_EXCLUDEFROMCAPTURE 把遮罩/弹窗排除出捕获，不支持的系统降级为快照）
+         + 自绘控件 OnSizeChanged 补 Invalidate（外部 Control.Scale 后文字被裁）
+         + KxPillInputConverter 壳几何幂等化 + KxPillShell 不参与外部 Scale；
+         V1.8.2 = 毛玻璃默认改按需刷新（LiveRefresh 默认 false，修"背景一直闪 +
+         用户截图时弹窗消失"；捕获排除只包截屏）+ 进程级共享排除表 +
+         OnResize 补帧改最小化恢复边沿（_wasMinimized）。 -->
+    <Version>1.8.2</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

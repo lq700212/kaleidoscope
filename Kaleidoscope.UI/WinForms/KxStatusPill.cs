@@ -185,6 +185,8 @@ public sealed class KxStatusPill : Control
     {
         base.OnSizeChanged(e);
         ApplyPillRegion();
+        // 同上：Region 差集失效区不够，外部 Scale 后文字会被裁（V1.8.1）。
+        Invalidate();
     }
 
     /// <summary>句柄创建：订阅主题变更（句柄期订阅 = 不留静态引用）。</summary>

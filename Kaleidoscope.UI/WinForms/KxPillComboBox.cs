@@ -658,6 +658,8 @@ public class KxPillComboBox : Panel
         base.OnSizeChanged(e);
         ApplySelfRegion();
         SyncInnerBounds();
+        // 同上：Region 差集失效区不够，外部 Scale 后外壳/箭头会被裁（V1.8.1）。
+        Invalidate();
     }
 
     /// <summary>

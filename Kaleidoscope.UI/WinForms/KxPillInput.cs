@@ -148,6 +148,8 @@ public class KxPillInput : Panel
     {
         base.OnSizeChanged(e);
         ApplySelfRegion();
+        // 同上：Region 差集失效区不够，外部 Scale 后文字会被裁（V1.8.1）。
+        Invalidate();
     }
 
     // ────────────── 转发到内层 TextBox 的常用属性 ──────────────

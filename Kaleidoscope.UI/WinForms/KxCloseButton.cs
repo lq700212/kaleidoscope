@@ -289,5 +289,9 @@ public class KxCloseButton : Label
     {
         base.OnSizeChanged(e);
         ApplySelfRegion();
+        // Region 一变，WinForms 只让"新旧 Region 差集"失效；外部 Control.Scale
+        // 整体放大时失效区可能只覆盖一部分，OnPaint 的 ClipRectangle 只含残区，
+        // 文字会被裁掉半截。必须显式全控件重绘（V1.8.1 实测于报表窗按钮）。
+        Invalidate();
     }
 }
