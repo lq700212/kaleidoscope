@@ -142,7 +142,28 @@ public static class KxRoundPath
     /// <returns>GraphicsPath；<b>调用方负责 Dispose</b>。</returns>
     public static GraphicsPath RoundRectPath(Rectangle rect, int radius)
     {
-        return RoundRect(rect.Width, rect.Height, radius);
+        GraphicsPath p = RoundRect(rect.Width, rect.Height, radius);
+        // 【V1.8.4 修复：矩形位置语义】RoundRect(w,h) 从 (0,0) 起笔，而本入口收的是
+        // "目标矩形"——必须把路径平移到 rect.Left/Top。否则调用方传非零坐标时
+        // （例：图标字形按胶囊中心算的小方块、单元格右缘的状态徽标），图形会被
+        // 画到控件左上角，与文字/其它元素彻底错位。与 HJVision 原版
+        // AppTheme.RoundRectPath（AddArc 用 r.Left/Top）语义对齐。
+        TranslateTo(p, rect);
+        return p;
+    }
+
+    /// <summary>
+    /// 把"从 (0,0) 起笔"的路径平移到目标矩形的 Left/Top（V1.8.4 新增）。
+    /// <para>矩形本来就在原点时直接返回（无额外开销）；路径为 null 时静默忽略。</para>
+    /// </summary>
+    private static void TranslateTo(GraphicsPath path, Rectangle rect)
+    {
+        if (path == null || (rect.X == 0 && rect.Y == 0)) return;
+        using (Matrix m = new Matrix())
+        {
+            m.Translate(rect.X, rect.Y);
+            path.Transform(m);
+        }
     }
 
     /// <summary>
@@ -165,7 +186,9 @@ public static class KxRoundPath
             p.AddRectangle(rect);
             return p;
         }
-        return RoundRect(rect.Width, rect.Height, rad);
+        GraphicsPath path = RoundRect(rect.Width, rect.Height, rad);
+        TranslateTo(path, rect);   // V1.8.4：尊重矩形位置（同 RoundRectPath）
+        return path;
     }
 
     /// <summary>
@@ -219,14 +242,16 @@ public static class KxRoundPath
         if (w <= 0 || h <= 0)
         {
             GraphicsPath empty = new GraphicsPath();
-            empty.AddRectangle(new Rectangle(0, 0, Math.Max(0, w), Math.Max(0, h)));
+            empty.AddRectangle(new Rectangle(rect.X, rect.Y, Math.Max(0, w), Math.Max(0, h)));
             return empty;
         }
         // 半径与 OuterRegion 严格一致。
         int rad = pill
             ? Math.Min(w, h) / 2
             : Math.Max(0, Math.Min(radius, Math.Min(w, h) / 2));
-        return RoundRect(w, h, rad);
+        GraphicsPath path = RoundRect(w, h, rad);
+        TranslateTo(path, rect);   // V1.8.4：尊重矩形位置（同 RoundRectPath）
+        return path;
     }
 
     /// <summary>

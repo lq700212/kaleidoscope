@@ -59,8 +59,11 @@
          + KxPillInputConverter 壳几何幂等化 + KxPillShell 不参与外部 Scale；
          V1.8.2 = 毛玻璃默认改按需刷新（LiveRefresh 默认 false，修"背景一直闪 +
          用户截图时弹窗消失"；捕获排除只包截屏）+ 进程级共享排除表 +
-         OnResize 补帧改最小化恢复边沿（_wasMinimized）。 -->
-    <Version>1.8.3</Version>
+         OnResize 补帧改最小化恢复边沿（_wasMinimized）；
+         V1.8.4 = KxRoundPath 三个矩形入参入口（RoundRectPath/CapsulePath/InnerPath）
+         补齐 rect.X/Y 平移（原先只取宽高、路径恒从 (0,0) 起笔，非零坐标的圆角路径
+         全画到左上角），HJVision V4.4.458 标题图标/胶囊错位反哺。 -->
+    <Version>1.8.4</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

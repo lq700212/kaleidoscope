@@ -1,5 +1,22 @@
 # 版本改动记录
 
+## V1.8.4（2026-12-07）修复 `KxRoundPath` 三个矩形入参入口丢失位置（X/Y）
+
+> 背景：宿主（HJVision）V4.4.450 起把 `AppTheme.RoundRectPath` 转发到 `KxRoundPath.RoundRectPath`，
+> 但本库该入口只取 `rect.Width/Height` 后从 (0,0) 起笔，**完全丢弃 `rect.X/Y`**。
+> 后果是"凡是传非零坐标的圆角绘制全部漂到控件左上角"：标题图标的小图块框跑到窗体角上、
+> 顶栏预览的渐变胶囊贴左上角、表格单元格右缘的状态徽标底画到了左边——多处界面错位
+> 都指向这一个根因。V1.8.4 把位置语义补齐，与 HJVision 原版（AddArc 用 r.Left/Top）对齐。
+
+### `KxRoundPath` 矩形入参入口补齐平移
+
+- `RoundRectPath(Rectangle, radius)`、`CapsulePath(Rectangle, maxRad)`、`InnerPath(Rectangle, …)`
+  三个入口统一走新增的私有 `TranslateTo`：矩形不在原点时把路径平移到 `rect.Left/Top`，
+  在原点时零开销直返；空尺寸退化的占位矩形也按 `rect.X/Y` 落位。
+- 库内调用方（`KxPillButton` / `KxPillInput` 等）传的都是 (0,0,W,H)，行为不变；
+  只有真正传坐标的调用恢复正确。**该修复对 WPF 侧无影响**（WPF 不用 GraphicsPath）。
+- 程序集版本 `1.8.3 → 1.8.4`（`Kaleidoscope.UI.WinForms.csproj`）。
+
 ## V2.6.5（2026-12-07）弹窗屏幕适配：`KxScreenFit` + 自动适配 + 隐式键冲突实测纠正
 
 > 背景：宿主 HJVision-WPF 同步原版 V4.4.456"全部页面/弹窗屏幕适配"——现场 1366×768 /
