@@ -50,12 +50,14 @@ public static class KxShellDefaults
 
     /// <summary>
     /// 窗级隐式样式注入的键名表（逗号分隔的资源键名，null=不注入，缺省 null=CureLine）。
-    /// 【机制与血泪】注入发生在 OnInitialized（InitializeComponent 之后）——不能放
-    /// 构造函数：构造早于 InitializeComponent，注入后子类 XAML 的 Window.Resources
-    /// 再声明同名隐式样式时，BAML 加载器往字典 Add 同键直接抛 XamlParseException
-    /// "已添加项"（V0.9.52 六窗同案实测）；OnInitialized 时 XAML 已解析完，注入走
-    /// 索引器=覆盖语义，子类手写/不手写都不炸。取不到键时静默跳过（独立 harness
-    /// 未并键板不影响开窗）。
+    /// 【机制与血泪】注入发生在 OnInitialized——不能放构造函数（构造早于
+    /// InitializeComponent，窗口 Resources 字典先于 XAML 存在，XAML 赋值 Resources 时
+    /// 新旧字典合并 Add 同键直接抛 XamlParseException"已添加项"，V0.9.52 六窗同案）。
+    /// 【V2.6.0 实测纠正】net472 上 OnInitialized 仍**早于**窗口 Resources 的 BAML 延迟
+    /// 加载：弹窗 XAML 的 Window.Resources 里声明与本键表重名的隐式样式（TargetType=
+    /// TextBox 等）照样抛"已添加项"、开窗被静默吞（HJVision 四窗同案，V0.9.85 修复）。
+    /// **红线：弹窗 XAML 禁止声明与注入键重名的隐式样式**，隐式样式一律交基类注入。
+    /// 取不到键时静默跳过（独立 harness 未并键板不影响开窗）。
     /// HJVision 键表（与 ShellStyles.xaml 的 KxDialog*Implicit 键对应）：
     /// "KxDialogButtonImplicit,KxDialogComboImplicit,KxDialogTextBoxImplicit,
     ///  KxDialogPasswordImplicit,KxDialogGridImplicit,KxDialogListImplicit,KxGroupBoxImplicit"
@@ -103,4 +105,17 @@ public static class KxShellDefaults
     /// 有效开关 = 本总闸 && ScanEnabled && IsVisible。宿主启动期赋值一次（静态只读口径）。
     /// </summary>
     public static bool EnableStageScanMotion { get; set; } = true;
+
+    /// <summary>
+    /// 弹窗屏幕适配总闸（V2.6.0 新增，缺省 **false=现有宿主现状一字不变**）。
+    /// 开启后 ChromeDialogWindow 派生窗在首次显示前自动走 KxScreenFit.FitDialog：
+    /// 窗口比所在屏工作区大时等比缩小（下限 KxScreenFit.MinScale=0.80）+ 内容槽跟随
+    /// 缩放（标题条/窗钮不缩）+ 呈现后夹紧；窗口放得下时零变换、像素级排版不变。
+    /// HJVision=true：现场 1366×768 / 1024×768 工控机上数据中心/存图浏览/流程编辑等
+    /// 弹窗超出屏幕——底部"保存/确定"被裁、右侧列看不见（WinForms 原版 V4.4.456 同诉求，
+    /// 口径见 KxScreenFit 类头）。单个窗口要退出适配：派生类 override
+    /// UseAutoFitDialog => false（已有自己的自适应体系的窗，防双重缩放）。
+    /// 宿主启动期赋值一次（App.OnStartup，与其它常量同段）。
+    /// </summary>
+    public static bool AutoFitToScreen { get; set; } = false;
 }

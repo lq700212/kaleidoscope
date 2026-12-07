@@ -4,6 +4,11 @@
 > 新建任何控件 / 样式 / 转换器之前先读它；提交前跑
 > `python tools/kx_ui_audit.py <宿主目录> --strict`。
 > 本 README 是维护者的完整口径（键契约、版本演进、下沉纪律）。
+>
+> **红线（V2.6.5 实测）**：弹窗 XAML 的 `Window.Resources` 里**禁止**声明与
+> `KxShellDefaults.ImplicitStyleKeys` 重名的隐式样式（TargetType=TextBox/Button 等无 x:Key）——
+> net472 上基类 `OnInitialized` 的注入早于窗口 Resources 的 BAML 延迟加载，同名键会让
+> 开窗抛"已添加项"并被宿主 catch 吞掉（HJVision 四窗潜伏 17 天）。隐式样式一律交基类注入。
 
 公司级 WPF 复用控件库——把各宿主 WPF 项目重复手抄的"骨架级 UI 资产"收口成库。
 首建：宿主 CureLine V0.0.109 反哺（2026-11-18），下沉前完成了两程序 UI 资产盘点调研。
@@ -31,7 +36,8 @@
 | --- | --- | --- |
 | 圆角弹窗基类 | `Views/ChromeDialogWindow.cs` | 子类 XAML 根内容自动进骨架内容槽；DP：`CaptionHeight`(34)/`Resizeable`/`ShowMinButton`/`ShowMaxButton`/`IsMaxButtonEnabled`/`CloseCommand`/`Subtitle`/`TitleIconChar`/`TitleIcon`/`TitleBackground`/`CancelCommand`(ESC→命令，缺省无行为)/`UseLayeredTransparency`(false=HWND 窗物理 Region 圆角)/`ResizeBorderThickness`(6)/`ShowTitleBar`(false=自绘标题栏窗)/`FixMaximizedToWorkArea`(**V2.2.1 新增**，缺省 false=两宿主现状不变——可缩放弹窗最大化盖任务栏的修正开关，实现经 KxShellInterop 与主窗基类共享)；宿主级常量走 `Views/KxShellDefaults` 静态配置（ShadowMargin=14/UseContentClip=false/ImplicitStyleKeys=null/Font=null/ShowInTaskbar=true/StartupLocation=Manual/SysButtonWidth=44/CloseFontWeight=Normal——缺省全部=CureLine 现状，HJVision 启动一行配置切到 HJVision 口径）。**V2.1.0 融合宿主 HJVision 的 SunnyDialog/ChromeDialog 两基类（三合一）** |
 | 无边框主窗基类 | `Views/ChromeBorderlessWindow.cs` | **V2.2.0 新增**（宿主 YoloDetector 反哺）：主窗/自绘标题栏窗形态的**纯行为骨架**——WindowStyle=None+分层透明三件套+WindowChrome 外壳+根 Border 圆角 Clip 同步+最大化圆角归零+**WM_GETMINMAXINFO 最大化工作区修正**（库内首件，防最大化盖任务栏）。**零键板依赖**（不引语义键不插视觉，底色/圆角/顶栏全由子类根 Border 自绘）；刻意不做标题条/系统三钮（留宿主自绘）；含 HWND 的窗禁用（分层窗 HWND 不渲染红线，类头注明）。**V2.4.3 新增 `UseLayeredWindow` 虚属性**：派生类 override 返回 false 即关分层、改走 `SetWindowRgn` 物理圆角，恢复窗口 ClearType（分层窗强制灰度抗锯齿；非分层窗 Background 须由宿主设不透明底色）；默认 true=老宿主零变化 |
-| 外壳共享互操作 | `Views/KxShellInterop.cs` | **V2.2.1 新增**（两窗基类去重收拢）：`BuildChrome`（WindowChrome 库口径构造，两基类共用）+ `EnableMaximizedWorkAreaFix`（WM_GETMINMAXINFO 最大化工作区修正的 Win32 互操作全套，供两个窗基类与直连窗借用） |
+| 外壳共享互操作 | `Views/KxShellInterop.cs` | **V2.2.1 新增**（两窗基类去重收拢）：`BuildChrome`（WindowChrome 库口径构造，两基类共用）+ `EnableMaximizedWorkAreaFix`（WM_GETMINMAXINFO 最大化工作区修正的 Win32 互操作全套，供两个窗基类与直连窗借用）；**V2.6.5 补** `TryGetWorkingArea`/`TryGetWindowRect`（Owner 屏→自身屏→鼠标屏选屏策略，供 KxScreenFit 取工作区/窗口矩形） |
+| 屏幕适配工具 | `Views/KxScreenFit.cs` | **V2.6.5 新增**（宿主 HJVision-WPF 同步原版 V4.4.456 反哺）：L1 窗体尺寸适配——`ScaleFor` 纯函数 / `FitDialog`（幂等，小屏等比缩小下限 0.80、大屏只缩不放）/ `WorkingArea` / `ClampToScreen` / `GetAppliedScale`，常量与算法口径照搬宿主 WinForms 原版 `UiLayout`。`WorkingAreaOverride` 注入口供回归探针注入 1366×728 假工作区。配套：`ChromeDialogWindow` 在 `KxShellDefaults.AutoFitToScreen=true` 时自动调用并给内容槽挂 `LayoutTransform`（标题条/窗钮固定像素不缩），`UseAutoFitDialog` 钩子供自带自适应体系的窗退出 |
 | 标题条控件 | `Views/TitleBar.cs` | 渐变底+底边线+顶角圆（最大化归零）+图标胶囊+标题绑 Window.Title+副题+—/▢/× 三钮；V2.1.0 自 HJVision SunnyTitleBar 迁入去 Sunny 化，CureLine 缺省参数复现 ✕ 单钮口径 |
 | 圆角窗骨架样式 | `Themes/ChromeStyles.xaml` | `Fx.WinShadow` + `WinTitleBar`/`WinTitleText`/`WinTitleClose`/`WinSysBtn`/`WinSysClose`——供不继承基类的窗（主窗等）手抄用 |
 | 按钮/输入族 | `Themes/FreshStyles.xaml` | `GhostButton`/`PrimaryGhostButton`/`FreshButton`/`FreshPrimaryButton`/`FreshDangerButton`/`FreshSuccessButton`/`FreshInput`/`FreshPwdInput`/`FreshCombo`/`FreshComboItem`（全 keyed，绝不做隐式）——CureLine 视觉族 |
@@ -58,7 +64,7 @@
 
 | 场景（我要做个…） | 推荐控件 / 样式键 | 备注 |
 | --- | --- | --- |
-| 模态/非模态弹窗 | 继承 `ChromeDialogWindow`（XAML 根直接 `<ui:ChromeDialogWindow>`） | 圆角/标题条/三系统钮/ESC 全内置，宿主零自绘 |
+| 模态/非模态弹窗 | 继承 `ChromeDialogWindow`（XAML 根直接 `<ui:ChromeDialogWindow>`） | 圆角/标题条/三系统钮/ESC 全内置，宿主零自绘；**小屏适配**（V2.6.5）：宿主设 `KxShellDefaults.AutoFitToScreen=true` 即全部弹窗自动缩放到工作区，自带自适应体系的窗 override `UseAutoFitDialog => false` |
 | 无边框主窗 / 自绘标题栏窗 | 继承 `ChromeBorderlessWindow` | 纯行为骨架（零键板），视觉宿主自绘；WindowChrome+最大化修正内置 |
 | 窗体标题条 | `TitleBar` 控件 或 `WinTitleBar`/`WinTitleText`/`WinSysBtn`/`WinSysClose` 样式 | 直连窗手抄用样式版 |
 | **窗体右上三系统钮（—/▢/✕）** | `KxTitleMinButton` / `KxTitleMaxButton` / `KxTitleCloseButton` | hover 内置（关闭=红底），glyph 由宿主 Content 给（—/▢·❐/✕）；勿自绘 |

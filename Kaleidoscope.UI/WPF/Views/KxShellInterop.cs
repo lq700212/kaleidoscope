@@ -8,6 +8,9 @@
 //     固定为库口径：去 DWM 玻璃帧残留、不产生视觉圆角、不叠加系统三钮）；
 //   ② EnableMaximizedWorkAreaFix——WM_GETMINMAXINFO 最大化工作区修正
 //     （V2.2.0 自宿主 YoloDetector v2.10.2 实测口径沉库）。
+//   ③ TryGetWorkingArea / TryGetWindowRect——工作区与窗口矩形取数（V2.6.0 屏幕适配
+//     给 KxScreenFit 用；选屏策略=Owner 屏→自身屏→鼠标屏，物理像素出参、DIP 换算
+//     由调用方做）。Win32 结构体/P-Invoke 全库只在本文件定义一份。
 //
 // 【最大化红线（YoloDetector v2.10.2 实测沉淀）】
 //   现象：WindowChrome 对 WM_GETMINMAXINFO 的默认处理把最大化尺寸扩到整个
@@ -120,6 +123,69 @@ public static class KxShellInterop
         Marshal.StructureToPtr(mmi, lParam, true);
     }
 
+    /// <summary>
+    /// 取"窗口该落在哪块屏"的工作区（V2.6.0 屏幕适配用，物理像素；DIP 换算由调用方
+    /// KxScreenFit 按窗口 DPI 做——本类只管 Win32 取数）。
+    ///
+    /// 【选屏策略】与宿主 HJVision WinForms 原版 UiLayout.WorkingArea 同口径：
+    ///   ① Owner 所在屏优先（弹窗通常跟随主窗，双屏下主窗在副屏弹窗也该在副屏）；
+    ///   ② 其次窗口自身所在屏（句柄已建时）；
+    ///   ③ 都取不到按鼠标所在屏（构造期句柄未建时=用户当前操作的那块屏）；
+    ///   ④ 全部失败返回 false，调用方回落 SystemParameters.WorkArea（主屏）。
+    /// 绝不写死主屏——否则双屏下弹窗会按另一块屏的尺寸去缩放。
+    ///
+    /// 【为什么用 MONITOR_DEFAULTTONULL 而不是 TONEAREST】 Owner/窗口最小化时其矩形
+    /// 落在 -32000 处不属于任何显示器，TONEAREST 会硬拔回主屏；用 NULL 让它落到
+    /// 下一级策略（鼠标所在屏），更贴近"用户正在用的那块屏"。
+    /// </summary>
+    /// <param name="hwnd">窗口句柄（未建传 IntPtr.Zero）。</param>
+    /// <param name="ownerHwnd">Owner 窗口句柄（无 Owner 传 IntPtr.Zero）。</param>
+    /// <param name="rcWork">成功时回工作区矩形（物理像素，屏幕坐标）。</param>
+    internal static bool TryGetWorkingArea(IntPtr hwnd, IntPtr ownerHwnd, out RECT rcWork)
+    {
+        const uint MONITOR_DEFAULTTONULL = 0;
+        rcWork = default(RECT);
+
+        IntPtr monitor = IntPtr.Zero;
+        if (ownerHwnd != IntPtr.Zero)
+        {
+            monitor = MonitorFromWindow(ownerHwnd, MONITOR_DEFAULTTONULL);
+        }
+        if (monitor == IntPtr.Zero && hwnd != IntPtr.Zero)
+        {
+            monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+        }
+        if (monitor == IntPtr.Zero)
+        {
+            POINT cursor;
+            if (GetCursorPos(out cursor))
+            {
+                monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONULL);
+            }
+        }
+        if (monitor == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var info = new MONITORINFO();
+        info.cbSize = Marshal.SizeOf(info);
+        if (!GetMonitorInfo(monitor, ref info))
+        {
+            return false;
+        }
+        rcWork = info.rcWork;
+        return true;
+    }
+
+    /// <summary>取窗口矩形（物理像素，屏幕坐标）。KxScreenFit 居中/夹紧用。</summary>
+    internal static bool TryGetWindowRect(IntPtr hwnd, out RECT rc)
+    {
+        rc = default(RECT);
+        if (hwnd == IntPtr.Zero) return false;
+        return GetWindowRect(hwnd, out rc);
+    }
+
     private const int WM_GETMINMAXINFO = 0x0024;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
@@ -130,8 +196,10 @@ public static class KxShellInterop
         public int y;
     }
 
+    // internal 而非 private：V2.6.0 起工作区/窗口矩形经 TryGetWorkingArea /
+    // TryGetWindowRect 出参交给 KxScreenFit 换算 DIP（结构体定义仍只此一份）。
     [StructLayout(LayoutKind.Sequential)]
-    private struct RECT
+    internal struct RECT
     {
         public int left;
         public int top;
@@ -164,4 +232,13 @@ public static class KxShellInterop
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT pt);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rc);
 }

@@ -9,7 +9,7 @@
 > - `Views/*.cs`：控件的公开 API
 > - 审计脚本：[`tools/kx_ui_audit.py`](tools/kx_ui_audit.py)
 >
-> 适用版本：Kaleidoscope.UI **V2.5.3**（2026-12-02，以 `Kaleidoscope.UI.csproj` 的 `<Version>` 为准）。
+> 适用版本：Kaleidoscope.UI **V2.6.5**（2026-12-07，以 `Kaleidoscope.UI.csproj` 的 `<Version>` 为准）。
 > 库更新后先同步本文件，再让宿主升级；控件/键清单可用 `--list-controls` 现查，不依赖本文抄写。
 
 ---
@@ -130,7 +130,7 @@ xmlns:conv="clr-namespace:Kaleidoscope.UI.Converters;assembly=Kaleidoscope.UI"
 
 | 场景 | 用什么 | 关键点 |
 | --- | --- | --- |
-| 圆角弹窗基类 | `ChromeDialogWindow` | XAML 根直接换成 `<ui:ChromeDialogWindow>`，code-behind 基类同步改 |
+| 圆角弹窗基类 | `ChromeDialogWindow` | XAML 根直接换成 `<ui:ChromeDialogWindow>`，code-behind 基类同步改；**小屏适配（V2.6.5）**：宿主设 `KxShellDefaults.AutoFitToScreen=true` 后全部弹窗自动等比缩放到工作区（内容槽 LayoutTransform，标题条不缩），自带自适应体系的窗 override `UseAutoFitDialog => false` |
 | 无边框主窗基类 | `ChromeBorderlessWindow` | 纯行为骨架，零键板依赖；根 Border 自绘视觉 |
 | 标题条控件 | `TitleBar` | 渐变底 + 图标 + 标题 + 三钮；直连窗可用样式版 |
 | 系统三钮 | `KxTitleMinButton` / `KxTitleMaxButton` / `KxTitleCloseButton` | Content 给 glyph（—/▢/✕），hover 内置 |
@@ -448,6 +448,8 @@ int bad = KxRadiusAudit.Scan(root, msg => logger.Warn(msg));
 | 自绘 `CheckBox` 开关模板 | 库内已有 `KxSwitch` / `KxCheckBox`，尺寸/动效/主题已对齐 | `KxSwitch`（ToggleButton）/ `KxCheckBox` |
 | 自绘圆形图标按钮 | 悬停柔光、按压缩放、涟漪、动效全在 `KxIconButton` | `KxIconButton` |
 | 每个弹窗手抄圆角骨架 | 标题条/三钮/ESC/圆角/投影口径会漂移 | 继承 `ChromeDialogWindow` |
+| **弹窗 `Window.Resources` 里声明隐式样式**（`<Style TargetType="TextBox">` 无 x:Key） | net472 上基类 OnInitialized 注入早于窗口 Resources 的 BAML 加载，与 `KxShellDefaults.ImplicitStyleKeys` 重名即抛"已添加项"→ 开窗被 catch 吞（HJVision 四窗潜伏 17 天，V2.6.5 实测） | 隐式样式一律交基类注入；定制用元素级显式样式或换 `x:Key` |
+| 小屏工控机上弹窗底部按钮被裁 | 窗口按 96DPI 设计像素写死、屏幕放不下 | 宿主设 `KxShellDefaults.AutoFitToScreen=true`（V2.6.5）；自带自适应体系的窗 `UseAutoFitDialog => false` |
 | 自写 `InverseBool` / `BoolToVis` / `CapsuleRadius` 转换器 | 口径漂移（Trim/大小写/null 处理不一致） | 库转换器（§4.13） |
 | 自绘环形图 | 命中测试/滞回/气泡/图例联动都有现成实现 | `KxDonutChart` |
 | 每帧 `new BitmapSource` | 分配爆炸、UI 卡顿 | `KxFrameSurface` |

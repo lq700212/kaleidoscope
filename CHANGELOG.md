@@ -1,5 +1,59 @@
 # 版本改动记录
 
+## V2.6.5（2026-12-07）弹窗屏幕适配：`KxScreenFit` + 自动适配 + 隐式键冲突实测纠正
+
+> 背景：宿主 HJVision-WPF 同步原版 V4.4.456"全部页面/弹窗屏幕适配"——现场 1366×768 /
+> 1024×768 工控机上，数据中心（1032×930）、存图浏览（1180×760）、业务流编排（1368×720）
+> 等弹窗超出屏幕，底部"保存/确定"被裁、右侧列看不见（WinForms 原版同诉求，那侧做的是
+> UiLayout 缩放 + 45 窗 TableLayoutPanel 化）。WPF 侧内容本身按 Grid 行列自适应，缺的是
+> "窗口整体按屏幕等比缩小"这一层，于是下沉为库能力。
+
+### 新增（`Kaleidoscope.UI/Views/KxScreenFit.cs`）
+
+- **L1 窗体尺寸适配工具类**，常量与算法口径照搬宿主 WinForms 原版 `SubClass/UiLayout.cs`：
+  `MinScale=0.80`（字体可读下限）/`MaxScale=1.25`/`ScreenMargin=0.02`（四周留白）。
+  API：`ScaleFor(工作区,设计尺寸)` 纯函数、`FitDialog(window, allowUpscale)`（幂等，
+  ConditionalWeakTable 记状态）、`WorkingArea`（Owner 屏→自身屏→鼠标屏，绝不写死主屏）、
+  `ClampToScreen`、`GetAppliedScale`。
+- **`WorkingAreaOverride` 注入口**：回归探针/目检 harness 注入 1366×728 假工作区，
+  不需要真把显示器切到小屏。
+- `KxShellInterop` 补 `TryGetWorkingArea` / `TryGetWindowRect`（选屏策略与 Win32 取数收口，
+  结构体/P-Invoke 全库仍只此一份）。
+
+### 新增（`ChromeDialogWindow`）
+
+- **自动适配**：`KxShellDefaults.AutoFitToScreen=true` 时，基类在 `OnSourceInitialized`
+  （句柄已建、ShowWindow 之前）自动走 `KxScreenFit.FitDialog`——对应宿主 WinForms 原版
+  `ThemeDialogForm.OnLoad` 统一调用，派生窗零改动。
+- **内容等比缩放**：内容槽 `ContentPresenter` 挂 `LayoutTransform(ScaleTransform)`——内容按
+  设计尺寸布局（像素级排版零改动、宿主 51 窗 XAML 一行不动），整体缩放后落进变小的窗口；
+  鼠标命中由布局系统自动逆变换。HwndHost（VisionPro 显示区等）随之被子 HWND resize
+  （宿主回归探针 SF51 实测比例一致）。标题条/三钮是固定像素不缩（对应原版"Sunny 35px
+  标题栏不随 form.Scale"）；最大化时变换归 1、还原恢复。
+- **`UseAutoFitDialog` 派生类钩子**（缺省 true）：自带自适应体系的窗 override 返回 false
+  退出（对位原版同名开关，宿主开发者面板/按内容改尺寸的窗用）。
+- `KxShellDefaults.AutoFitToScreen`（缺省 false=现有宿主行为一字不变）。
+
+### 修复（实测纠正一条错误注释，4 个宿主窗因此打不开）
+
+- **原注释"OnInitialized 时 XAML 已解析完，子类再声明同名隐式样式也不炸"是错的**：
+  net472 上 `OnInitialized` 在 `Application.LoadComponent` 起步处触发，**早于**窗口
+  `Resources` 的 BAML 延迟加载（打点实测：进入 OnInitialized 时 `Resources.Count=0`）。
+  基类注入七类隐式键后，XAML 的 `Window.Resources` 被赋 `DeferrableContent`，
+  `ResourceDictionary.SetKeys` 逐键 `Add` 时与注入键重名即抛"已添加项"。
+  宿主 HJVision 的存图浏览/使用说明/片段库/软件主设置四窗因此开窗被 catch 吞掉、
+  表现"点了没窗"（潜伏 17 天，V0.9.85 删冗余声明修复）。
+  **红线写进 `ChromeDialogWindow` / `KxShellDefaults` 注释：弹窗 XAML 禁止声明与注入键
+  重名的隐式样式**；宿主侧有静态探针锁死（W25 SF02）。
+
+### 兼容性
+
+- 未开 `AutoFitToScreen` 的宿主（CureLine / CureStation / RFIDPostPro 等）行为一字不变：
+  不缩放、内容槽无 LayoutTransform、`Width/Height` 原样。
+- 程序集版本 `2.5.3 → 2.6.5`（`Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj`；
+  V2.6.0~V2.6.4 条目此前未同步该字段，本轮一并补齐）。
+
+
 > **本文件自 V1.0.0（Kaleidoscope 库抽取之日）起记，只记录 Kaleidoscope 仓库自身的改动。**
 > 更早的 V2.14.26 及以前版本均为 CommandCenter 原项目的历史记录（窗口徽标、点位配置、
 > 产品型号弹窗等界面功能，与 Kaleidoscope 库代码无关），**不随本仓库迁移**；其中通讯相关的

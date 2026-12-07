@@ -42,6 +42,14 @@
 //   code-behind 的 Window 基类同步改。宿主须先合并 ChromeStyles/ShellStyles
 //   或提供语义键板（本类只引 DynamicResource 语义键，缺键=静默空白）。
 //
+// 【屏幕适配（V2.6.0，宿主 HJVision 小屏工控机诉求反哺）】宿主把
+//   KxShellDefaults.AutoFitToScreen 设 true 后，全部派生窗在首次显示前自动走
+//   KxScreenFit.FitDialog：窗口比所在屏工作区大时等比缩小（下限 0.80），内容槽挂
+//   LayoutTransform 跟随缩放（内容仍按设计尺寸布局，XAML 零改动），标题条/三钮
+//   固定像素不缩；大屏保持 1:1、零变换（老宿主/开发机行为与像素一字不变）。
+//   已有自己的自适应体系的窗 override UseAutoFitDialog => false 关掉。
+//   细节与红线见 KxScreenFit 类头。
+//
 // 【血泪随迁（HJVision 两基类三年实测）】
 //   · 分层窗 HWND 红线：内嵌 WindowsFormsHost（VisionPro 显示区 HWND）的窗
 //     必须 UseLayeredTransparency=false——分层窗（WS_EX_LAYERED）里 HWND 不
@@ -54,9 +62,14 @@
 //     （半径=外弧−1px 边框内缘弧，最大化归零还原恢复）。
 //   · 隐式样式注入时机必须在 OnInitialized：构造早于 InitializeComponent，
 //     注入后子类 XAML 的 Window.Resources 再声明同名隐式样式时 BAML 加载器
-//     抛 XamlParseException"已添加项"（V0.9.52 六窗同案）；OnInitialized 时
-//     XAML 已解析完，注入走索引器=覆盖语义。键表经 KxShellDefaults.
-//     ImplicitStyleKeys（"类型=键名"CSV）由宿主提供，库不硬编码键名。
+//     抛 XamlParseException"已添加项"（V0.9.52 六窗同案）。
+//     【V2.6.0 纠正——这条挡不住同名隐式键，实测口径见 OnInitialized 注释】net472 上
+//     OnInitialized **先于**窗口 Resources 的 BAML 延迟加载触发：子类 XAML 的
+//     Window.Resources 里只要声明与注入键表重名的隐式样式（TargetType=TextBox 等），
+//     照样抛"已添加项"（宿主 HJVision 四个窗因此 17 天打不开，V0.9.85 修复）。
+//     红线：**弹窗 XAML 的 Window.Resources 禁止声明七类注入键的隐式样式**——隐式
+//     样式一律交基类注入；要定制用元素级显式样式或换 x:Key。键表经
+//     KxShellDefaults.ImplicitStyleKeys（"类型=键名"CSV）由宿主提供，库不硬编码键名。
 //   · WindowChrome 命中：标题条按钮必须 IsHitTestVisibleInChrome=True（见
 //     TitleBar 类头）。
 //
@@ -83,6 +96,7 @@ public class ChromeDialogWindow : Window
     private TitleBar? _titleBar;              // 标题条控件（DP 转发目标）
     private bool _restoringContent;           // OnContentChanged 重入闸
     private bool _layered;                    // 分层分支（构造期定格，运行中不切换）
+    private double _contentScale = 1.0;       // 屏幕适配内容缩放比（V2.6.0；<1=小屏等比缩小）
 
     // ---------- 参数 DP（缺省=弹窗口径：标题条 34、不可缩放、仅 ×） ----------
 
@@ -284,6 +298,19 @@ public class ChromeDialogWindow : Window
     /// </summary>
     protected virtual bool UseLayeredWindow => UseLayeredTransparency;
 
+    /// <summary>
+    /// 是否由基类自动做屏幕适配（L1，KxScreenFit.FitDialog；V2.6.0 新增）。默认 true：
+    /// 宿主开总闸 <see cref="KxShellDefaults.AutoFitToScreen"/> 后，子类构造完成、首次
+    /// 显示前（OnSourceInitialized）按所在屏工作区等比缩小 + 呈现后夹紧，存量弹窗零改动
+    /// 即得"小屏不溢出"。
+    /// 【什么时候 override 成 false】窗口已有**自己的屏幕自适应体系**，再加一层会双重
+    /// 缩放或与运行时改尺寸打架（如按设备台数自适应高度、自带工作区封顶+滚动的面板）。
+    /// 关掉后该窗需自行保证不超出工作区。
+    /// 【与总闸的关系】生效条件 = KxShellDefaults.AutoFitToScreen（宿主级）&amp;&amp; 本属性
+    /// （窗口级）；缺省值保证未开总闸的宿主（CureLine 等）行为一字不变。
+    /// </summary>
+    protected virtual bool UseAutoFitDialog => true;
+
     public bool UseLayeredTransparency
     {
         get => (bool)GetValue(UseLayeredTransparencyProperty);
@@ -378,16 +405,77 @@ public class ChromeDialogWindow : Window
         {
             KxShellInterop.EnableMaximizedWorkAreaFix(this);
         }
+        // 屏幕适配（L1，V2.6.0）：时机=句柄已建、ShowWindow 之前——此时 Width/Height
+        // 已是设计基准（子类构造+业务初始化全部完成），缩放无跳变，一处接线覆盖全部
+        // 子类（对应宿主 WinForms 原版 ThemeDialogForm.OnLoad 统一调 UiLayout.FitDialog）。
+        // FitDialog 内部按窗口实例幂等，子类自己提前调过的话这里是空操作。
+        if (KxShellDefaults.AutoFitToScreen && UseAutoFitDialog)
+        {
+            try { KxScreenFit.FitDialog(this); }
+            catch { /* 适配失败不阻断窗口打开，退回系统默认尺寸 */ }
+        }
+    }
+
+    /// <summary>
+    /// 屏幕适配时不随缩放走的固定像素（V2.6.0）：卡片边框 + 投影留白 + 标题条高度。
+    /// 标题条/三钮是设计常量，跟着缩会挤在一起——对应原版"Sunny 35px 标题栏不随
+    /// form.Scale"的口径；窗口新尺寸 = 固定部分 + (设计尺寸 − 固定部分) × 比例。
+    /// ShowTitleBar=false 的窗（自绘标题条在内容里）固定部分只有边框与留白。
+    /// 仅供 KxScreenFit.ApplyScale 取数。
+    /// </summary>
+    internal Size GetFixedPartSize()
+    {
+        Thickness pad = _skeleton?.Margin ?? new Thickness(0);
+        Thickness border = _card?.BorderThickness ?? new Thickness(0);
+        return new Size(
+            pad.Left + pad.Right + border.Left + border.Right,
+            pad.Top + pad.Bottom + border.Top + border.Bottom + (ShowTitleBar ? CaptionHeight : 0));
+    }
+
+    /// <summary>
+    /// 设置内容槽的等比缩放比（V2.6.0，KxScreenFit.FitDialog 调用）。
+    /// 实现=给内容槽 ContentPresenter 挂 LayoutTransform(ScaleTransform)：内容按**设计
+    /// 尺寸**测量布局（像素级排版零改动、51 窗 XAML 一行不动），整体缩放后落进变小的
+    /// 窗口——窗口尺寸与内容同步缩小，鼠标命中坐标由布局系统自动逆变换，无需各窗
+    /// 换算。HwndHost（VisionPro 显示区等）随布局槽缩放被子 HWND resize 到对应尺寸。
+    /// 比例=1 或最大化时摘除变换（最大化窗口比设计尺寸大，内容应 1:1 显示）。
+    /// </summary>
+    internal void ApplyContentScale(double scale)
+    {
+        _contentScale = (double.IsNaN(scale) || scale <= 0) ? 1.0 : scale;
+        UpdateContentScaleTransform();
+    }
+
+    /// <summary>当前内容缩放比（只读；探针/宿主换算像素常量用，与 KxScreenFit.GetAppliedScale 同源）。</summary>
+    public double ContentScale => _contentScale;
+
+    private void UpdateContentScaleTransform()
+    {
+        if (_contentHost == null) return;
+        double s = WindowState == WindowState.Maximized ? 1.0 : _contentScale;
+        _contentHost.LayoutTransform = Math.Abs(s - 1.0) < 0.0001
+            ? null
+            : (Transform)new ScaleTransform(s, s);
     }
 
     /// <summary>
     /// 窗级隐式样式注入的时机：**OnInitialized**（InitializeComponent 末尾）。
     /// 【为什么不能放构造函数】构造函数早于 InitializeComponent 执行，此时窗体
-    /// Resources 还是空的；注入后 XAML 里的 Window.Resources 若也声明了同名隐式
-    /// 样式，XAML 解析器往字典里 Add 同键会直接抛 XamlParseException"已添加项"
-    /// （V0.9.52 目检 harness 实测 6 窗开不起来）。放到 OnInitialized：XAML 已
-    /// 解析完，注入即覆盖，语义与窗体自己声明的一致。键表取不到时静默跳过
-    /// （独立 harness 未并键板不影响本窗弹出）。
+    /// Resources 还是空的；构造期注入会让窗口 Resources 字典先于 XAML 存在，
+    /// XAML 给 Resources 赋值时新旧字典合并直接抛 XamlParseException"已添加项"
+    /// （V0.9.52 目检 harness 实测 6 窗开不起来）。
+    /// 【V2.6.0 实测纠正——OnInitialized 也挡不住同名隐式键】net472 上 OnInitialized
+    /// 在 Application.LoadComponent 起步处触发，**早于**窗口 Resources 的 BAML 延迟
+    /// 加载（打点实测：进入 OnInitialized 时 Resources.Count=0）。注入先往窗口
+    /// Resources 写入七个隐式键；随后 XAML 的 Window.Resources 字典与它合并，再被
+    /// 赋 DeferrableContent（ResourceDictionary.SetKeys 逐键 Add）——XAML 里若有与
+    /// 注入键表重名的隐式样式（如 &lt;Style TargetType="TextBox" BasedOn=…/&gt;），
+    /// SetKeys 抛"已添加项。字典中的键:TextBox 所添加的键:TextBox"。宿主 HJVision
+    /// 的存图浏览/使用说明/片段库/软件主设置四窗即此因（开窗链路 catch 吞掉，
+    /// 表现"点了没窗"，潜伏 17 天；V0.9.85 删冗余声明修复）。
+    /// 红线：弹窗 XAML 的 Window.Resources **禁止**声明与 KxShellDefaults.
+    /// ImplicitStyleKeys 重名的隐式样式；需要隐式定制请走宿主探针扫描锁死。
+    /// 取不到键时静默跳过（独立 harness 未并键板不影响开窗）。
     /// </summary>
     protected override void OnInitialized(EventArgs e)
     {
@@ -534,6 +622,9 @@ public class ChromeDialogWindow : Window
             _card.BorderThickness = new Thickness(1);
         }
         _titleBar?.ApplyMaximizedState(max);
+        // 屏幕适配跟随（V2.6.0）：最大化时窗口比设计尺寸大，内容变换归 1（1:1 显示）；
+        // 还原时回到小屏适配比例。
+        UpdateContentScaleTransform();
     }
 
     /// <summary>
