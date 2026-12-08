@@ -1,0 +1,1278 @@
+// =========================================================================
+// KxTitleBar：通用标题栏控件（V1.9.0 新增）
+//
+// 做什么
+//   把"弹窗标题栏"从各工程各窗体的手写 Paint / 手摆 Button 中抽出来，做成
+//   一枚**可独立放进任何 Form 的标题栏控件**。它负责画：
+//     · 0° 水平品牌渐变（Accent → Accent2，深浅主题自动取 Token）
+//     · 左侧图标（15 种 GDI+ 矢量字形 / 自定义图片 / 白色圆角小方块）
+//     · 主标题 + 可选副标题（72% 白小字，语义同 mockup .dlg-title .sub）
+//     · 右侧系统按钮（最小化 / 最大化-还原 / 关闭，自绘 + 悬停高亮）
+//     · 可选底部 1px 半透明白分隔线
+//   并接管标题区拖窗、双击最大化、DPI 缩放、换肤实时刷新。
+//
+// 布局（96DPI 基准：坐标/尺寸类数字乘 DpiScale；字体用「点」单位不乘）
+//   ┌──────────────────────────────────────────────────────────────────┐
+//   │ [▣] 标题文字   副标题文字                         ─    □    ×   │
+//   └──────────────────────────────────────────────────────────────────┘
+//   14        18×18 胶囊      标题右侧留 12px 放副标题      系统钮各 40 宽
+//
+// 字体与 DPI 的关系（易踩）
+//   Font 的默认单位是 Point（1/72 英寸，物理单位），GDI 渲染时自动按系统
+//   DPI 折算像素。所以 12pt 字体在 150% 屏上已经是 12pt×150% 的像素高；
+//   代码里**只能**对坐标/矩形乘 DpiScale，绝不能再乘字体大小（否则双重放大）。
+//
+// 为什么渐变必须是 0°（水平）
+//   LinearGradientBrush 的"角度"是渐变轴方向，45° 时渐变轴长度 = (宽+高)/√2，
+//   而水平方向能看到的颜色变化长度只有 (宽+高)/2 ≈ 半宽。窗宽 1920 时，
+//   x≈950 就到底色，右半截变成一整块纯色，用户看到的就是"渐变到中间突然
+//   断层"。CSS 的 linear-gradient(90deg) 对应 GDI+ 的 0°，横向铺满才是正确
+//   映射。竖直渐变（90°）留给极少数竖排场景，默认 0°。
+//
+// 两种典型用法
+//   ① 完整标题栏（自带系统钮、拖窗）：
+//        var bar = new KxTitleBar {
+//            Dock = DockStyle.Top,
+//            AutoHeight = true,
+//            ShowSystemButtons = true,
+//            ShowCloseButton = true,
+//            Title = "通讯配置",
+//            Glyph = KxTitleGlyphKind.Swap,
+//            Subtitle = "PLC / TCP / 相机",
+//        };
+//        form.Controls.Add(bar);
+//        bar.SendToBack();          // Dock=Top 要让 Fill 的主内容自动让位
+//
+//   ② 只画背景与文字（右侧系统钮由宿主窗体自己画，例如 SunnyUI 的标题栏）：
+//        var bar = new KxTitleBar {
+//            ShowSystemButtons = false,
+//            Enabled = false,       // 不拦鼠标，点击穿透给宿主标题栏
+//            AutoTitleFromForm = true,
+//            AutoParseFormTag = true,  // 解析 Form.Tag 的 "TitleXxxIcon|副标题"
+//        };
+//        form.Controls.Add(bar);
+//        bar.SetBounds(0, 0, width, titleHeight);
+//
+// 换肤与生命周期
+//   · 颜色全部实时读 KxThemeTokens，控件在 Handle 创建时订阅 Changed、
+//     销毁时退订（不在构造函数里订阅静态事件，避免实例被事件表钉住泄漏）。
+//   · 默认字体由控件自己创建并释放；外部赋 TitleFont/SubtitleFont 时控件
+//     只借用引用，不负责 Dispose（调用方自己管生命周期）。
+//
+// 线程：只能在 UI 线程创建与操作（WinForms 通用约束）。
+// =========================================================================
+
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace Kaleidoscope.UI.WinForms;
+
+/// <summary>
+/// 标题栏渐变的每帧解析委托：宿主可在这里接"跟随窗体状态变化"的颜色
+/// （例如 HJVision 的 MessageBox 成功/失败/警告/询问四色覆盖）。
+/// <para>控件优先调用它；为 null 时退回 <see cref="KxTitleBar.GradientFrom"/> /
+/// <see cref="KxTitleBar.GradientTo"/>，再退回 <see cref="KxThemeTokens"/>。</para>
+/// </summary>
+/// <param name="from">渐变起点色（左）。</param>
+/// <param name="to">渐变终点色（右）。</param>
+public delegate void KxTitleGradientResolver(out Color from, out Color to);
+
+/// <summary>
+/// 通用标题栏控件（V1.9.0）：0° 品牌渐变 + 图标 + 主/副标题 + 可选系统钮。
+/// <para>文件头有完整布局图、设计取舍与两种典型用法，先读那里再看成员。</para>
+/// <para>默认不显示系统按钮（<see cref="ShowSystemButtons"/>=false），
+/// 因为最常见的接入场景是"盖在宿主标题栏上只画背景文字"。完整标题栏
+/// 场景显式打开 <see cref="ShowSystemButtons"/>。</para>
+/// </summary>
+public sealed class KxTitleBar : Control
+{
+    // ================= Win32（拖窗） =================
+
+    [DllImport("user32.dll", EntryPoint = "ReleaseCapture")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll", EntryPoint = "SendMessage")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private const int WM_NCLBUTTONDOWN = 0xA1;
+    private const int HTCAPTION = 0x02;
+
+    // ================= 布局常量（逻辑像素，96DPI 基准） =================
+
+    /// <summary>图标胶囊标准边长（与 <see cref="KxTitleGlyph.BadgeSize"/> 一致）。</summary>
+    public const int GlyphBadgeSize = KxTitleGlyph.BadgeSize;
+
+    /// <summary>系统按钮标准宽度（逻辑像素）。</summary>
+    public const int DefaultSystemButtonWidth = 40;
+
+    /// <summary>标题栏标准高度（逻辑像素，供 <see cref="AutoHeight"/> 使用）。</summary>
+    public const int DefaultBarHeight = 44;
+
+    // ================= 文字内容 =================
+
+    private string? _title;                    // null = 跟随宿主 Form.Text
+    private string _subtitle = "";
+    private KxTitleGlyphKind _glyph = KxTitleGlyphKind.None;
+    private Image? _glyphImage;
+    private bool _showGlyphBadge = true;
+    private bool _showLeadingMarker;
+    private bool _autoTitleFromForm = true;
+    private bool _autoParseFormTag;
+
+    // ================= 渐变 =================
+
+    private Color? _gradientFrom;
+    private Color? _gradientTo;
+    private float _gradientAngle;
+    private KxTitleGradientResolver? _gradientResolver;
+
+    // ================= 系统按钮 =================
+
+    private bool _showSystemButtons;
+    private bool _showMinimizeButton;
+    private bool _showMaximizeButton = true;
+    private bool _showCloseButton = true;
+    private int _systemButtonWidth = DefaultSystemButtonWidth;
+    private int _hotButton = -1;               // -1=无，0=最小化，1=最大化，2=关闭
+
+    // ================= 交互 =================
+
+    private bool _allowDragMove = true;
+    private bool _allowDoubleClickMaximize = true;
+
+    // ================= 绘制外观 =================
+
+    private int _leftInset = 14;
+    private int _rightInset = 14;
+    private bool _showBottomDivider;
+    private Color? _titleColor;
+    private Color? _subtitleColor;
+    private Color? _dividerColor;
+    private Color? _markerColor;
+    private Font? _titleFont;
+    private Font? _subtitleFont;
+
+    // ================= 尺寸与 DPI =================
+
+    private int _barHeight = DefaultBarHeight;
+    private bool _autoHeight;
+    private float _scaleOverride;              // 0 = 自动取 DeviceDpi
+    private float _autoScale = 1f;
+
+    // ================= 生命周期缓存 =================
+
+    private Font? _defaultTitleFont;
+    private Font? _defaultSubtitleFont;
+    private Form? _hostForm;
+    private bool _themeHooked;
+
+    /// <summary>
+    /// 构造：开启全自绘 + 双缓冲 + 尺寸变化重绘。
+    /// <para>不订阅任何静态事件（见文件头"换肤与生命周期"）。</para>
+    /// </summary>
+    public KxTitleBar()
+    {
+        SetStyle(ControlStyles.UserPaint
+            | ControlStyles.AllPaintingInWmPaint
+            | ControlStyles.OptimizedDoubleBuffer
+            | ControlStyles.ResizeRedraw, true);
+        // 标题栏不是输入控件：不接收焦点，Tab 键跳过。
+        SetStyle(ControlStyles.Selectable, false);
+        TabStop = false;
+        Cursor = Cursors.Default;
+        AccessibleRole = AccessibleRole.TitleBar;
+        // BackColor 只服务于"子控件 Transparent 模拟父背景"这一用途；
+        // 控件本体在 OnPaint 里全量覆盖，不依赖它。
+        BackColor = KxThemeTokens.Get(KxToken.TitleGradTo);
+    }
+
+    /// <summary>
+    /// 设计期默认尺寸（拖进设计器时的初始大小）。<see cref="Control.DefaultSize"/>
+    /// 是只读虚属性，只能 override 不能赋值。
+    /// </summary>
+    protected override Size DefaultSize
+    {
+        get { return new Size(400, DefaultBarHeight); }
+    }
+
+    // =====================================================================
+    // 文字内容
+    // =====================================================================
+
+    /// <summary>
+    /// 主标题。null（默认）= 实时跟随宿主窗体的 <see cref="Form.Text"/>，
+    /// 窗体改名时自动重绘；设为固定字符串后不再跟随。
+    /// </summary>
+    public string? Title
+    {
+        get { return _title; }
+        set
+        {
+            if (_title == value) return;
+            _title = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 副标题（主标题右侧 12px，72% 白小字）。空串 = 不显示。
+    /// <para>开启 <see cref="AutoParseFormTag"/> 时会被窗体 Tag 中的
+    /// "|副标题"覆盖（Tag 优先，用于 HJVision 的既有语义）。</para>
+    /// </summary>
+    public string Subtitle
+    {
+        get { return _subtitle; }
+        set
+        {
+            value ??= "";
+            if (_subtitle == value) return;
+            _subtitle = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>左侧矢量图标（15 种字形之一）。None = 不画图标。</summary>
+    public KxTitleGlyphKind Glyph
+    {
+        get { return _glyph; }
+        set
+        {
+            if (_glyph == value) return;
+            _glyph = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 自定义图片图标（优先级高于 <see cref="Glyph"/>）。图片会按 18×18 逻辑
+    /// 尺寸等比缩放绘制；不负责 Dispose（引用由调用方管理）。
+    /// </summary>
+    public Image? GlyphImage
+    {
+        get { return _glyphImage; }
+        set
+        {
+            if (ReferenceEquals(_glyphImage, value)) return;
+            _glyphImage = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 是否给矢量图标画 18×18 半透明白圆角胶囊底（默认 true，与 mockup
+    /// .dlg-title .ic 一致）。图片图标不受此开关影响（图片自带完整外观）。
+    /// </summary>
+    public bool ShowGlyphBadge
+    {
+        get { return _showGlyphBadge; }
+        set
+        {
+            if (_showGlyphBadge == value) return;
+            _showGlyphBadge = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 是否在标题最左侧画一枚白色圆角小方块（12×12）。
+    /// <para>用于"没有语义图标、只想保留品牌装饰"的窗体（如存图浏览页）。
+    /// 与 <see cref="Glyph"/>/<see cref="GlyphImage"/> 互斥：有图标时忽略方块。</para>
+    /// </summary>
+    public bool ShowLeadingMarker
+    {
+        get { return _showLeadingMarker; }
+        set
+        {
+            if (_showLeadingMarker == value) return;
+            _showLeadingMarker = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 主标题是否跟随宿主 <see cref="Form.Text"/>（默认 true）。
+    /// <para>仅当 <see cref="Title"/> 为 null 时生效；固定标题场景可关掉省订阅。</para>
+    /// </summary>
+    public bool AutoTitleFromForm
+    {
+        get { return _autoTitleFromForm; }
+        set
+        {
+            if (_autoTitleFromForm == value) return;
+            _autoTitleFromForm = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 是否解析宿主 <see cref="Form.Tag"/> 的既有语义
+    /// "TitleXxxIcon|副标题"（默认 false，开启后 Tag 优先于属性）。
+    /// <para>映射表与 HJVision AppTheme.TitleGradPaint 完全一致：
+    /// TitleKeyIcon→Key、TitleSwapIcon→Swap、TitleGearIcon→Gear、
+    /// TitleSignalIcon→Signal、TitleCamIcon→Camera、TitleCloudIcon→Cloud、
+    /// TitleRegionIcon→Region、TitleLaserIcon→Laser、TitleVibIcon→Vibration、
+    /// TitleBoltIcon→Bolt、TitleChartIcon→Chart、TitleNetIcon→Globe、
+    /// TitleToolIcon→Tool、TitleLogoIcon→Logo、TitleChipIcon→Chip。</para>
+    /// </summary>
+    public bool AutoParseFormTag
+    {
+        get { return _autoParseFormTag; }
+        set
+        {
+            if (_autoParseFormTag == value) return;
+            _autoParseFormTag = value;
+            Invalidate();
+        }
+    }
+
+    // =====================================================================
+    // 渐变
+    // =====================================================================
+
+    /// <summary>渐变起点色；null = 取 <see cref="KxToken.TitleGradFrom"/>。</summary>
+    public Color? GradientFrom
+    {
+        get { return _gradientFrom; }
+        set
+        {
+            if (_gradientFrom == value) return;
+            _gradientFrom = value;
+            SyncBackColorToGradientTail();
+            Invalidate();
+        }
+    }
+
+    /// <summary>渐变终点色；null = 取 <see cref="KxToken.TitleGradTo"/>。</summary>
+    public Color? GradientTo
+    {
+        get { return _gradientTo; }
+        set
+        {
+            if (_gradientTo == value) return;
+            _gradientTo = value;
+            SyncBackColorToGradientTail();
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 渐变角度（度）。0 = 水平从左到右（默认，正确口径）；90 = 从上到下。
+    /// <para>不要用 45：斜向渐变在宽条上水平可见跨度只有半宽，右半截会变
+    /// 纯色断层（详见文件头）。</para>
+    /// </summary>
+    public float GradientAngle
+    {
+        get { return _gradientAngle; }
+        set
+        {
+            if (Math.Abs(_gradientAngle - value) < 0.01f) return;
+            _gradientAngle = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 每帧渐变解析器（优先级最高）。为 null 时使用 GradientFrom/To 或 Token。
+    /// <para>用于"渐变色随窗体状态动态变化"的场景，避免宿主反复改属性。</para>
+    /// </summary>
+    public KxTitleGradientResolver? GradientResolver
+    {
+        get { return _gradientResolver; }
+        set
+        {
+            _gradientResolver = value;
+            SyncBackColorToGradientTail();
+            Invalidate();
+        }
+    }
+
+    // =====================================================================
+    // 系统按钮
+    // =====================================================================
+
+    /// <summary>
+    /// 是否显示系统按钮区（默认 false）。为 false 时三个按钮属性即使为 true
+    /// 也不绘制、不占宽度——适合"盖在宿主标题栏上"的接入方式。
+    /// </summary>
+    public bool ShowSystemButtons
+    {
+        get { return _showSystemButtons; }
+        set
+        {
+            if (_showSystemButtons == value) return;
+            _showSystemButtons = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>是否显示最小化按钮（需 <see cref="ShowSystemButtons"/>=true）。</summary>
+    public bool ShowMinimizeButton
+    {
+        get { return _showMinimizeButton; }
+        set
+        {
+            if (_showMinimizeButton == value) return;
+            _showMinimizeButton = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>是否显示最大化/还原按钮（需 <see cref="ShowSystemButtons"/>=true）。</summary>
+    public bool ShowMaximizeButton
+    {
+        get { return _showMaximizeButton; }
+        set
+        {
+            if (_showMaximizeButton == value) return;
+            _showMaximizeButton = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>是否显示关闭按钮（需 <see cref="ShowSystemButtons"/>=true）。</summary>
+    public bool ShowCloseButton
+    {
+        get { return _showCloseButton; }
+        set
+        {
+            if (_showCloseButton == value) return;
+            _showCloseButton = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>系统按钮宽度（逻辑像素，默认 40）。</summary>
+    public int SystemButtonWidth
+    {
+        get { return _systemButtonWidth; }
+        set
+        {
+            int v = Math.Max(20, value);
+            if (_systemButtonWidth == v) return;
+            _systemButtonWidth = v;
+            Invalidate();
+        }
+    }
+
+    // =====================================================================
+    // 交互
+    // =====================================================================
+
+    /// <summary>按住标题空白区是否拖动窗体（默认 true）。</summary>
+    public bool AllowDragMove
+    {
+        get { return _allowDragMove; }
+        set { _allowDragMove = value; }
+    }
+
+    /// <summary>双击标题空白区是否最大化/还原（默认 true）。</summary>
+    public bool AllowDoubleClickMaximize
+    {
+        get { return _allowDoubleClickMaximize; }
+        set { _allowDoubleClickMaximize = value; }
+    }
+
+    // =====================================================================
+    // 绘制外观
+    // =====================================================================
+
+    /// <summary>左侧内容起点（逻辑像素，默认 14）。</summary>
+    public int LeftInset
+    {
+        get { return _leftInset; }
+        set
+        {
+            int v = Math.Max(0, value);
+            if (_leftInset == v) return;
+            _leftInset = v;
+            Invalidate();
+        }
+    }
+
+    /// <summary>右侧内容留白（逻辑像素，默认 14；系统按钮区从右边界算起）。</summary>
+    public int RightInset
+    {
+        get { return _rightInset; }
+        set
+        {
+            int v = Math.Max(0, value);
+            if (_rightInset == v) return;
+            _rightInset = v;
+            Invalidate();
+        }
+    }
+
+    /// <summary>是否在底部画 1px 半透明白分隔线（默认 false）。</summary>
+    public bool ShowBottomDivider
+    {
+        get { return _showBottomDivider; }
+        set
+        {
+            if (_showBottomDivider == value) return;
+            _showBottomDivider = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>主标题颜色；null = 取 <see cref="KxToken.TitleFg"/>。</summary>
+    public Color? TitleColor
+    {
+        get { return _titleColor; }
+        set
+        {
+            if (_titleColor == value) return;
+            _titleColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>副标题颜色；null = 72% 白（Color.FromArgb(184, 255, 255, 255)）。</summary>
+    public Color? SubtitleColor
+    {
+        get { return _subtitleColor; }
+        set
+        {
+            if (_subtitleColor == value) return;
+            _subtitleColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>底部分隔线颜色；null = 25% 白。</summary>
+    public Color? DividerColor
+    {
+        get { return _dividerColor; }
+        set
+        {
+            if (_dividerColor == value) return;
+            _dividerColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>前导小方块颜色；null = 纯白。</summary>
+    public Color? MarkerColor
+    {
+        get { return _markerColor; }
+        set
+        {
+            if (_markerColor == value) return;
+            _markerColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 主标题字体；null = 控件自建"微软雅黑 12pt"。
+    /// <para>外部赋值时控件只借用引用、不 Dispose；赋值后请自行管理生命周期
+    /// （例如借用宿主 TitleFont 时不要释放它）。</para>
+    /// </summary>
+    public Font? TitleFont
+    {
+        get { return _titleFont; }
+        set
+        {
+            if (ReferenceEquals(_titleFont, value)) return;
+            _titleFont = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 副标题字体；null = 控件自建"微软雅黑 9pt"，外部赋值规则同
+    /// <see cref="TitleFont"/>。
+    /// </summary>
+    public Font? SubtitleFont
+    {
+        get { return _subtitleFont; }
+        set
+        {
+            if (ReferenceEquals(_subtitleFont, value)) return;
+            _subtitleFont = value;
+            Invalidate();
+        }
+    }
+
+    // =====================================================================
+    // 尺寸与 DPI
+    // =====================================================================
+
+    /// <summary>标题栏逻辑高度（默认 44），仅在 <see cref="AutoHeight"/>=true 时生效。</summary>
+    public int BarHeight
+    {
+        get { return _barHeight; }
+        set
+        {
+            int v = Math.Max(24, value);
+            if (_barHeight == v) return;
+            _barHeight = v;
+            ApplyAutoHeight();
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 是否由控件自己维护 <see cref="Control.Height"/>（默认 false）。
+    /// <para>Dock=Top 独立使用时设为 true，控件会按 BarHeight × DPI 自动定高；
+    /// 被宿主 SetBounds 精确定位的覆盖层场景保持 false。</para>
+    /// </summary>
+    public bool AutoHeight
+    {
+        get { return _autoHeight; }
+        set
+        {
+            if (_autoHeight == value) return;
+            _autoHeight = value;
+            ApplyAutoHeight();
+        }
+    }
+
+    /// <summary>
+    /// 实际 DPI 缩放系数。>0 时作为显式覆盖；设为 0 恢复自动（DeviceDpi/96）。
+    /// <para>宿主若已在 Resize 里算好实时 DPI，可显式赋值保持全窗同一口径。</para>
+    /// <para>命名刻意避开 <c>DpiScale</c> 而非 <c>Scale</c>：<see cref="Control"/> 上已有
+    /// <c>Scale(float)</c> 方法，同名属性会触发 CS0108 并让调用方误以为是链式缩放方法。</para>
+    /// </summary>
+    public float DpiScale
+    {
+        get { return _scaleOverride > 0f ? _scaleOverride : _autoScale; }
+        set
+        {
+            float v = value > 0f ? value : 0f;
+            if (Math.Abs(_scaleOverride - v) < 0.0001f) return;
+            _scaleOverride = v;
+            ApplyAutoHeight();
+            Invalidate();
+        }
+    }
+
+    /// <summary>标题栏当前实际高度（逻辑 BarHeight × DpiScale，最小 24）。</summary>
+    public int ScaledBarHeight
+    {
+        get { return Math.Max(24, (int)Math.Round(_barHeight * DpiScale)); }
+    }
+
+    // =====================================================================
+    // 生命周期
+    // =====================================================================
+
+    /// <summary>
+    /// Handle 创建：初始化 DPI、挂钩宿主窗体事件、订阅主题变化。
+    /// <para>注意事件在 Handle 销毁时全部退订，绝不在构造函数订阅静态事件。</para>
+    /// </summary>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        UpdateAutoScale();
+        HookHostForm();
+        if (!_themeHooked)
+        {
+            KxThemeTokens.Changed += OnThemeTokensChanged;
+            _themeHooked = true;
+        }
+        SyncBackColorToGradientTail();
+    }
+
+    /// <summary>Handle 销毁：退订全部事件，避免静态事件钉住控件实例。</summary>
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        if (_themeHooked)
+        {
+            KxThemeTokens.Changed -= OnThemeTokensChanged;
+            _themeHooked = false;
+        }
+        UnhookHostForm();
+        base.OnHandleDestroyed(e);
+    }
+
+    /// <summary>父容器变化时重新识别宿主窗体（控件可能先 Add 到 Panel 再进 Form）。</summary>
+    protected override void OnParentChanged(EventArgs e)
+    {
+        base.OnParentChanged(e);
+        if (IsHandleCreated) HookHostForm();
+    }
+
+    /// <summary>
+    /// 释放：退订事件、释放控件自建的默认字体。
+    /// <para>外部赋值的字体只清引用不释放（所有权在调用方）。</para>
+    /// </summary>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (_themeHooked)
+            {
+                KxThemeTokens.Changed -= OnThemeTokensChanged;
+                _themeHooked = false;
+            }
+            UnhookHostForm();
+            DropDefaultFonts();
+        }
+        base.Dispose(disposing);
+    }
+
+    // =====================================================================
+    // 绘制
+    // =====================================================================
+
+    /// <summary>
+    /// 全自绘：渐变底 → 底部分隔线 → 前导方块/图标胶囊 → 主标题 → 副标题
+    /// → 系统按钮。所有坐标按 <see cref="DpiScale"/> 缩放，字体按 Scale 重建。
+    /// </summary>
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        try
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            Rectangle area = ClientRectangle;
+            if (area.Width <= 0 || area.Height <= 0) return;
+
+            float scale = DpiScale;
+            int left = (int)Math.Round(_leftInset * scale);
+
+            // ---- 1. 0° 水平渐变（外扩 1px，避免 GDI 边缘抗锯齿断线）----
+            Color from, to;
+            ResolveGradient(out from, out to);
+            Rectangle ext = area;
+            ext.Inflate(1, 1);
+            using (LinearGradientBrush brush = new LinearGradientBrush(ext, from, to, _gradientAngle))
+            {
+                g.FillRectangle(brush, area);
+            }
+
+            // ---- 2. 底部 1px 分隔线（可选）----
+            if (_showBottomDivider && area.Height >= 2)
+            {
+                Color line = _dividerColor ?? Color.FromArgb(64, 255, 255, 255);
+                using (Pen pen = new Pen(line, 1f))
+                {
+                    g.DrawLine(pen, 0, area.Height - 1, area.Width, area.Height - 1);
+                }
+            }
+
+            // ---- 3. 左侧装饰：图标优先，其次前导方块 ----
+            string tagIcon = "";
+            string tagSubtitle = "";
+            if (_autoParseFormTag) ParseFormTag(out tagIcon, out tagSubtitle);
+
+            KxTitleGlyphKind glyph = _glyph;
+            if (_autoParseFormTag)
+            {
+                KxTitleGlyphKind mapped;
+                if (TryMapTagGlyph(tagIcon, out mapped)) glyph = mapped;
+                else if (string.IsNullOrEmpty(tagIcon)) glyph = _glyph;
+                else glyph = KxTitleGlyphKind.None;
+            }
+
+            string subtitle = _autoParseFormTag && tagSubtitle.Length > 0 ? tagSubtitle : _subtitle;
+            int textX = left;
+
+            if (_glyphImage != null)
+            {
+                // 图片图标：18×18 逻辑框内等比缩放，不画胶囊底
+                int side = (int)Math.Round(GlyphBadgeSize * scale);
+                int y = Math.Max(0, (area.Height - side) / 2);
+                Rectangle imgRect = new Rectangle(left, y, side, side);
+                g.DrawImage(_glyphImage, imgRect);
+                textX = imgRect.Right + (int)Math.Round(8 * scale);
+            }
+            else if (glyph != KxTitleGlyphKind.None)
+            {
+                int badge = (int)Math.Round(GlyphBadgeSize * scale);
+                int y = Math.Max(0, (area.Height - badge) / 2);
+                Rectangle pill = new Rectangle(left, y, badge, badge);
+                if (_showGlyphBadge) KxTitleGlyph.DrawBadge(g, pill, glyph);
+                else KxTitleGlyph.Draw(g, pill, glyph);
+                textX = pill.Right + (int)Math.Round(8 * scale);
+            }
+            else if (_showLeadingMarker)
+            {
+                int s = (int)Math.Round(12 * scale);
+                int y = Math.Max(0, (area.Height - s) / 2);
+                Rectangle marker = new Rectangle(left, y, s, s);
+                using (GraphicsPath path = KxRoundPath.RoundRect(s, s, (int)Math.Round(3 * scale)))
+                {
+                    using (Matrix m = new Matrix())
+                    {
+                        m.Translate(marker.Left, marker.Top);
+                        path.Transform(m);
+                    }
+                    using (SolidBrush b = new SolidBrush(_markerColor ?? Color.White))
+                    {
+                        g.FillPath(b, path);
+                    }
+                }
+                textX = marker.Right + (int)Math.Round(9 * scale);
+            }
+
+            // ---- 4. 主标题 + 副标题 ----
+            int sysWidth = ScaledSystemButtonAreaWidth;
+            int titleRight = Math.Max(textX + 10,
+                area.Width - sysWidth - (int)Math.Round(_rightInset * scale));
+
+            string title = ResolveTitle();
+            Font titleFont = GetTitleFont();
+            Color titleInk = _titleColor ?? KxThemeTokens.Get(KxToken.TitleFg);
+            const TextFormatFlags titleFlags =
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter
+                | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+
+            if (title.Length > 0)
+            {
+                Rectangle titleRect = new Rectangle(textX, 0, Math.Max(10, titleRight - textX), area.Height);
+                TextRenderer.DrawText(g, title, titleFont, titleRect, titleInk, titleFlags);
+            }
+
+            if (subtitle.Length > 0)
+            {
+                Size titleSize = title.Length > 0
+                    ? TextRenderer.MeasureText(g, title, titleFont, Size.Empty,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine)
+                    : Size.Empty;
+                int subX = textX + (title.Length > 0 ? titleSize.Width : 0)
+                    + (int)Math.Round(12 * scale);
+                if (subX < titleRight - (int)Math.Round(20 * scale))
+                {
+                    Font subFont = GetSubtitleFont();
+                    Color subInk = _subtitleColor ?? Color.FromArgb(184, 255, 255, 255);
+                    TextRenderer.DrawText(g, subtitle, subFont,
+                        new Rectangle(subX, 0, Math.Max(10, titleRight - subX), area.Height), subInk,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter
+                        | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                }
+            }
+
+            // ---- 5. 系统按钮（关闭在最右，其次最大化、最小化）----
+            if (_showSystemButtons)
+            {
+                if (_showCloseButton)
+                    DrawSystemButton(g, SystemButtonRect(2), _hotButton == 2, SysButtonKind.Close);
+                if (_showMaximizeButton)
+                    DrawSystemButton(g, SystemButtonRect(1), _hotButton == 1, SysButtonKind.Maximize);
+                if (_showMinimizeButton)
+                    DrawSystemButton(g, SystemButtonRect(0), _hotButton == 0, SysButtonKind.Minimize);
+            }
+        }
+        catch
+        {
+            // 自绘异常不允许冒泡到 UI 线程：标题栏坏掉也不能拖垮宿主窗体。
+        }
+    }
+
+    /// <summary>解析标题：固定 Title 优先，否则跟随宿主 Form.Text。</summary>
+    private string ResolveTitle()
+    {
+        if (_title != null) return _title;
+        if (!_autoTitleFromForm) return "";
+        try
+        {
+            Form? form = FindForm();
+            return form?.Text ?? "";
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>解析宿主窗体 Tag："TitleXxxIcon|副标题"。</summary>
+    private void ParseFormTag(out string iconToken, out string subtitle)
+    {
+        iconToken = "";
+        subtitle = "";
+        try
+        {
+            Form? form = FindForm();
+            // net472 引用程序集没有 string.IsNullOrEmpty 的 [NotNullWhen(false)] 标注，
+            // 这里直接赋非空串，省掉 raw! 与后续流分析告警。
+            string raw = (form?.Tag as string) ?? "";
+            if (raw.Length == 0) return;
+            int pipe = raw.IndexOf('|');
+            iconToken = pipe >= 0 ? raw.Substring(0, pipe) : raw;
+            if (pipe >= 0 && pipe < raw.Length - 1) subtitle = raw.Substring(pipe + 1);
+        }
+        catch { /* Tag 不是字符串或窗体已释放：按无图标处理 */ }
+    }
+
+    /// <summary>HJVision 既有 Tag 图标语义 → KxTitleGlyphKind（映射表与 AppTheme 一致）。</summary>
+    private static bool TryMapTagGlyph(string token, out KxTitleGlyphKind kind)
+    {
+        switch (token)
+        {
+            case "TitleKeyIcon": kind = KxTitleGlyphKind.Key; return true;
+            case "TitleSwapIcon": kind = KxTitleGlyphKind.Swap; return true;
+            case "TitleGearIcon": kind = KxTitleGlyphKind.Gear; return true;
+            case "TitleSignalIcon": kind = KxTitleGlyphKind.Signal; return true;
+            case "TitleCamIcon": kind = KxTitleGlyphKind.Camera; return true;
+            case "TitleCloudIcon": kind = KxTitleGlyphKind.Cloud; return true;
+            case "TitleRegionIcon": kind = KxTitleGlyphKind.Region; return true;
+            case "TitleLaserIcon": kind = KxTitleGlyphKind.Laser; return true;
+            case "TitleVibIcon": kind = KxTitleGlyphKind.Vibration; return true;
+            case "TitleBoltIcon": kind = KxTitleGlyphKind.Bolt; return true;
+            case "TitleChartIcon": kind = KxTitleGlyphKind.Chart; return true;
+            case "TitleNetIcon": kind = KxTitleGlyphKind.Globe; return true;
+            case "TitleToolIcon": kind = KxTitleGlyphKind.Tool; return true;
+            case "TitleLogoIcon": kind = KxTitleGlyphKind.Logo; return true;
+            case "TitleChipIcon": kind = KxTitleGlyphKind.Chip; return true;
+            default: kind = KxTitleGlyphKind.None; return false;
+        }
+    }
+
+    /// <summary>解析当前渐变起止色（委托 > 显式属性 > Token）。</summary>
+    private void ResolveGradient(out Color from, out Color to)
+    {
+        if (_gradientResolver != null)
+        {
+            _gradientResolver(out from, out to);
+            return;
+        }
+        from = _gradientFrom ?? KxThemeTokens.Get(KxToken.TitleGradFrom);
+        to = _gradientTo ?? KxThemeTokens.Get(KxToken.TitleGradTo);
+    }
+
+    // =====================================================================
+    // 字体
+    // =====================================================================
+
+    /// <summary>
+    /// 取主标题字体：外部优先，否则 12pt 微软雅黑并缓存。
+    /// <para>**字体大小不要乘 DpiScale**：<see cref="Font"/> 的默认单位是「点」（物理单位），
+    /// GDI 渲染时会自动按系统 DPI 换算成像素；再乘一次 = 150% 屏上双重放大（12pt 变 18pt）。
+    /// 需要随 DPI 变化的只有坐标/尺寸类数字。</para>
+    /// </summary>
+    private Font GetTitleFont()
+    {
+        if (_titleFont != null) return _titleFont;
+        if (_defaultTitleFont == null)
+            _defaultTitleFont = CreateDefaultFont(12f);
+        return _defaultTitleFont;
+    }
+
+    /// <summary>取副标题字体：外部优先，否则 9pt 微软雅黑并缓存（DPI 说明同主标题字体）。</summary>
+    private Font GetSubtitleFont()
+    {
+        if (_subtitleFont != null) return _subtitleFont;
+        if (_defaultSubtitleFont == null)
+            _defaultSubtitleFont = CreateDefaultFont(9f);
+        return _defaultSubtitleFont;
+    }
+
+    /// <summary>微软雅黑优先，字体缺失时退回系统无衬线字体。</summary>
+    private static Font CreateDefaultFont(float size)
+    {
+        try { return new Font("微软雅黑", size, FontStyle.Regular); }
+        catch { return new Font(FontFamily.GenericSansSerif, size, FontStyle.Regular); }
+    }
+
+    /// <summary>释放自建默认字体（外部字体不碰）。</summary>
+    private void DropDefaultFonts()
+    {
+        try { _defaultTitleFont?.Dispose(); } catch { }
+        try { _defaultSubtitleFont?.Dispose(); } catch { }
+        _defaultTitleFont = null;
+        _defaultSubtitleFont = null;
+    }
+
+    // =====================================================================
+    // 系统按钮
+    // =====================================================================
+
+    private enum SysButtonKind
+    {
+        Minimize,
+        Maximize,
+        Close,
+    }
+
+    /// <summary>系统按钮区总宽度（逻辑→实际），仅在显示按钮时计入。</summary>
+    private int ScaledSystemButtonAreaWidth
+    {
+        get
+        {
+            if (!_showSystemButtons) return 0;
+            int count = (_showMinimizeButton ? 1 : 0)
+                + (_showMaximizeButton ? 1 : 0)
+                + (_showCloseButton ? 1 : 0);
+            return count * (int)Math.Round(_systemButtonWidth * DpiScale);
+        }
+    }
+
+    /// <summary>
+    /// 系统按钮矩形：index 0=最小化 / 1=最大化 / 2=关闭。
+    /// <para>关闭按钮贴最右，其余向左排（顺序与 Windows 标准一致）。</para>
+    /// </summary>
+    private Rectangle SystemButtonRect(int index)
+    {
+        int order = index == 2 ? 0 : index == 1 ? 1 : 2;
+        int w = (int)Math.Round(_systemButtonWidth * DpiScale);
+        int x = Width - w * (order + 1);
+        return new Rectangle(x, 0, w, Height);
+    }
+
+    /// <summary>命中测试：-1=空白，0=最小化，1=最大化，2=关闭。</summary>
+    private int HitSystemButton(Point p)
+    {
+        if (!_showSystemButtons) return -1;
+        if (_showCloseButton && SystemButtonRect(2).Contains(p)) return 2;
+        if (_showMaximizeButton && SystemButtonRect(1).Contains(p)) return 1;
+        if (_showMinimizeButton && SystemButtonRect(0).Contains(p)) return 0;
+        return -1;
+    }
+
+    /// <summary>
+    /// 画一枚系统按钮：悬停底色 + GDI 线条（关闭×、最小化−、
+    /// 最大化单矩形 / 最大化状态下的还原双矩形）。
+    /// <para>不使用字符 −/□/×：字体不同、DPI 不同时字位会漂，线条最稳。</para>
+    /// </summary>
+    private void DrawSystemButton(Graphics g, Rectangle r, bool hot, SysButtonKind kind)
+    {
+        if (hot)
+        {
+            Color hover = kind == SysButtonKind.Close
+                ? KxThemeTokens.Get(KxToken.CloseHover)
+                : Color.FromArgb(30, 255, 255, 255);
+            using (SolidBrush b = new SolidBrush(hover))
+                g.FillRectangle(b, r);
+        }
+
+        Color ink = Color.FromArgb(235, 255, 255, 255);
+        float cx = r.Left + r.Width / 2f;
+        float cy = r.Top + r.Height / 2f;
+        float s = Math.Max(4f, Math.Min(6f, r.Height / 7f));
+        using (Pen pen = new Pen(ink, 1.6f))
+        {
+            switch (kind)
+            {
+                case SysButtonKind.Close:
+                    g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s);
+                    g.DrawLine(pen, cx - s, cy + s, cx + s, cy - s);
+                    break;
+                case SysButtonKind.Minimize:
+                    g.DrawLine(pen, cx - s, cy, cx + s, cy);
+                    break;
+                default:
+                    // 宿主已最大化 → 画"还原"双矩形；否则画单矩形。
+                    bool maximized = false;
+                    try
+                    {
+                        Form? form = FindForm();
+                        maximized = form != null && form.WindowState == FormWindowState.Maximized;
+                    }
+                    catch { }
+                    if (maximized)
+                    {
+                        g.DrawRectangle(pen, cx - s + 1.5f, cy - s + 1.5f, s * 2 - 1f, s * 2 - 1f);
+                        g.DrawRectangle(pen, cx - s - 1.5f, cy - s - 1.5f, s * 2 - 1f, s * 2 - 1f);
+                    }
+                    else
+                    {
+                        g.DrawRectangle(pen, cx - s, cy - s, s * 2, s * 2);
+                    }
+                    break;
+            }
+        }
+    }
+
+    // =====================================================================
+    // 鼠标与键盘交互
+    // =====================================================================
+
+    /// <summary>悬停命中系统按钮时显示手型光标。</summary>
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int hot = HitSystemButton(e.Location);
+        if (hot == _hotButton) return;
+        _hotButton = hot;
+        try { Cursor = hot >= 0 ? Cursors.Hand : Cursors.Default; } catch { }
+        Invalidate();
+    }
+
+    /// <summary>离开控件时清除悬停。</summary>
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hotButton == -1) return;
+        _hotButton = -1;
+        try { Cursor = Cursors.Default; } catch { }
+        Invalidate();
+    }
+
+    /// <summary>
+    /// 鼠标按下：系统按钮执行动作；空白区交还系统做 HTCAPTION 拖窗。
+    /// <para>拖窗用 ReleaseCapture + WM_NCLBUTTONDOWN，和系统标题栏手感一致。</para>
+    /// </summary>
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+
+        Form? form = FindForm();
+        if (form == null) return;
+
+        int hit = HitSystemButton(e.Location);
+        if (hit == 2) { try { form.Close(); } catch { } return; }
+        if (hit == 1) { ToggleMaximize(form); return; }
+        if (hit == 0)
+        {
+            try { form.WindowState = FormWindowState.Minimized; } catch { }
+            return;
+        }
+
+        if (_allowDragMove)
+        {
+            try
+            {
+                ReleaseCapture();
+                SendMessage(form.Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+            }
+            catch { /* 拖窗失败不影响按钮功能 */ }
+        }
+    }
+
+    /// <summary>双击空白标题区切换最大化/还原。</summary>
+    protected override void OnDoubleClick(EventArgs e)
+    {
+        base.OnDoubleClick(e);
+        if (!_allowDoubleClickMaximize) return;
+        Point p = PointToClient(Cursor.Position);
+        if (HitSystemButton(p) >= 0) return;
+        Form? form = FindForm();
+        if (form == null) return;
+        ToggleMaximize(form);
+    }
+
+    /// <summary>最大化 ↔ 还原切换（最大化受 Form.MaximizeBox 约束）。</summary>
+    private static void ToggleMaximize(Form form)
+    {
+        try
+        {
+            if (form.WindowState == FormWindowState.Maximized)
+            {
+                form.WindowState = FormWindowState.Normal;
+            }
+            else
+            {
+                if (!form.MaximizeBox) return;
+                form.WindowState = FormWindowState.Maximized;
+            }
+        }
+        catch { }
+    }
+
+    // =====================================================================
+    // 宿主挂钩 / 主题刷新
+    // =====================================================================
+
+    /// <summary>挂宿主窗体的 TextChanged / Resize（Handle 创建与 Parent 变化时调用）。</summary>
+    private void HookHostForm()
+    {
+        UnhookHostForm();
+        try
+        {
+            _hostForm = FindForm();
+            if (_hostForm != null)
+            {
+                _hostForm.TextChanged += OnHostTextChanged;
+                _hostForm.Resize += OnHostResize;
+            }
+        }
+        catch { _hostForm = null; }
+    }
+
+    /// <summary>退订宿主窗体事件。</summary>
+    private void UnhookHostForm()
+    {
+        try
+        {
+            if (_hostForm != null)
+            {
+                _hostForm.TextChanged -= OnHostTextChanged;
+                _hostForm.Resize -= OnHostResize;
+            }
+        }
+        catch { }
+        _hostForm = null;
+    }
+
+    /// <summary>窗体标题变化：仅在"跟随 Form.Text"模式下需要重绘。</summary>
+    private void OnHostTextChanged(object? sender, EventArgs e)
+    {
+        if (_title != null || !_autoTitleFromForm) return;
+        Invalidate();
+    }
+
+    /// <summary>窗体尺寸/状态变化：刷新 DPI 缓存、自动高度与绘制。</summary>
+    private void OnHostResize(object? sender, EventArgs e)
+    {
+        UpdateAutoScale();
+        if (_autoHeight) ApplyAutoHeight();
+        Invalidate();
+    }
+
+    /// <summary>主题切换：同步子控件模拟色并重绘（切回 UI 线程执行）。</summary>
+    private void OnThemeTokensChanged(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired) { BeginInvoke(new Action(OnThemeRefresh)); return; }
+            OnThemeRefresh();
+        }
+        catch { /* 控件/窗体正在销毁 */ }
+    }
+
+    private void OnThemeRefresh()
+    {
+        if (IsDisposed) return;
+        SyncBackColorToGradientTail();
+        Invalidate();
+    }
+
+    /// <summary>
+    /// 把渐变尾色同步到 BackColor：WinForms 的 Transparent 子控件是用父控件
+    /// "背景色"模拟透明的（不读父控件自绘内容），右侧按钮/面板要严丝合缝
+    /// 就必须让 BackColor 等于渐变右端色。
+    /// </summary>
+    private void SyncBackColorToGradientTail()
+    {
+        try
+        {
+            Color from, to;
+            ResolveGradient(out from, out to);
+            if (BackColor != to) BackColor = to;
+        }
+        catch { }
+    }
+
+    /// <summary>从当前屏幕 DPI 刷新自动缩放（显式 DpiScale 时仍保留计算，但显示用覆盖值）。</summary>
+    private void UpdateAutoScale()
+    {
+        try
+        {
+            using (Graphics g = CreateGraphics())
+            {
+                float dpi = g.DpiX / 96f;
+                if (dpi > 0f) _autoScale = dpi;
+            }
+        }
+        catch { _autoScale = 1f; }
+        if (_autoScale <= 0f) _autoScale = 1f;
+    }
+
+    /// <summary>按 BarHeight × DpiScale 设置 Height（AutoHeight=true 时）。</summary>
+    private void ApplyAutoHeight()
+    {
+        if (!_autoHeight || IsDisposed) return;
+        try
+        {
+            int h = ScaledBarHeight;
+            if (Height != h) Height = h;
+        }
+        catch { }
+    }
+}

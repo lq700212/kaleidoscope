@@ -62,8 +62,11 @@
          OnResize 补帧改最小化恢复边沿（_wasMinimized）；
          V1.8.4 = KxRoundPath 三个矩形入参入口（RoundRectPath/CapsulePath/InnerPath）
          补齐 rect.X/Y 平移（原先只取宽高、路径恒从 (0,0) 起笔，非零坐标的圆角路径
-         全画到左上角），HJVision V4.4.458 标题图标/胶囊错位反哺。 -->
-    <Version>1.8.4</Version>
+         全画到左上角），HJVision V4.4.458 标题图标/胶囊错位反哺；
+         V1.8.5 = KxTitleBar 通用标题栏控件（0° 横向渐变 + 图标/主副标题 + 可选内置
+         系统三键 + 拖动/双击最大化 + 全属性覆盖）；KxDialogChrome 改用该控件；
+         KxThemeTokens.CreateTitleBrush 渐变角度 45°→0°（宽条标题栏右半截断层根治）。 -->
+    <Version>1.8.5</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

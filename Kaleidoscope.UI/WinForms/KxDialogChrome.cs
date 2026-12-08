@@ -5,7 +5,8 @@
 // 【干什么】给**任意 Form** 挂一套统一的弹窗外观，不改基类、不改 Designer：
 //   ① 圆角窗口：FormBorderStyle 切 None + GDI Region 物理圆角
 //      （深色 10px / 浅色 14px，随主题自动换档）；
-//   ② 45° 品牌渐变标题条：图标徽标 + 标题 + 可选副标题（半透明白）；
+//   ② 0° 水平品牌渐变标题条（V1.9.0 起由 KxTitleBar 控件负责绘制：图标徽标 +
+//      主标题 + 可选副标题，半透明白；不再用 45° 斜向渐变，原因见其文件头）；
 //   ③ 右侧系统钮：— / ▢ / ✕ 自绘（悬停高亮、关闭钮悬停红）；
 //   ④ 标题条空白区拖动窗体、双击最大化/还原；
 //   ⑤ 换肤实时跟随（KxThemeTokens.Changed）；
@@ -39,9 +40,9 @@
 // 【和 KxRoundForm 的分工】
 //   · 新窗体、愿意继承 → 用 KxRoundForm（模板方法/子类钩子更顺手）；
 //   · 存量窗体、不能动继承链 → 用本挂件。
-//   两者视觉同源（同 Token / 同 45° 渐变 / 同圆角口径），可混用。
+//   两者视觉同源（同 Token / 同 0° 渐变 / 同圆角口径），可混用。
 //
-// 【零依赖】不引用 SunnyUI；标题条/按钮/图标全部 GDI+ 自绘。
+// 【零依赖】不引用 SunnyUI；标题条 = KxTitleBar 控件，按钮/图标全部 GDI+ 自绘。
 //
 // 【线程】Attach/Detach 与所有属性只允许 UI 线程（WinForms 常规纪律）。
 // =========================================================================
@@ -89,12 +90,6 @@ public sealed class KxDialogChrome : IDisposable
     }
 
     // ================= Win32 =================
-    [DllImport("user32.dll", EntryPoint = "ReleaseCapture")]
-    private static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll", EntryPoint = "SendMessage")]
-    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
     [DllImport("user32.dll", EntryPoint = "GetWindowRgn")]
     private static extern int GetWindowRgn(IntPtr hWnd, IntPtr hRgn);
 
@@ -113,8 +108,11 @@ public sealed class KxDialogChrome : IDisposable
     // ================= 窗体状态 =================
     private readonly Form _form;
 
-    /// <summary>标题条（Dock=Top 的自绘 Panel）。</summary>
-    private readonly ChromeBar _bar;
+    /// <summary>
+    /// 标题条（V1.9.0 起复用 <see cref="KxTitleBar"/>：0° 水平渐变 + 图标 + 主/副标题 +
+    /// 系统钮 + 拖窗全部由该控件负责，挂件只做尺寸/属性转发）。
+    /// </summary>
+    private readonly KxTitleBar _bar;
 
     /// <summary>WndProc 钩子（区域自愈）。</summary>
     private readonly RegionWatcher _watcher;
@@ -169,8 +167,20 @@ public sealed class KxDialogChrome : IDisposable
 
         // —— 标题条（最后 Add：Dock 布局按 index 从大到小处理，后加的先扣边，
         //     宿主已有的 Dock=Fill 内容区自动让位）——
-        _bar = new ChromeBar(this);
-        _bar.Dock = DockStyle.Top;
+        // V1.9.0 起标题条 = 通用控件 KxTitleBar：挂件不再自己画，
+        // 只把「完整标题栏形态」的开关打开（系统钮区 + 关闭恒有），
+        // 其余外观走控件默认（0° 渐变 / 图标徽标 / 12pt 标题 / 9pt 副标题）。
+        _bar = new KxTitleBar
+        {
+            Dock = DockStyle.Top,
+            ShowSystemButtons = true,               // 完整标题栏：系统钮区参与布局与命中
+            ShowCloseButton = true,                 // 旧行为：关闭钮恒有
+            ShowMinimizeButton = _showMinimizeButton,
+            ShowMaximizeButton = _showMaximizeButton,
+            AllowDoubleClickMaximize = _showMaximizeButton,   // 旧行为：只有开了最大化才双击
+            BarHeight = _titleBarHeight,
+            DpiScale = _scale,
+        };
         _bar.Height = ScaledTitleBarHeight;
         form.Controls.Add(_bar);
         // SendToBack：把标题条放到 z-order 底部 = Dock 布局处理顺序的最前（先扣边）。
@@ -216,7 +226,12 @@ public sealed class KxDialogChrome : IDisposable
         set
         {
             _titleBarHeight = Math.Max(24, value);
-            if (!_disposed) { _bar.Height = ScaledTitleBarHeight; _bar.Invalidate(); }
+            if (!_disposed)
+            {
+                _bar.BarHeight = _titleBarHeight;
+                _bar.Height = ScaledTitleBarHeight;
+                _bar.Invalidate();
+            }
             ApplyRoundRegion(true);
         }
     }
@@ -235,7 +250,7 @@ public sealed class KxDialogChrome : IDisposable
     public KxTitleGlyphKind Glyph
     {
         get { return _glyph; }
-        set { _glyph = value; if (!_disposed) _bar.Invalidate(); }
+        set { _glyph = value; if (!_disposed) _bar.Glyph = value; }
     }
 
     /// <summary>
@@ -245,7 +260,7 @@ public sealed class KxDialogChrome : IDisposable
     public string? Title
     {
         get { return _title; }
-        set { _title = value; if (!_disposed) _bar.Invalidate(); }
+        set { _title = value; if (!_disposed) _bar.Title = value; }
     }
 
     /// <summary>
@@ -255,21 +270,28 @@ public sealed class KxDialogChrome : IDisposable
     public string Subtitle
     {
         get { return _subtitle; }
-        set { _subtitle = value ?? ""; if (!_disposed) _bar.Invalidate(); }
+        set { _subtitle = value ?? ""; if (!_disposed) _bar.Subtitle = _subtitle; }
     }
 
     /// <summary>是否显示最小化钮（默认 false：弹窗通常不给最小化）。</summary>
     public bool ShowMinimizeButton
     {
         get { return _showMinimizeButton; }
-        set { _showMinimizeButton = value; if (!_disposed) _bar.Invalidate(); }
+        set { _showMinimizeButton = value; if (!_disposed) _bar.ShowMinimizeButton = value; }
     }
 
     /// <summary>是否显示最大化钮（默认 false）。</summary>
     public bool ShowMaximizeButton
     {
         get { return _showMaximizeButton; }
-        set { _showMaximizeButton = value; if (!_disposed) _bar.Invalidate(); }
+        set
+        {
+            _showMaximizeButton = value;
+            if (_disposed) return;
+            _bar.ShowMaximizeButton = value;
+            // 双击标题空白区最大化/还原只在该钮开启时生效（与旧挂件行为一致）。
+            _bar.AllowDoubleClickMaximize = value;
+        }
     }
 
     /// <summary>是否允许 Esc 关闭窗体（默认 false；开启会临时打开窗体的 KeyPreview）。</summary>
@@ -287,14 +309,14 @@ public sealed class KxDialogChrome : IDisposable
     public Color? TitleGradientFrom
     {
         get { return _titleGradientFrom; }
-        set { _titleGradientFrom = value; if (!_disposed) _bar.Invalidate(); }
+        set { _titleGradientFrom = value; if (!_disposed) _bar.GradientFrom = value; }
     }
 
     /// <summary>标题条渐变终点；null（默认）= 走 <see cref="KxToken.TitleGradTo"/>。</summary>
     public Color? TitleGradientTo
     {
         get { return _titleGradientTo; }
-        set { _titleGradientTo = value; if (!_disposed) _bar.Invalidate(); }
+        set { _titleGradientTo = value; if (!_disposed) _bar.GradientTo = value; }
     }
 
     /// <summary>标题条当前实际高度（逻辑像素 = 设计值 × DPI 缩放；探针/布局用）。</summary>
@@ -428,6 +450,9 @@ public sealed class KxDialogChrome : IDisposable
         try { using (Graphics g = _form.CreateGraphics()) { _scale = g.DpiX / 96f; } }
         catch { }
         ApplyRoundRegion(false);
+        // 标题条内部布局（图标/字体/按钮宽度）也必须跟窗体同一 DPI 口径，
+        // 否则 150% 屏上会出现"标题条长高了、图标没长"的错位。
+        _bar.DpiScale = _scale;
         _bar.Height = ScaledTitleBarHeight;
         _bar.Invalidate();
     }
@@ -499,262 +524,6 @@ public sealed class KxDialogChrome : IDisposable
         catch { }
 
         try { s_attached.Remove(_form); } catch { }
-
-        // 字体是挂件自己 new 的，必须自己释放（Control.Font 不会接管外部字体对象）。
-        try { if (_titleFontCache != null) _titleFontCache.Dispose(); } catch { }
-        try { if (_subtitleFontCache != null) _subtitleFontCache.Dispose(); } catch { }
-        _titleFontCache = null;
-        _subtitleFontCache = null;
-    }
-
-    // =====================================================================
-    // ChromeBar：标题条自绘 + 交互（内部类，仅本挂件使用）
-    // =====================================================================
-    private sealed class ChromeBar : Panel
-    {
-        private readonly KxDialogChrome _owner;
-        private int _hotButton = -1;       // -1=无；0=最小化；1=最大化；2=关闭
-
-        /// <summary>系统钮宽度（逻辑像素，随 DPI 缩放）。</summary>
-        private const int ButtonWidth = 40;
-
-        public ChromeBar(KxDialogChrome owner)
-        {
-            _owner = owner;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
-                | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            // 标题条是窗口顶部一段，四角由窗口 Region 统一裁；自己不用再铺底色。
-            BackColor = KxThemeTokens.Get(KxToken.FormBg);
-        }
-
-        /// <summary>三个系统钮从右往左排（关闭最右），返回热区。</summary>
-        private Rectangle ButtonRect(int index)
-        {
-            // index：0=最小化，1=最大化，2=关闭（关闭恒有）
-            int order = index == 2 ? 0 : index == 1 ? 1 : 2;
-            int w = (int)Math.Round(ButtonWidth * _owner._scale);
-            int x = Width - w * (order + 1);
-            return new Rectangle(x, 0, w, Height);
-        }
-
-        /// <summary>命中的系统钮序号（-1=不在按钮上）。</summary>
-        private int HitButton(int x, int y)
-        {
-            if (y < 0 || y >= Height) return -1;
-            if (ButtonRect(2).Contains(x, y)) return 2;
-            if (_owner._showMaximizeButton && ButtonRect(1).Contains(x, y)) return 1;
-            if (_owner._showMinimizeButton && ButtonRect(0).Contains(x, y)) return 0;
-            return -1;
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            int hot = HitButton(e.X, e.Y);
-            if (hot != _hotButton)
-            {
-                _hotButton = hot;
-                try { Cursor = hot >= 0 ? Cursors.Hand : Cursors.Default; } catch { }
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            if (_hotButton != -1)
-            {
-                _hotButton = -1;
-                try { Cursor = Cursors.Default; } catch { }
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left) return;
-            int hit = HitButton(e.X, e.Y);
-            if (hit == 2) { try { _owner._form.Close(); } catch { } return; }
-            if (hit == 1)
-            {
-                _owner._form.WindowState = _owner._form.WindowState == FormWindowState.Maximized
-                    ? FormWindowState.Normal : FormWindowState.Maximized;
-                return;
-            }
-            if (hit == 0) { _owner._form.WindowState = FormWindowState.Minimized; return; }
-
-            // 空白区：拖动窗体（与系统标题栏同手感）。
-            ReleaseCapture();
-            SendMessage(_owner._form.Handle, WM_NCLBUTTONDOWN, new IntPtr(HTCAPTION), IntPtr.Zero);
-        }
-
-        protected override void OnDoubleClick(EventArgs e)
-        {
-            base.OnDoubleClick(e);
-            if (!_owner._showMaximizeButton) return;
-            _owner._form.WindowState = _owner._form.WindowState == FormWindowState.Maximized
-                ? FormWindowState.Normal : FormWindowState.Maximized;
-        }
-
-        /// <summary>
-        /// 绘制：45° 渐变底 + 图标徽标 + 标题 + 副标题 + 系统钮。
-        /// <para>渐变画笔矩形外扩 1px：防线性渐变两端抗锯齿出淡边（GDI 经典坑）。</para>
-        /// </summary>
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            try
-            {
-                Graphics g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
-                Rectangle area = ClientRectangle;
-                if (area.Width <= 0 || area.Height <= 0) return;
-
-                Color from = _owner._titleGradientFrom ?? KxThemeTokens.Get(KxToken.TitleGradFrom);
-                Color to = _owner._titleGradientTo ?? KxThemeTokens.Get(KxToken.TitleGradTo);
-                Rectangle ext = area; ext.Inflate(1, 1);
-                using (LinearGradientBrush br = new LinearGradientBrush(ext, from, to, 45f))
-                    g.FillRectangle(br, area);
-
-                // —— 图标徽标（18×18，x=14，垂直居中）——
-                int textX = 14;
-                if (_owner._glyph != KxTitleGlyphKind.None)
-                {
-                    int badge = (int)Math.Round(KxTitleGlyph.BadgeSize * _owner._scale);
-                    int pillY = Math.Max(0, (area.Height - badge) / 2);
-                    Rectangle pill = new Rectangle(
-                        (int)Math.Round(14 * _owner._scale), pillY, badge, badge);
-                    KxTitleGlyph.DrawBadge(g, pill, _owner._glyph);
-                    textX = pill.Right + (int)Math.Round(8 * _owner._scale);
-                }
-
-                // —— 标题 + 副标题（右侧给系统钮让位）——
-                int sysWidth = 0;
-                if (_owner._showMinimizeButton) sysWidth += (int)Math.Round(ButtonWidth * _owner._scale);
-                if (_owner._showMaximizeButton) sysWidth += (int)Math.Round(ButtonWidth * _owner._scale);
-                sysWidth += (int)Math.Round(ButtonWidth * _owner._scale);   // 关闭恒有
-
-                string title = _owner._title ?? _owner._form.Text ?? "";
-                Font titleFont = _owner._titleFont;
-                Color titleInk = KxThemeTokens.Get(KxToken.TitleFg);
-                int titleRight = Math.Max(textX + 10, area.Width - sysWidth - (int)Math.Round(14 * _owner._scale));
-                Size titleSize = TextRenderer.MeasureText(g, title, titleFont, Size.Empty,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-                TextRenderer.DrawText(g, title, titleFont,
-                    new Rectangle(textX, 0, Math.Max(10, titleRight - textX), area.Height), titleInk,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
-                    | TextFormatFlags.EndEllipsis);
-
-                if (!string.IsNullOrEmpty(_owner._subtitle))
-                {
-                    int subX = textX + titleSize.Width + (int)Math.Round(12 * _owner._scale);
-                    if (subX < titleRight - 20)
-                    {
-                        Font subFont = _owner._subtitleFont;
-                        TextRenderer.DrawText(g, _owner._subtitle, subFont,
-                            new Rectangle(subX, 0, Math.Max(10, titleRight - subX), area.Height),
-                            Color.FromArgb(184, Color.White),
-                            TextFormatFlags.Left | TextFormatFlags.VerticalCenter
-                            | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-                    }
-                }
-
-                // —— 系统钮（自绘线条，不依赖字体字形）——
-                DrawSystemButton(g, ButtonRect(2), _hotButton == 2, SysButtonKind.Close);
-                if (_owner._showMaximizeButton)
-                    DrawSystemButton(g, ButtonRect(1), _hotButton == 1, SysButtonKind.Maximize);
-                if (_owner._showMinimizeButton)
-                    DrawSystemButton(g, ButtonRect(0), _hotButton == 0, SysButtonKind.Minimize);
-            }
-            catch { /* 标题条绘制异常不反噬窗体 */ }
-        }
-
-        /// <summary>系统钮种类（决定画 —/▢/✕ 哪种线条）。</summary>
-        private enum SysButtonKind
-        {
-            Minimize,
-            Maximize,
-            Close,
-        }
-
-        /// <summary>
-        /// 画一个系统钮：悬停铺底（普通钮白 12%，关闭钮 <see cref="KxToken.CloseHover"/> 红），
-        /// 再用白线画 —/▢/✕（纯线条无字体依赖，任何机器都不会缺字形）。
-        /// </summary>
-        /// <param name="g">绘制表面。</param>
-        /// <param name="r">按钮矩形。</param>
-        /// <param name="hot">是否悬停。</param>
-        /// <param name="kind">按钮种类。</param>
-        private static void DrawSystemButton(Graphics g, Rectangle r, bool hot, SysButtonKind kind)
-        {
-            if (hot)
-            {
-                Color hover = kind == SysButtonKind.Close
-                    ? KxThemeTokens.Get(KxToken.CloseHover)
-                    : Color.FromArgb(30, 255, 255, 255);
-                using (SolidBrush b = new SolidBrush(hover))
-                    g.FillRectangle(b, r);
-            }
-
-            Color ink = Color.FromArgb(235, 255, 255, 255);
-            float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f;
-            float s = Math.Max(4f, Math.Min(6f, r.Height / 7f));   // 图标半边长（随条高微调）
-            using (Pen pen = new Pen(ink, 1.6f))
-            {
-                switch (kind)
-                {
-                    case SysButtonKind.Close:
-                        g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s);
-                        g.DrawLine(pen, cx - s, cy + s, cx + s, cy - s);
-                        break;
-                    case SysButtonKind.Minimize:
-                        // 最小化 = 一条横线（Windows 惯例位置：垂直居中、与方框同宽）
-                        g.DrawLine(pen, cx - s, cy, cx + s, cy);
-                        break;
-                    default:
-                        // 最大化 = 空心方框（不区分"还原"双框态：弹窗默认不给最大化，
-                        // 开了也是辅助能力，单框语义已足够清楚）
-                        g.DrawRectangle(pen, cx - s, cy - s, s * 2, s * 2);
-                        break;
-                }
-            }
-        }
-    }
-
-    // =====================================================================
-    // 字体（挂件持有，随挂件释放）
-    // =====================================================================
-    private Font? _titleFontCache;
-    private Font? _subtitleFontCache;
-
-    /// <summary>标题字体（微软雅黑 12pt Regular，与宿主 UIForm.TitleFont 同口径）。</summary>
-    private Font _titleFont
-    {
-        get
-        {
-            if (_titleFontCache == null)
-            {
-                try { _titleFontCache = new Font("微软雅黑", 12F, FontStyle.Regular); }
-                catch { _titleFontCache = new Font(FontFamily.GenericSansSerif, 12F); }
-            }
-            return _titleFontCache;
-        }
-    }
-
-    /// <summary>副标题字体（微软雅黑 9pt）。</summary>
-    private Font _subtitleFont
-    {
-        get
-        {
-            if (_subtitleFontCache == null)
-            {
-                try { _subtitleFontCache = new Font("微软雅黑", 9F, FontStyle.Regular); }
-                catch { _subtitleFontCache = new Font(FontFamily.GenericSansSerif, 9F); }
-            }
-            return _subtitleFontCache;
-        }
     }
 
     // =====================================================================

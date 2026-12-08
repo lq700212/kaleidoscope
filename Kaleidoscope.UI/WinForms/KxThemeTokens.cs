@@ -341,10 +341,15 @@ public static class KxThemeTokens
         return table.TryGetValue(token, out var c) ? c : Color.Magenta;   // 缺键.Magenta 可见性兜底（防静默黑）
     }
 
-    /// <summary>标题栏 45° 渐变画刷（每次新建；GDI 刷不缓存防主题切换残留）。</summary>
+    /// <summary>
+    /// 标题栏 0° 水平渐变画刷（每次新建；GDI 刷不缓存防主题切换残留）。
+    /// <para>V1.9.0 起从 45° 改为 0°：45° 斜向渐变在宽条上水平可见跨度只有半宽，
+    /// 右半截会变成纯色断层（详见 KxTitleBar.cs 文件头）；0° 才是
+    /// CSS linear-gradient(90deg) 的正确 GDI+ 对应。</para>
+    /// </summary>
     public static LinearGradientBrush CreateTitleBrush(Rectangle rect)
     {
-        return new LinearGradientBrush(rect, Get(KxToken.TitleGradFrom), Get(KxToken.TitleGradTo), 45f);
+        return new LinearGradientBrush(rect, Get(KxToken.TitleGradFrom), Get(KxToken.TitleGradTo), 0f);
     }
 
     // ================= V1.5.0：状态语义取色辅助 =================

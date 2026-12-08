@@ -1,5 +1,37 @@
 # 版本改动记录
 
+## V1.8.5（2026-12-08）通用标题栏控件 `KxTitleBar`（0° 横向渐变，替代各处手写 Paint）
+
+> 需求来源：HJVision V4.4.466 —— 项目里三套标题栏渐变各自手写（SunnyUI 标题区覆盖层、
+> 存图浏览窗、脚本编辑器窗），45° 对角渐变在宽条/全屏时右半截断层（V4.4.461 血泪），
+> 且配色/图标/字体每次改都要多处同步。统一收敛到库控件，一套 API 覆盖三种用法。
+
+### 能力
+
+- **渐变**：默认 0° 横向（`GradientAngle=0`，宽条/全屏不会断层）；`GradientFrom`/`GradientTo`
+  可空——不设读 `KxThemeTokens` 语义色；也支持 `GradientResolver` 按宿主状态动态取色
+  （主工程深浅主题切换用）。
+- **文本**：`Title`/`Subtitle` 主副标题（`AutoHeight=true` 自动撑高），`TitleFont`/`SubtitleFont`
+  字体 Size 是**点**单位（GDI 自动按 DPI 换算，控件内部不再乘 `DpiScale`）；`AutoTitleFromForm`
+  从宿主 `Form.Text` 取标题，`AutoParseFormTag` 解析 `Form.Tag` 的 `Key=Value;` 片段
+  （如 `Glyph=Shield;Sub=配置`）。
+- **图标**：`Glyph` 15 种内置 GDI+ 图标（复用 `KxTitleGlyph`）+ `GlyphImage` 自定义图片 +
+  `ShowGlyphBadge` 右下角状态点 + `ShowLeadingMarker` 白色 12×12 圆角小方块（无图标时的极简装饰）。
+- **系统按钮**：`ShowSystemButtons` 一键内置 最小化/最大化/关闭（`ShowMinimizeButton` 等可单独关、
+  `SystemButtonWidth` 定宽），标题栏空白区拖动移动窗体、双击最大化/还原
+  （`AllowDragMove`/`AllowDoubleClickMaximize`）；不要内置按钮时关掉，自己往控件里 Add 子控件即可
+  （`Dock=Right` 照常工作）。
+- **细节**：`BarHeight`/`AutoHeight`/`DpiScale` 尺寸三件套；`LeftInset`/`RightInset` 内边距；
+  `ShowBottomDivider` 底部 1px 半透明分隔线；`TitleColor`/`SubtitleColor`/`DividerColor`/
+  `MarkerColor` 全可覆盖，默认色跟随主题。
+
+### 迁移
+
+- `KxDialogChrome` 内部的私有 `ChromeBar` 已删除，改用 `KxTitleBar`（同一套渐变/图标/系统按钮，
+  少一份重复实现）。
+- `KxThemeTokens.CreateTitleBrush` 角度 45° → 0°（对角渐变的水平投影只有 (W+H)/2，
+  宽条标题栏右半截必成纯色）。
+
 ## V1.8.4（2026-12-07）修复 `KxRoundPath` 三个矩形入参入口丢失位置（X/Y）
 
 > 背景：宿主（HJVision）V4.4.450 起把 `AppTheme.RoundRectPath` 转发到 `KxRoundPath.RoundRectPath`，

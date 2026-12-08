@@ -42,6 +42,7 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxStatusPill` | **语义状态胶囊**（圆点+文字+自动量宽；配方 A 铺父底 / 配方 B 叠图硬裁） | 运行状态、通讯状态、NG 原因 |
 | `KxGroupCard` | **组框卡**（圆角面板 + 悬浮胶囊标题，标题挂父容器跨边框） | 配置页分组、看板分区 |
 | `KxTitleGlyph` | **标题图标族**（15 种 GDI+ 手绘字形 + DrawBadge 徽标） | 弹窗标题条、卡片、任意标题区 |
+| `KxTitleBar` | **通用标题栏控件**（V1.8.5）：0° 横向渐变 + 图标/主副标题 + 可选内置系统三键 + 拖动/双击最大化 + 底部 1px 分隔线，全属性可覆盖 | 无边框自绘标题窗、UIForm 标题区覆盖层、普通渐变标题条 |
 | `KxDialogChrome` | **挂件式弹窗外壳**（圆角+渐变标题条+图标+系统钮，零 SunnyUI、不改继承） | 存量 Form 一行 Attach |
 | `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
 | `KxFrost` | **屏幕毛玻璃背景**（V1.7.0：截屏 → 缩图 + 多遍盒式模糊 + 叠磨砂色，返回小图；V1.8.1 加 `CreateBackdropFromCapture` + 帧采样去重） | 全屏模态弹窗压暗底层；与 WPF `KxWpfFrost` 共用 `../Shared/KxFrostCore.cs` 内核 |
