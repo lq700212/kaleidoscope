@@ -1,5 +1,69 @@
 # 版本改动记录
 
+## V2.7.0（2026-12-08）新增 KxLiquidGlassBar：液态玻璃导航条（玻璃底 + 弹簧滑动选中胶囊）
+
+> 背景：宿主 Sinan 的底部导航原来是 `KxCapsuleBorder` 里放一排 `KxNavButton`，选中态是按钮
+> 自己的背景色——切页时"整块瞬间跳过去"，没有 Apple Liquid Glass 的连续感（用户点名要
+> glisse 那种效果）。WPF 没有 CSS `backdrop-filter`，但 glisse 的核心其实不是模糊，而是
+> ① 一块固定的半透明玻璃底；② 一颗弹簧驱动的选中胶囊，移动时像液滴一样被拖拽/拖长；
+> ③ 按住时胶囊放大抬升成透镜、松手回弹。这三件事在纯 WPF 合成层可以做到零 Effect、零位图。
+
+### 新增 `KxLiquidGlassBar`（`Views/KxLiquidGlassBar.cs`）
+
+- **形态**：`Panel` 派生，专供 `ItemsControl.ItemsPanel`（横向排列、垂直居中、不换行不等分）。
+  玻璃底与选中胶囊都画在 `OnRender` 里，导航按钮只负责 hover/文字状态。
+- **用法**：`ItemsPanelTemplate` 里写 `<ui:KxLiquidGlassBar GlassFill=… GlassStroke=… ActiveFill=…
+  ActiveRim=… ContentInset="9,7" ItemSpacing="4"/>`；`ItemTemplate` 里的导航按钮绑
+  `ui:KxLiquidGlassBar.IsActive="{Binding IsActive}"`，并把 `KxNavButton.ActiveBackground`
+  设为 `Transparent`（否则按钮自己的选中底色会盖住滑动胶囊）。
+- **玻璃底**：半透明填充 + 1px 亮边 + 顶缘内高光（颜色从宿主注入的 `GlassStroke` 派生，
+  库内零主题键、不写死白色）。整块缓存为冻结 `DrawingGroup`，只在尺寸/刷子变化时重建。
+- **选中胶囊**：`ActiveFill` 填充 + 从 `ActiveRim` 派生的顶部柔光 + 1px 亮边。
+  位置与宽度两路弹簧（与 glisse `spring.ts` 的解析解逐行同构，位置 `stiffness=1024/damping=58.9`，
+  宽度稍软 `760/52`，切换不同宽度 tab 时会被"拖长"再回弹）；按住选中项再做 1.06 倍
+  抬升（`LiftScale` 可调），松开回弹。
+- **性能三条硬约束**（实测数据见下）：
+  1. 玻璃底冻结缓存，动画期间零重建；胶囊刷子全部预生成并冻结，每帧零刷子分配，
+     只画 2~3 个圆角矩形（纯绘制，不触发布局）；
+  2. 全程零 `Effect`（不挂 `DropShadowEffect`/`BlurEffect`），文字保持 ClearType；
+  3. 弹簧只在动画进行中订阅 `CompositionTarget.Rendering`，收敛后立即退订——静止零空转。
+- **动效总闸**：`AnimationsEnabled=false` 或系统关闭窗口动画时全部直接吸附（省电路径）。
+
+### 两条必须记住的坑（同类自绘容器直接照此办理）
+
+1. **作为 `ItemsPanel` 的 `Panel` 绝不能自带额外视觉子层**。最初把胶囊做成独立
+   `DrawingVisual`（重写 `VisualChildrenCount`/`GetVisualChild`），放进
+   `ItemsControl.ItemsPanel` 立刻抛「ItemsPanelTemplate 的 VisualTree 必须是单个元素」。
+   换程序集/BAML/自定义 Panel 对照排查两小时后，从 .NET 源码定位到真因：
+   `ItemsPresenter.OnApplyTemplate()` 会做 `GetVisualChild(0) as Panel` 且
+   `VisualTreeHelper.GetChildrenCount(panel) > 0` 即抛 `SR.ItemsPanelNotSingleNode`——
+   它要求模板应用瞬间 ItemsPanel **一个视觉子元素都没有**。胶囊只能画在 `OnRender` 里
+   （绘制内容不参与 `VisualChildrenCount`）。
+2. **`CompositionTarget.Rendering` 不是无条件 60Hz 时钟**。它由渲染脏区驱动：窗口完全
+   静止时渲染线程会跳过帧，即使已订阅也收不到回调。本项目第一版就踩了——布局微调把同一
+   矩形又报一遍时 `EnsureTicking()` 挂上订阅，但没有任何脏区 → 永远等不到帧，
+   `_ticking` 卡 true；下一次切页时 `EnsureTicking()` 直接 return 不再重绘 → 胶囊卡在旧位置。
+   修法：① `EnsureTicking()` 里先 `InvalidateVisual()` 制造首帧脏区，`OnRendering` 每帧
+   重绘把脏区续上形成自持循环；② 目标与当前值已在静止阈值内时直接对齐并停表，
+   不订阅（`IsPillAtRest()`，带速度判据防高速经过目标点误判）。
+
+### 性能实测（宿主 Sinan，1440×900，16 逻辑核）
+
+| 指标 | 修复前（空转订阅） | 修复后（静止） |
+| --- | --- | --- |
+| 进程 CPU（`dotnet-counters`，全机） | 1.2% | 0 ~ 0.2% |
+| 分配率 | ~2.9 MB/s | 24 ~ 65 KB/s |
+| Gen 0 GC | 1 次/秒 | 0 次/秒 |
+
+- 另有独立验证工程用反射读控件私有状态断言：首帧 `_ticking=false`；切换后 50ms
+  `_ticking=true` 且胶囊在两项之间；1.25s 后 `_ticking=false` 且 `pillX==target`；
+  再静置 800ms 仍为 false（无僵尸订阅）。全部 PASS 后删除临时工程。
+
+### 兼容性
+
+- 纯新增控件，不改任何现有控件/样式/键板；`KxNavButton` 仅作为子项使用，零改动。
+- 目标框架跟随库现有配置（`net472;net8.0-windows` 及宿主注入的 TFM）。
+
 ## V1.8.5（2026-12-08）通用标题栏控件 `KxTitleBar`（0° 横向渐变，替代各处手写 Paint）
 
 > 需求来源：HJVision V4.4.466 —— 项目里三套标题栏渐变各自手写（SunnyUI 标题区覆盖层、
