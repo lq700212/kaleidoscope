@@ -168,6 +168,88 @@ public static class KxWpfFrost
     }
 
     /// <summary>
+    /// 生成"元素内某个矩形区域"的毛玻璃背景（V2.7.1）。
+    /// <para>【为什么需要区域版】常驻悬浮条（底部导航 Dock）只需要自己背后那一条
+    /// 60px 高的磨砂底。用 <see cref="CreateBackdrop"/> 渲染整个主窗（1440×900）
+    /// 再裁，等于每帧白算 90% 的像素；本方法用 <see cref="VisualBrush"/> 把源元素的
+    /// 指定区域"搬"到一张只有区域大小的画布上，渲染量直接降到 1/10 以下。</para>
+    /// <para>【Viewbox 语义】<paramref name="regionInElement"/> 是**元素自身坐标系**
+    /// 的矩形（DIP）。取法：<c>dock.TranslatePoint(new Point(0,0), host)</c> 拿到
+    /// dock 左上角在 host 里的位置，宽高用 dock 的 RenderSize。</para>
+    /// <para>必须在 UI 线程调用；元素须已完成布局。返回已冻结位图；区域退化返回 null。</para>
+    /// </summary>
+    /// <param name="element">提供背景内容的元素（如页面容器 / 主窗根 Grid）。</param>
+    /// <param name="regionInElement">要截取的区域（元素自身坐标，DIP）。</param>
+    /// <param name="settings">参数；null = 默认档。</param>
+    /// <param name="backdropFill">
+    /// 取样前的打底色（V2.7.1）。**必须传不透明色**，通常是"玻璃条所在页面的底色"。
+    /// <para>【为什么必须】RenderTargetBitmap 渲染透明区域得到的是透明黑（RGB=0, A=0）。
+    /// 模糊内核在非预乘 BGRA 空间做平均，透明像素的 RGB=0 会把平均值拖暗；
+    /// 叠磨砂色时 SourceOver 又按这个暗值混合，最终玻璃条变成深灰——
+    /// 背后恰好没内容（页面底部空白）时尤其明显。先铺一层页面底色即可根治。</para>
+    /// <para>传 null 时按白色兜底（不会变黑，但可能与深色主题不符）。</para>
+    /// </param>
+    /// <returns>区域像素尺寸的已冻结位图。</returns>
+    public static BitmapSource? TryCreateRegionBackdrop(FrameworkElement? element,
+        Rect regionInElement, KxFrostSettings? settings = null, Brush? backdropFill = null)
+    {
+        if (element == null) return null;
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return null;
+
+        // 区域先与元素实际范围求交：悬浮条可能有一部分探出容器（负 margin / 超出底部），
+        // VisualBrush 的 Viewbox 越界会把内容缩扁，必须先夹住。
+        var bounds = new Rect(0, 0, element.ActualWidth, element.ActualHeight);
+        Rect region = Rect.Intersect(bounds, regionInElement);
+        if (region.IsEmpty || region.Width < 1 || region.Height < 1) return null;
+
+        try
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(element);
+
+            // ① 用 VisualBrush 以绝对坐标把源元素的这块区域画到"区域大小"的画布上。
+            //    Stretch=Fill + Viewbox=region + Viewport=(0,0,w,h)：一比一搬像素，
+            //    不做任何缩放（缩放留给后面的模糊内核）。
+            var visual = new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
+            using (DrawingContext dc = visual.RenderOpen())
+            {
+                // 先铺不透明打底色：透明区域模糊后会变黑（见 backdropFill 注释）。
+                dc.DrawRectangle(backdropFill ?? Brushes.White, null,
+                    new Rect(0, 0, region.Width, region.Height));
+
+                var brush = new VisualBrush(element)
+                {
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewbox = region,
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Viewport = new Rect(0, 0, region.Width, region.Height),
+                    Stretch = Stretch.Fill,
+                    AlignmentX = AlignmentX.Left,
+                    AlignmentY = AlignmentY.Top,
+                };
+                dc.DrawRectangle(brush, null, new Rect(0, 0, region.Width, region.Height));
+            }
+
+            int pixelWidth = Math.Max(1, (int)Math.Round(region.Width * dpi.DpiScaleX));
+            int pixelHeight = Math.Max(1, (int)Math.Round(region.Height * dpi.DpiScaleY));
+
+            var shot = new RenderTargetBitmap(pixelWidth, pixelHeight,
+                dpi.DpiScaleX * 96.0, dpi.DpiScaleY * 96.0, PixelFormats.Pbgra32);
+            shot.Render(visual);
+
+            // ② 缩小 + 模糊 + 叠色（共享内核，与整元素版同一套参数）
+            BitmapSource small = Blur(shot, settings);
+
+            // ③ 放大回区域像素尺寸（双三次），宿主直接按 DIP 尺寸贴到玻璃条上
+            return Upscale(small, pixelWidth, pixelHeight, dpi);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// 把毛玻璃小图放大到指定像素尺寸（DrawingVisual + HighQuality 插值）。
     /// <para>用于"宿主自己拿到屏幕截图 → Blur → 需要目标尺寸"的场景；
     /// 必须在 UI 线程调用。</para>

@@ -3,7 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Kaleidoscope.UI.Frost;
 
 namespace Kaleidoscope.UI.Views;
 
@@ -103,6 +105,9 @@ public class KxLiquidGlassBar : Panel
     /// <summary>玻璃底绘制缓存：冻结后 DrawDrawing 复用，动画期间不重建。</summary>
     private DrawingGroup? _glassCache;
 
+    /// <summary>下沉柔影绘制缓存（V2.7.1）：必须画在磨砂层**之下**，单独缓存。</summary>
+    private DrawingGroup? _shadowCache;
+
     /// <summary>缓存对应的控件尺寸（DIP）；尺寸变了才重建。</summary>
     private Size _glassCacheSize;
 
@@ -114,6 +119,25 @@ public class KxLiquidGlassBar : Panel
 
     /// <summary>胶囊 1px 亮边（ActiveRim 派生的冻结 Pen）。空＝不画亮边。</summary>
     private Pen? _pillRimPen;
+
+    // ==================== 磨砂背景（V2.7.1 真 backdrop-filter 近似） ====================
+    /// <summary>
+    /// 背后内容的磨砂快照（已冻结位图）。null＝不画磨砂层，退化为 V2.7.0 的纯色玻璃。
+    /// 只在 <see cref="RefreshFrost"/> 时重建，绘制路径上零计算。
+    /// </summary>
+    private BitmapSource? _frostImage;
+
+    /// <summary>磨砂快照是否需要重截（尺寸/位置/参数/主题变化时置位）。</summary>
+    private bool _frostDirty = true;
+
+    /// <summary>刷新已排队（同一消息泵内多次请求只截一次）。</summary>
+    private bool _frostRefreshQueued;
+
+    /// <summary>已挂 ScrollChanged 的源元素（换源时用于退订，防泄漏）。</summary>
+    private FrameworkElement? _frostHookedSource;
+
+    /// <summary>正在截取磨砂（此期间不画磨砂层，双保险防"磨砂套磨砂"）。</summary>
+    private bool _capturingFrost;
 
     // ==================== 弹簧状态 ====================
     private double _pillX;
@@ -153,6 +177,9 @@ public class KxLiquidGlassBar : Panel
 
     /// <summary>当前选中项的直接子容器（找到后缓存，按下判定用）。</summary>
     private FrameworkElement? _activeChild;
+
+    /// <summary>上一次 Arrange 的尺寸（磨砂取样矩形变化判定，避免同尺寸重复重截）。</summary>
+    private Size _lastFrostArrangeSize;
 
     // ==================== 附加属性 ====================
 
@@ -236,6 +263,103 @@ public class KxLiquidGlassBar : Panel
         nameof(AnimationsEnabled), typeof(bool), typeof(KxLiquidGlassBar),
         new PropertyMetadata(true, OnAnimationsEnabledChanged));
 
+    // ==================== 磨砂背景依赖属性（V2.7.1） ====================
+
+    /// <summary>
+    /// 磨砂取样源元素（通常是"导航条背后的页面容器"）。null＝不磨砂，退回纯色玻璃。
+    /// <para>传**背后的内容元素**，不要传导航条自己：控件会用
+    /// <c>KxWpfFrost.TryCreateRegionBackdrop</c> 把该元素在自己这一块区域里的像素
+    /// 截下来做模糊，再贴在玻璃底上——这就是 WPF 版 `backdrop-filter: blur()`。</para>
+    /// </summary>
+    public static readonly DependencyProperty FrostSourceProperty = DependencyProperty.Register(
+        nameof(FrostSource), typeof(FrameworkElement), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(null, OnFrostSourceChanged));
+
+    /// <summary>
+    /// 磨砂参数（缩放/半径/轮数/磨砂色）。null＝按宿主主题深浅取默认档
+    /// （<c>KxFrostSettings.ForTheme</c>，浅色偏白 α90 / 深色深蓝黑 α100）。
+    /// </summary>
+    public static readonly DependencyProperty FrostSettingsProperty = DependencyProperty.Register(
+        nameof(FrostSettings), typeof(KxFrostSettings), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(null, OnFrostSettingsChanged));
+
+    /// <summary>
+    /// 磨砂层不透明度（0~1，默认 0.55）。磨砂负责"透出背后内容"，玻璃填充负责
+    /// "整体色偏"，两者混合才像玻璃；调到 1 会变成纯背景截图（背后白就白、橙就橙）。
+    /// </summary>
+    public static readonly DependencyProperty FrostOpacityProperty = DependencyProperty.Register(
+        nameof(FrostOpacity), typeof(double), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(0.55, OnFrostSettingsChanged));
+
+    /// <summary>
+    /// 暖棕细外圈颜色（设计稿 <c>--glass-ring</c>，浅色 rgba(180,120,60,.12)）。
+    /// 空＝不画外圈。这是玻璃"有边界"的关键：白底上只有白边等于没有边。
+    /// </summary>
+    public static readonly DependencyProperty RingBrushProperty = DependencyProperty.Register(
+        nameof(RingBrush), typeof(Brush), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(null, OnGlassChanged));
+
+    /// <summary>
+    /// 下沉柔影颜色（设计稿 <c>0 12px 34px rgba(120,72,20,.14)</c>）。
+    /// 空＝不画影子。手绘多层圆角矩形实现，**不走 Effect**（保 ClearType）。
+    /// </summary>
+    public static readonly DependencyProperty ShadowBrushProperty = DependencyProperty.Register(
+        nameof(ShadowBrush), typeof(Brush), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(null, OnGlassChanged));
+
+    /// <summary>
+    /// 磨砂取样的打底色（V2.7.1）。**必须给不透明色**，通常就是页面底色
+    /// （司南传 <c>Brush.Bg</c>）。
+    /// <para>【为什么】RenderTargetBitmap 渲染透明区域得到透明黑，模糊内核按非预乘
+    /// 空间求平均会把这块拉暗，玻璃条就变深灰。先铺页面底色再取内容即可根治。</para>
+    /// 空＝按白色兜底。
+    /// </summary>
+    public static readonly DependencyProperty FrostBackdropProperty = DependencyProperty.Register(
+        nameof(FrostBackdrop), typeof(Brush), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(null, OnFrostSettingsChanged));
+
+    /// <summary>磨砂取样源元素。</summary>
+    public FrameworkElement? FrostSource
+    {
+        get => (FrameworkElement?)GetValue(FrostSourceProperty);
+        set => SetValue(FrostSourceProperty, value);
+    }
+
+    /// <summary>磨砂参数；null 走主题默认档。</summary>
+    public KxFrostSettings? FrostSettings
+    {
+        get => (KxFrostSettings?)GetValue(FrostSettingsProperty);
+        set => SetValue(FrostSettingsProperty, value);
+    }
+
+    /// <summary>磨砂层不透明度。</summary>
+    public double FrostOpacity
+    {
+        get => (double)GetValue(FrostOpacityProperty);
+        set => SetValue(FrostOpacityProperty, value);
+    }
+
+    /// <summary>暖棕细外圈颜色；空＝不画。</summary>
+    public Brush? RingBrush
+    {
+        get => (Brush?)GetValue(RingBrushProperty);
+        set => SetValue(RingBrushProperty, value);
+    }
+
+    /// <summary>下沉柔影颜色；空＝不画。</summary>
+    public Brush? ShadowBrush
+    {
+        get => (Brush?)GetValue(ShadowBrushProperty);
+        set => SetValue(ShadowBrushProperty, value);
+    }
+
+    /// <summary>磨砂取样打底色；空＝白色兜底。</summary>
+    public Brush? FrostBackdrop
+    {
+        get => (Brush?)GetValue(FrostBackdropProperty);
+        set => SetValue(FrostBackdropProperty, value);
+    }
+
     /// <summary>玻璃填充。</summary>
     public Brush? GlassFill
     {
@@ -313,12 +437,20 @@ public class KxLiquidGlassBar : Panel
         ActiveElementChanged -= OnAnyActiveElementChanged;
         ActiveElementChanged += OnAnyActiveElementChanged;
         UpdateActiveTarget(snap: true);
+
+        // 磨砂源可能比本控件先/后 Loaded，这里兜底重订一次并首截。
+        DetachFrostSource();
+        AttachFrostSource(FrostSource);
+        RequestFrostRefresh();
     }
 
     /// <summary>卸载：退订信号、停掉弹簧，避免后台空转与实例泄漏。</summary>
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         ActiveElementChanged -= OnAnyActiveElementChanged;
+        DetachFrostSource();
+        _frostImage = null;
+        _frostRefreshQueued = false;
         _refreshQueued = false;
         _liftTarget = 0;
         StopTicking();
@@ -385,6 +517,13 @@ public class KxLiquidGlassBar : Panel
         UpdateActiveTarget(snap: !_initialized);
         _initialized = true;
 
+        // 尺寸变化 → 磨砂取样矩形也变了，必须重截（窗口缩放/DPI 变化走这里）。
+        if (FrostSource != null && _lastFrostArrangeSize != finalSize)
+        {
+            _lastFrostArrangeSize = finalSize;
+            RequestFrostRefresh();
+        }
+
         return finalSize;
     }
 
@@ -408,11 +547,56 @@ public class KxLiquidGlassBar : Panel
         if (_glassCache == null || _glassCacheSize != size)
             BuildGlassCache(size);
 
+        // 1.1) 下沉柔影：必须最先画（在磨砂之下），否则被不透明磨砂盖掉。
+        if (_shadowCache != null)
+            dc.DrawDrawing(_shadowCache);
+
+        // 1.2) 磨砂层：垫在玻璃填充之上、胶囊之下。
+        //      磨砂负责"透出背后内容"，玻璃填充负责"整体色偏"，
+        //      两者叠加才是 backdrop-filter + 半透明底的真实观感。
+        DrawFrost(dc, size);
+
+        // 1.3) 玻璃边（填充/外圈/亮边/顶缘高光）
         if (_glassCache != null)
             dc.DrawDrawing(_glassCache);
 
         // 2) 选中胶囊：位置/宽度/抬升变了每帧重画（几帧到几十帧，不是常驻）
         DrawPill(dc);
+    }
+
+    /// <summary>
+    /// 画磨砂层（V2.7.1）。没配 <see cref="FrostSource"/> 或快照还没生成时什么都不画，
+    /// 控件行为与 V2.7.0 完全一致（纯色玻璃）。
+    /// <para>绘制内容被裁成与玻璃底同样的圆角胶囊，避免方角磨砂从圆角处戳出去。</para>
+    /// <para>【为什么用 0.55 不透明度】磨砂是"透出背后内容"，玻璃填充是"整体色偏"。
+    /// 磨砂全不透明会把玻璃填充完全盖住，导航条就变成"背景截图"（背后是白卡片就白、
+    /// 是橙光斑就橙，割裂感极强）；调到 0.55 后两者混合，既有内容流动感、
+    /// 又保持整条玻璃的色一致。</para>
+    /// </summary>
+    private void DrawFrost(DrawingContext dc, Size size)
+    {
+        if (_capturingFrost || _frostImage == null || size.Width <= 1 || size.Height <= 1)
+            return;
+
+        double opacity = FrostOpacity;
+        if (opacity <= 0)
+            return;
+        if (opacity > 1) opacity = 1;
+
+        double radius = size.Height / 2;
+        var rect = new Rect(0, 0, size.Width, size.Height);
+
+        dc.PushClip(new RectangleGeometry(rect, radius, radius));
+
+        if (opacity < 1)
+            dc.PushOpacity(opacity);
+
+        dc.DrawImage(_frostImage, rect);
+
+        if (opacity < 1)
+            dc.Pop();
+
+        dc.Pop();
     }
 
     /// <summary>
@@ -423,20 +607,50 @@ public class KxLiquidGlassBar : Panel
     private void BuildGlassCache(Size size)
     {
         _glassCache = null;
+        _shadowCache = null;
         _glassCacheSize = size;
 
         if (size.Width <= 0.5 || size.Height <= 0.5)
             return;
 
+        var rect = new Rect(0, 0, size.Width, size.Height);
+        double radius = size.Height / 2;
+
+        // 0) 暖棕外圈 + 手绘柔影（V2.7.1）。
+        //    【为什么手绘而不是 DropShadowEffect】项目红线（desktop/AGENTS.md 4.3-3）
+        //    禁止给含文字的容器挂 Effect：Effect 会把整棵子树渲染到离屏位图，
+        //    位图面不支持 ClearType，导航文字立刻发糊。这里改用"几层递减 alpha 的
+        //    圆角矩形"模拟外发光，纯矢量绘制、零 Effect，文字仍是 ClearType。
+        //    设计稿 .app-nav 的 box-shadow 是 `0 12px 34px rgba(120,72,20,.14)` +
+        //    `0 0 0 1px var(--glass-ring)`——前者是下沉柔影，后者是暖棕细外圈。
+        //    【为什么单独缓存】影子必须画在磨砂层**之下**（OnRender 里先画），
+        //    否则不透明磨砂会把影子盖掉，玻璃又"贴"回背景上。
+        if (ShadowBrush is SolidColorBrush shadow && shadow.Color.A > 0)
+        {
+            var shadowGroup = new DrawingGroup();
+            using (DrawingContext sdc = shadowGroup.Open())
+                DrawSoftShadow(sdc, size, radius, shadow.Color);
+            shadowGroup.Freeze();
+            _shadowCache = shadowGroup;
+        }
+
         var group = new DrawingGroup();
         using (DrawingContext dc = group.Open())
         {
-            var rect = new Rect(0, 0, size.Width, size.Height);
-            double radius = size.Height / 2;
-
             Brush? fill = FreezeClone(GlassFill);
             if (fill != null)
                 dc.DrawRoundedRectangle(fill, null, rect, radius, radius);
+
+            // 1) 暖棕细外圈（设计稿的 --glass-ring）：画在填充之外 0.5px，
+            //    让玻璃在白底上有明确的"边界"，这是"看起来像一块玻璃"的关键之一。
+            if (RingBrush is SolidColorBrush ring && ring.Color.A > 0)
+            {
+                var ringPen = new Pen(FreezeClone(RingBrush)!, 1);
+                ringPen.Freeze();
+                dc.DrawRoundedRectangle(null, ringPen,
+                    new Rect(0.5, 0.5, size.Width - 1, size.Height - 1),
+                    radius - 0.5, radius - 0.5);
+            }
 
             Brush? stroke = FreezeClone(GlassStroke);
             if (stroke != null)
@@ -465,6 +679,45 @@ public class KxLiquidGlassBar : Panel
 
         group.Freeze();
         _glassCache = group;
+    }
+
+    /// <summary>
+    /// 手绘柔和投影（V2.7.1）：从玻璃底向外扩 <paramref name="spread"/> 层圆角矩形，
+    /// alpha 由内向外递减，模拟设计稿的 <c>0 12px 34px rgba(120,72,20,.14)</c>。
+    /// <para>【为什么不用 DropShadowEffect】见 <see cref="BuildGlassCache"/> 内注释：
+    /// Effect 会关掉子树 ClearType。纯矢量叠加虽不如真高斯柔和，但在 1x 下
+    /// 8~10 层阶梯已看不出接缝，且零性能代价（一次冻结缓存）。</para>
+    /// <para>【为什么向下偏移】设计稿阴影是 0 12px 34px（正下方），偏移让玻璃读成
+    /// "浮在页面上"，而不是"贴在背景上的一块色"。向上不扩，避免盖住上方内容。</para>
+    /// </summary>
+    private static void DrawSoftShadow(DrawingContext dc, Size size, double radius, Color color)
+    {
+        const int layers = 9;
+        const double spread = 9.0;     // 最外圈向外扩 9px（≈ 设计稿 34px 模糊的视觉半径）
+        const double offsetY = 3.0;    // 整体下移 3px（视觉上"浮起"）
+
+        for (int i = layers; i >= 1; i--)
+        {
+            double t = i / (double)layers;            // 1 = 最外圈
+            double grow = spread * t;
+
+            // alpha 从中心向外衰减：内层浓、外层淡（quadratic 更接近高斯尾部）。
+            double alpha = color.A * 0.055 * (1 - t) * (1 - t) * 4;
+            if (alpha < 0.6) continue;
+
+            var brush = new SolidColorBrush(
+                Color.FromArgb((byte)Math.Min(255, alpha), color.R, color.G, color.B));
+            brush.Freeze();
+
+            var rect = new Rect(
+                -grow,
+                -grow * 0.35 + offsetY,
+                size.Width + grow * 2,
+                size.Height + grow * 1.35 + offsetY);
+
+            dc.DrawRoundedRectangle(brush, null, rect,
+                radius + grow, radius + grow);
+        }
     }
 
     /// <summary>
@@ -879,6 +1132,188 @@ public class KxLiquidGlassBar : Panel
         bar._glassCache = null;
         bar.InvalidateVisual();
     }
+
+    // ==================== 磨砂快照（V2.7.1） ====================
+
+    /// <summary>磨砂源换了：退订旧源的滚动事件、订新源、立即重截。</summary>
+    private static void OnFrostSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var bar = (KxLiquidGlassBar)d;
+        bar.DetachFrostSource();
+        bar.AttachFrostSource(e.NewValue as FrameworkElement);
+        bar.RequestFrostRefresh();
+    }
+
+    /// <summary>磨砂参数/不透明度变了：重截（参数影响像素，不只是重绘）。</summary>
+    private static void OnFrostSettingsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((KxLiquidGlassBar)d).RequestFrostRefresh();
+
+    /// <summary>
+    /// 订阅磨砂源的滚动：页面滚起来时背后内容变了，玻璃底必须跟着重截，
+    /// 否则磨砂会"冻住"在滚动前的画面上（这是 backdrop-filter 与静态贴图的分水岭）。
+    /// <para>只挂 ScrollChanged 与 SizeChanged，不挂 LayoutUpdated——后者每帧都触发，
+    /// 会导致持续重截把 UI 拖死。滚动事件本身有节流（见 <see cref="RequestFrostRefresh"/>）。</para>
+    /// </summary>
+    private void AttachFrostSource(FrameworkElement? source)
+    {
+        if (source == null) return;
+
+        _frostHookedSource = source;
+        source.SizeChanged += OnFrostSourceChangedInternal;
+        source.AddHandler(ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler(OnFrostSourceScrollChanged), handledEventsToo: true);
+    }
+
+    /// <summary>退订旧的磨砂源（防止换源后旧元素继续持有本控件）。</summary>
+    private void DetachFrostSource()
+    {
+        if (_frostHookedSource == null) return;
+
+        _frostHookedSource.SizeChanged -= OnFrostSourceChangedInternal;
+        _frostHookedSource.RemoveHandler(ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler(OnFrostSourceScrollChanged));
+        _frostHookedSource = null;
+    }
+
+    private void OnFrostSourceChangedInternal(object sender, SizeChangedEventArgs e) =>
+        RequestFrostRefresh();
+
+    private void OnFrostSourceScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        // 只有纵向位移才影响磨砂取样区域；纯横向/内容高度变化不重截。
+        if (Math.Abs(e.VerticalChange) > 0.01 || Math.Abs(e.ExtentHeightChange) > 0.01)
+            RequestFrostRefresh();
+    }
+
+    /// <summary>
+    /// 请求重截磨砂快照（合并到下一次渲染前统一执行）。
+    /// <para>【为什么排队】一次页面切换会连着触发 SizeChanged + 多个 ScrollChanged，
+    /// 每次都同步截屏会把切页拖慢几百毫秒。排队后同一消息泵内只截最后一次。</para>
+    /// <para>【为什么要防自截】截取时如果导航条自己也在源元素的视觉树里（通常都在），
+    /// 快照会把上一次的磨砂层也拍进去，形成"磨砂套磨砂"的脏圈。截取期间临时把
+    /// 本控件 Opacity 置 0，截完立刻恢复——VisualBrush 渲染时会跳过不可见元素。</para>
+    /// </summary>
+    private void RequestFrostRefresh()
+    {
+        _frostDirty = true;
+
+        if (_frostRefreshQueued) return;
+        if (!IsLoaded) return;
+
+        _frostRefreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+        {
+            _frostRefreshQueued = false;
+            RefreshFrost();
+        }));
+    }
+
+    /// <summary>
+    /// 真正截取磨砂快照。源或尺寸缺失时清空快照（退回纯色玻璃），绝不抛异常。
+    /// </summary>
+    private void RefreshFrost()
+    {
+        if (!_frostDirty || !IsLoaded) return;
+
+        FrameworkElement? source = FrostSource;
+        if (source == null || source.ActualWidth <= 0 || source.ActualHeight <= 0)
+        {
+            ClearFrost();
+            return;
+        }
+
+        Size size = RenderSize;
+        if (size.Width < 2 || size.Height < 2)
+            return;
+
+        // 本控件在源元素里的位置 → 换算成源元素坐标系下的取样矩形。
+        Point origin;
+        try
+        {
+            origin = TranslatePoint(new Point(0, 0), source);
+        }
+        catch (InvalidOperationException)
+        {
+            // 两者不在同一视觉树（宿主把源配错了）：退回纯色玻璃，不抛。
+            ClearFrost();
+            return;
+        }
+
+        var region = new Rect(origin.X, origin.Y, size.Width, size.Height);
+
+        KxFrostSettings settings = FrostSettings ?? DefaultFrostSettings();
+
+        BitmapSource? shot;
+        _capturingFrost = true;
+        try
+        {
+            // 防自截：临时隐身自己，让快照只拍到"背后"的内容。
+            double previous = Opacity;
+            Opacity = 0;
+            try
+            {
+                shot = KxWpfFrost.TryCreateRegionBackdrop(source, region, settings, FrostBackdrop);
+            }
+            finally
+            {
+                Opacity = previous;
+            }
+        }
+        finally
+        {
+            _capturingFrost = false;
+        }
+
+        _frostDirty = false;
+
+        if (shot == null)
+        {
+            ClearFrost();
+            return;
+        }
+
+        _frostImage = shot;
+        InvalidateVisual();
+    }
+
+    /// <summary>清空磨砂快照并退回纯色玻璃。</summary>
+    private void ClearFrost()
+    {
+        _frostDirty = false;
+        if (_frostImage == null) return;
+
+        _frostImage = null;
+        InvalidateVisual();
+    }
+
+    /// <summary>
+    /// 主题默认磨砂档：从宿主给的玻璃填充亮度判断深浅。
+    /// <para>库内不引宿主主题系统，所以用"玻璃填充的平均亮度"当代理指标：
+    /// 深色主题的 GlassFill 是深棕半透明（平均亮度低），浅色主题接近纯白。
+    /// 宿主想精确控制就直接给 <see cref="FrostSettings"/>。</para>
+    /// </summary>
+    private KxFrostSettings DefaultFrostSettings()
+    {
+        bool isDark = true;
+
+        if (GlassFill is SolidColorBrush solid)
+        {
+            isDark = (solid.Color.R * 0.299 + solid.Color.G * 0.587 + solid.Color.B * 0.114) < 128;
+        }
+        else if (GlassFill is GradientBrush gradient && gradient.GradientStops.Count > 0)
+        {
+            double sum = 0;
+            foreach (GradientStop stop in gradient.GradientStops)
+            {
+                Color c = stop.Color;
+                sum += c.R * 0.299 + c.G * 0.587 + c.B * 0.114;
+            }
+            isDark = sum / gradient.GradientStops.Count < 128;
+        }
+
+        return KxFrostSettings.ForTheme(isDark);
+    }
+
 
     /// <summary>胶囊刷子变化：重建刷子缓存并重画。</summary>
     private static void OnActiveBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>

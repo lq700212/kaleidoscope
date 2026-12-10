@@ -1,5 +1,74 @@
 # 版本改动记录
 
+## V2.7.1（2026-12-10）KxLiquidGlassBar 补真磨砂 + 双层边界：把"看不出来是玻璃"治掉
+
+> 背景：宿主 Sinan v0.1.9 上线底部液态玻璃导航后，用户实机反馈"看不出来是液态玻璃"。
+> 排查结论是**接上了但三层叠加全都太弱**，不是控件没生效（滑动胶囊一直是好的）：
+> ① `Brush.GlassBgStrong`（56% 白）叠在 `#FBF6EE` 上合成 rgb(253,251,248)，
+> 与底色只差 2~10 个色阶——1x 屏上肉眼不可见；
+> ② 只有一条纯白 1px 边，白底上等于没有边界（设计稿是"暖棕外圈 + 白色内高光"双层）；
+> ③ 全程零 Effect（ClearType 红线）导致**完全没有阴影**，玻璃贴在背景上，没有悬浮锚点。
+> 另有一条根因：WPF 没有 `backdrop-filter`，V2.7.0 只有"玻璃的形"，没有"透过玻璃的内容"。
+
+### 新增：真磨砂背景（WPF 版 backdrop-filter）
+
+- 三个新依赖属性：
+  - `FrostSource`（`FrameworkElement`）：磨砂取样源。传**导航条背后的内容元素**。
+  - `FrostSettings`（`KxFrostSettings`）：模糊参数；null 时按 `GlassFill` 的平均亮度
+    自动判深浅，取 `KxFrostSettings.ForTheme`（浅色偏白 α90 / 深色深蓝黑 α100）。
+  - `FrostOpacity`（默认 **0.55**）：磨砂层不透明度。**不要设 1**——磨砂全不透明会把
+    玻璃填充完全盖住，导航条变成"背景截图"（背后是白卡片就白、橙光斑就橙，割裂感极强）。
+  - `FrostBackdrop`（`Brush`）：取样打底色。**必须给不透明色**（通常传页面底色）。
+- 重截时机：`Loaded`、源元素 `SizeChanged`、源元素 `ScrollChanged`（纵向位移/内容高度变化）、
+  自身 `Arrange` 尺寸变化。全部合并到一次 `DispatcherPriority.Render` 排队执行，
+  同一消息泵内多次请求只截一次（切页会连着触发多次，同步截会把切页拖慢几百毫秒）。
+- **防"磨砂套磨砂"**：截取期间临时把本控件 `Opacity` 置 0 再截，截完立刻恢复；
+  同时 `DrawFrost` 用 `_capturingFrost` 跳过绘制（双保险）。否则快照会把上一次的
+  磨砂层也拍进去，形成脏圈。
+- 绘制顺序（重要）：**下沉柔影 → 磨砂层 → 玻璃填充/外圈/亮边 → 选中胶囊**。
+  影子必须在磨砂之下，否则被不透明磨砂盖掉。
+
+### 新增：设计稿的两层边界
+
+- `RingBrush`：暖棕细外圈（设计稿 `--glass-ring`，浅色 `rgba(180,120,60,.12)`）。
+  画在填充之外 0.5px。**白底上只有白边等于没有边**，这一圈是"玻璃有厚度"的关键。
+- `ShadowBrush`：下沉柔影（设计稿 `box-shadow: 0 12px 34px rgba(120,72,20,.14)`）。
+  用 **9 层递减 alpha 的圆角矩形**手绘模拟（向外扩 9px、整体下移 3px），
+  **不用 `DropShadowEffect`**——Effect 会把整棵子树渲染到离屏位图，位图面不支持
+  ClearType，导航文字立刻发糊（与宿主 `desktop/AGENTS.md` 4.3-3 同一条红线）。
+  纯矢量叠加在 1x 下看不出层间接缝，且一次冻结缓存、零运行时代价。
+
+### 新增：`KxWpfFrost.TryCreateRegionBackdrop`（区域版磨砂）
+
+- 签名：`TryCreateRegionBackdrop(element, regionInElement, settings, backdropFill)`。
+- **为什么需要区域版**：常驻悬浮条只要自己背后那一条 60px 高的磨砂底。
+  用既有 `CreateBackdrop` 渲染整个主窗（1440×900）再裁，等于白算 90% 的像素。
+  区域版用 `VisualBrush` + 绝对坐标 `Viewbox` 把指定区域一比一搬到"区域大小"的画布上，
+  渲染量降到 1/10 以下。
+- **`backdropFill` 是必需的**（这是本次踩到的真 bug）：`RenderTargetBitmap` 渲染
+  透明区域得到**透明黑**（RGB=0, A=0）；模糊内核在非预乘 BGRA 空间做平均，
+  透明像素的 RGB=0 会把平均值拖暗，叠磨砂色后再混合 → **玻璃条变成深灰**
+  （背后恰好是页面底部空白时最明显）。先铺一层不透明页面底色即可根治。
+- 区域先与元素实际范围求交：悬浮条可能探出容器（负 margin / 超出底部），
+  `Viewbox` 越界会把内容缩扁。
+
+### 兼容性
+
+- 纯新增：不设 `FrostSource` 时行为与 V2.7.0 完全一致（纯色玻璃，零位图、零开销）。
+- 不设 `RingBrush`/`ShadowBrush` 时不画外圈/影子（`BuildGlassCache` 里两个 `if` 短路）。
+- 新增 `_shadowCache` 与 `_glassCache` 分离，玻璃缓存重建时机不变。
+
+### 宿主侧配套（Sinan v0.1.10）
+
+- 新增主题键 `Brush.NavGlass`（明：96% 白 → 极浅暖尾；暗：深棕比底色亮一档）、
+  `Brush.NavShadow`（明 `#24784814` / 暗 `#66000000`）。
+- `MainWindow.xaml`：`GlassFill` 换 `Brush.NavGlass`，补 `RingBrush` / `ShadowBrush` /
+  `FrostBackdrop` / `FrostSource`（指向整窗背景层 `MeshLayer`）。
+- **布局保持"页面 `*` + Dock `Auto`"独立两行**，不做覆盖式：覆盖会违反
+  `desktop/AGENTS.md` 4.4（详情页主操作曾被 Dock 遮住），且背后是白卡片/橙光斑时
+  玻璃左右割裂、文字发浅。磨砂在这里的作用是"让玻璃内部有真实的背景色偏移"，
+  而不是"透出滚动内容"。
+
 ## V2.7.0（2026-12-08）新增 KxLiquidGlassBar：液态玻璃导航条（玻璃底 + 弹簧滑动选中胶囊）
 
 > 背景：宿主 Sinan 的底部导航原来是 `KxCapsuleBorder` 里放一排 `KxNavButton`，选中态是按钮
