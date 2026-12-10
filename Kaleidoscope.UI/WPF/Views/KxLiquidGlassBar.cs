@@ -284,8 +284,12 @@ public class KxLiquidGlassBar : Panel
         new PropertyMetadata(null, OnFrostSettingsChanged));
 
     /// <summary>
-    /// 磨砂层不透明度（0~1，默认 0.55）。磨砂负责"透出背后内容"，玻璃填充负责
-    /// "整体色偏"，两者混合才像玻璃；调到 1 会变成纯背景截图（背后白就白、橙就橙）。
+    /// 磨砂层不透明度（0~1，默认 0.55）。
+    /// <para>【V2.7.2 修正】磨砂层是**不透明的背后内容快照**，玻璃填充是半透明白，
+    /// 合成公式是「内容 × (1 - a填充) + 填充色 × a填充」——所以"能不能看见背后内容"
+    /// **由 <see cref="GlassFill"/> 的 alpha 决定**，与这里的值几乎无关。
+    /// 宿主把填充降到 ~30% 做真半透明玻璃时，这里应当设 **1.0**（给全量内容）；
+    /// 只有填充接近不透明、需要额外压淡内容时，才降到 0.5 左右。</para>
     /// </summary>
     public static readonly DependencyProperty FrostOpacityProperty = DependencyProperty.Register(
         nameof(FrostOpacity), typeof(double), typeof(KxLiquidGlassBar),
@@ -551,9 +555,12 @@ public class KxLiquidGlassBar : Panel
         if (_shadowCache != null)
             dc.DrawDrawing(_shadowCache);
 
-        // 1.2) 磨砂层：垫在玻璃填充之上、胶囊之下。
-        //      磨砂负责"透出背后内容"，玻璃填充负责"整体色偏"，
-        //      两者叠加才是 backdrop-filter + 半透明底的真实观感。
+        // 1.2) 磨砂层：垫在玻璃填充之下、胶囊之上。
+        //      【层次关系】磨砂 = 背后内容的模糊像素（不透明），玻璃填充 = 半透明白，
+        //      两者叠加后的合成公式是「内容 × (1-a填充) + 白 × a填充」，
+        //      所以"能不能看见背后内容"完全由**玻璃填充的 alpha**决定，
+        //      磨砂只负责把内容打糊成柔和的色块（这才是磨砂玻璃，不是磨砂白板）。
+        //      v0.1.11 把 Brush.NavGlass 从 96% 白降到 ~30% 白，内容透出率从 4% 提到 70%。
         DrawFrost(dc, size);
 
         // 1.3) 玻璃边（填充/外圈/亮边/顶缘高光）
@@ -568,10 +575,12 @@ public class KxLiquidGlassBar : Panel
     /// 画磨砂层（V2.7.1）。没配 <see cref="FrostSource"/> 或快照还没生成时什么都不画，
     /// 控件行为与 V2.7.0 完全一致（纯色玻璃）。
     /// <para>绘制内容被裁成与玻璃底同样的圆角胶囊，避免方角磨砂从圆角处戳出去。</para>
-    /// <para>【为什么用 0.55 不透明度】磨砂是"透出背后内容"，玻璃填充是"整体色偏"。
-    /// 磨砂全不透明会把玻璃填充完全盖住，导航条就变成"背景截图"（背后是白卡片就白、
-    /// 是橙光斑就橙，割裂感极强）；调到 0.55 后两者混合，既有内容流动感、
-    /// 又保持整条玻璃的色一致。</para>
+    /// <para>【层次关系（V2.7.2 修正说明）】磨砂 = 背后内容的模糊像素（不透明），
+    /// 玻璃填充 = 半透明白，两者叠加后合成公式是
+    /// 「内容 × (1 - a填充) + 白 × a填充」。所以"能不能看见背后内容"完全由
+    /// <see cref="GlassFill"/> 的 alpha 决定，磨砂只负责把内容打糊成柔和的色块
+    /// （这才是磨砂玻璃，不是磨砂白板）。宿主做真半透明玻璃时把填充降到 ~30%、
+    /// 这里设 1.0；填充接近不透明时再靠这里压淡。</para>
     /// </summary>
     private void DrawFrost(DrawingContext dc, Size size)
     {
