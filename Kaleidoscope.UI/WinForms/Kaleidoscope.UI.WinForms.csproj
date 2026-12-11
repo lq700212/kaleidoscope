@@ -67,8 +67,14 @@
          系统三键 + 拖动/双击最大化 + 全属性覆盖）；KxDialogChrome 改用该控件；
          KxThemeTokens.CreateTitleBrush 渐变角度 45°→0°（宽条标题栏右半截断层根治）；
          V1.8.6 = KxPillInputConverter 输入框文字垂直居中（框只占 BorderStyle=None 的
-         真实字高、在壳内垂直居中，壳保持宿主设计高；修登录框"文字贴顶"二次反馈）。 -->
-    <Version>1.8.6</Version>
+         真实字高、在壳内垂直居中，壳保持宿主设计高；修登录框"文字贴顶"二次反馈）。
+         V1.8.7 = 输入框壳视觉下限 32px（修"输入框太矮"）+ 缩放基准改宽度（单行框高
+         不随 Scale 变，旧按高度算恒等于 1）+ 居中模式钉死框高（修"文字偏上"）+
+         绝不套壳表格/列表内部编辑框 + KxPillButton 铺父色修边缘杂色 +
+         KxFrostDialog.FrostOverlayEnabled 全屏遮罩开关（默认 true）；
+         V1.8.8 = KxPillInputConverter.SyncShellFor(TextBox)：宿主重摆输入框后手动
+         同步外壳（壳平时只在 TextBox.Resize 时跟，位置变了不会自己跟）。 -->
+    <Version>1.8.8</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

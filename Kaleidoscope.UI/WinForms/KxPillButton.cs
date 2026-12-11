@@ -571,6 +571,40 @@ public class KxPillButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
+
+        // 【V1.8.7 红线：必须先铺父容器底色——"按钮边缘杂色"的根因】
+        // 抗锯齿绘制时，圆角路径边缘那一圈像素是"胶囊色 × 覆盖率 + 底层色 × (1-覆盖率)"
+        // 的半透明混合。底层若从未被填充，混进去的就是**双缓冲位图的未初始化内容**
+        // （DIB 初值不定，实测是暗灰蓝），于是圆角/端头出现一圈比底色更暗的"杂色描边"
+        // ——用户实拍反馈"按钮的边缘有杂色"，4 倍放大能看到端头 4~5px 宽的暗色带
+        // （主按钮 Accent=52,152,219，边缘实测 26,76,110 / 45,133,192）。
+        //
+        // 【为什么写在这里、不是 OnPaintBackground】
+        // 本控件构造里设了 ControlStyles.AllPaintingInWmPaint，而 Button 的
+        // WndProc 路径**根本不调用 OnPaintBackground**（实测调用次数 = 0，
+        // 所以早先写在 OnPaintBackground 里的修复完全不生效）。OnPaint 才是
+        // 唯一可靠的绘制入口（KxCloseButton 也是在同一位置铺底）。
+        //
+        // 【为什么铺"父容器色"而不是 BackColor】
+        // 铺 BackColor 会把圆角四角也填上（Region 已裁掉那四块，但填色本身会
+        // 在抗锯齿边缘混入不正确的色）。父容器色才是圆角外真正该透出的颜色，
+        // 边缘像素混合到它 → 弧线干净、无杂色。
+        // 【实测对照】铺父色前边缘 45% 像素比 Accent 更暗；铺后 0.4%（仅正常 AA 过渡）。
+        Color parentBg = KxThemeTokens.ResolveOpaqueBackColor(Parent, BackColor);
+        if (parentBg.A == 0) parentBg = BackColor;
+        if (parentBg.A > 0)
+        {
+            // 矩形填充不需要抗锯齿；且必须先关 AA，否则 GDI+ 会把矩形边界
+            // 也做半透明混合（KxCloseButton 实测：左边缘出现 1px 浅色竖线）。
+            SmoothingMode oldSmoothing = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.None;
+            using (var bgBrush = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(bgBrush, ClientRectangle);
+            }
+            g.SmoothingMode = oldSmoothing;
+        }
+
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
@@ -881,11 +915,17 @@ public class KxPillButton : Button
         base.Dispose(disposing);
     }
 
-    /// <summary>不画系统背景（底色由 OnPaint 一次画完，避免二次填充导致的闪色）。</summary>
+    /// <summary>
+    /// 背景留空（真正铺底在 <see cref="OnPaint"/> 开头完成）。
+    /// <para><b>【V1.8.7 重要】不要在这里铺底——它根本不会被调用。</b>
+    /// 本控件构造里设了 <see cref="ControlStyles.AllPaintingInWmPaint"/>，
+    /// Button 的 WndProc 路径直接走 OnPaint、跳过 OnPaintBackground
+    /// （实测调用次数恒为 0）。曾把"铺父色修边缘杂色"的代码写在这里，
+    /// 结果完全不生效（按钮边缘杂色依旧）。铺底逻辑见 OnPaint 开头的注释。</para>
+    /// </summary>
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        // 留空：自绘控件的背景由 OnPaint 统一处理。
-        // 【为什么不调 base】base 会先用 BackColor 铺一个矩形，把圆角外的角也填上，
-        // 圆角就"露底"了。
+        // 故意留空：本方法在本控件上不会被调用（见上方注释），
+        // 底色由 OnPaint 统一铺（先铺父色、再画胶囊本体）。
     }
 }

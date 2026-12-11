@@ -86,6 +86,25 @@ public static class KxFrostDialog
     public static KxFrostOptions? DefaultOptions { get; set; }
 
     /// <summary>
+    /// 是否启用"全屏毛玻璃遮罩"（默认 <b>true</b>；V1.8.7 新增）。
+    /// <para><b>关掉后的行为</b>：<see cref="ShowDialog(Form, IWin32Window?)"/> 不再创建
+    /// 全屏遮罩窗，直接退回普通的 <c>dialog.ShowDialog(owner)</c>——弹窗照常模态显示、
+    /// 尺寸/位置/事件全部不变，只是**没有整屏模糊背景与淡入动画**。</para>
+    /// <para><b>为什么需要这个开关</b>（IrisVision V2.18.55 用户要求"去掉所有弹窗的全屏
+    /// 模糊背景遮挡"）：全屏遮罩会盖住整个桌面（连任务栏一起），在工控现场有三个副作用——
+    /// ① 操作员看不见背后的产线界面，想对照时得先关弹窗；
+    /// ② 每开一次弹窗要截整屏 + 模糊（~100ms），老机器上有可感知延迟；
+    /// ③ 远程桌面/截图工具下容易出现"背景不刷新、糊成一片"的观感问题。</para>
+    /// <para><b>用法</b>：在程序启动处（如 <c>Program.Main</c> 或主窗体构造）设
+    /// <c>KxFrostDialog.FrostOverlayEnabled = false;</c> 即可全站关闭，
+    /// 各调用点仍然写 <c>KxFrostDialog.ShowDialog(...)</c>，无需逐处改代码。</para>
+    /// <para>⚠️ 与 <see cref="KxFrostForm.FrostEnabled"/> 的区别：那个是"遮罩窗自己
+    /// 还要不要画模糊图"（关了仍是全屏纯色遮罩）；本属性是"**要不要遮罩这层窗**"
+    /// （关了连遮罩都不创建）。</para>
+    /// </summary>
+    public static bool FrostOverlayEnabled { get; set; } = true;
+
+    /// <summary>
     /// 以全屏毛玻璃为背景显示模态弹窗。
     /// </summary>
     /// <param name="dialog">要显示的弹窗（保持原样，不改继承/边框/尺寸）。</param>
@@ -118,6 +137,15 @@ public static class KxFrostDialog
         {
             throw new InvalidOperationException(
                 "KxFrostDialog.ShowDialog 要求弹窗尚未显示：请先构造，再直接调用本方法。");
+        }
+
+        // 【V1.8.7 开关】宿主明确关掉全屏遮罩时，直接走原生 ShowDialog：
+        // 不创建遮罩窗、不截屏、不淡入，弹窗照常模态显示（尺寸/事件零变化）。
+        // 为什么要在这里早退：遮罩的一切副作用（截屏/盖住桌面/延迟）都源于
+        // "创建了那层全屏窗"，不创建就没有任何副作用。
+        if (!FrostOverlayEnabled)
+        {
+            return dialog.ShowDialog(owner);
         }
 
         Screen screen = ResolveScreen(owner);

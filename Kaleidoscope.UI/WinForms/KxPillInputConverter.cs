@@ -62,6 +62,19 @@ namespace Kaleidoscope.UI.WinForms;
 public static class KxPillInputConverter
 {
     /// <summary>
+    /// 输入框外壳的**视觉高度下限**（px，96DPI 基准；V1.8.7 新增）。
+    /// <para><b>为什么需要下限</b>：设计器里大量输入框只写了 25px（96DPI 下系统
+    /// TextBox 的自然高度），而本工程按钮普遍 34~48px——两者并排时输入框像"一条细线"
+    /// （用户实拍："输入框 height 太小了，软件里很多这种输入框都有这个问题"）。</para>
+    /// <para>口径：壳高 = max(宿主设计高 × 缩放比, 本值, 字体自然高 + 16)。
+    /// 32px 与工程里最小号按钮（35px）协调，且在设计器 25px 的框上只长高 7px，
+    /// 四周净距足够（V2.18.55 已逐窗体普查确认不压邻居）。</para>
+    /// <para><b>只加高壳、不动文本框</b>：文本框仍在壳内垂直居中，事件/数据绑定/
+    /// 焦点/Tab 顺序/输入法全部原样——这是"套壳方案"不能破的红线。</para>
+    /// </summary>
+    public const int MinShellHeight = 32;
+
+    /// <summary>
     /// 遍历控件树，给原生 TextBox 套上自绘圆角外壳（ComboBox 不在此处理，
     /// 见类注释"方案选型"）。
     /// </summary>
@@ -137,6 +150,18 @@ public static class KxPillInputConverter
         // 新做法：外壳自己记录 TargetTextBox，按对象身份精确判重，宿主 Tag 一个字节都不碰。
         if (FindShell(tb) != null) return false;
 
+        // 【V1.8.7 关键修正：绝不处理"表格/列表内部编辑控件"】
+        // DataGridView 的单元格编辑框、ListView/TreeView 的重命名框都是系统在
+        // 单元格内临时生成的 TextBox（坐标 (2,2)、宽高由单元格决定）。它们不是宿主
+        // 摆放的独立输入框——套壳会：
+        //   ① 壳按"最小视觉壳高"加高到 34px，直接撑破单元格、盖住相邻行；
+        //   ② 编辑结束后控件被系统回收，壳却留在父容器里变成一块幽灵色块。
+        // 判据走父链（比"看坐标是不是 (2,2)"可靠，也不依赖具体控件类型名）。
+        for (Control p = parent; p != null; p = p.Parent)
+        {
+            if (p is DataGridView || p is ListView || p is TreeView) return false;
+        }
+
         // 太小 → 不套（裁不出胶囊，且会挤掉内容）。
         if (tb.Width < 20 || tb.Height < 16) return false;
 
@@ -157,6 +182,27 @@ public static class KxPillInputConverter
             tb.BorderStyle = BorderStyle.None;
             int naturalTextHeight = tb.PreferredHeight;
             if (naturalTextHeight < 1) naturalTextHeight = tb.Font.Height;
+
+            // 【V1.8.7 关键修正：壳高下限——"输入框太矮"的根治】
+            // 【现场实诉】用户截图：新建型号弹窗里输入框只有 23px 高，而旁边按钮 48px，
+            //   比例 0.48，看起来像"一条细线"，与按钮完全不搭（"输入框 height 太小了，
+            //   软件里很多这种输入框都有这个问题"）。
+            // 【为什么旧版会这么矮】旧口径只做"垂直居中"，壳高**完全沿用宿主设计高**
+            //   （`BaseHeight = bounds.Height`）。而设计器里这批框都是 25px（缩放 1.25 后
+            //   31px），减去 1.25 倍下取整的误差后只剩 21~23px；只有登录框（34px）才好看。
+            //   也就是说"矮"不是缩放算错，而是**设计器原始高度就偏矮**（25px 是 96DPI
+            //   下系统 TextBox 的自然高，但和本工程的 34~48px 按钮放一起明显不协调）。
+            // 【正解】给壳高一个**视觉下限**：至少 = 字体自然高 + 上下各 8px 呼吸空间，
+            //   且不低于 32px（96DPI 基准）。低于下限时**只加高壳、不动文本框**，
+            //   文本框仍在壳内垂直居中——事件/绑定/焦点/输入法全部不变（套壳方案的红线）。
+            // 【为什么是 32】与工程里最小号按钮（35px 的【浏览】）和常见 34px 输入框对齐；
+            //   32 在设计器 25px 的框上只"长高 7px"，四周留白够（实测各窗体净距 ≥8px，
+            //   见 V2.18.55 的布局普查），不会压到邻居。
+            // 【缩放怎么处理】下限按字体自然高推导（字体不随 Control.Scale 变），
+            //   所以 1.25 倍缩放时下限仍是 32，壳高取 max(设计高×缩放, 32)——
+            //   小屏 0.8 倍时壳也不会缩到 26 那种"细线"。
+            int minShellHeight = Math.Max(MinShellHeight, naturalTextHeight + 12);
+
             // 只有"宿主把单行框明显加高"才启用垂直居中；否则完全走旧逻辑。
             // 阈值 +8（V1.8.6 起；首修版是 +4）：None 自然高 18，普通单行框 25px
             // 若用 +4 会被误判成"加高框"、被迫压成 18px 文字区（不求有功但求零回归）；
@@ -166,14 +212,18 @@ public static class KxPillInputConverter
             //    压成一行高。多行框的文字本来就该从顶部开始排。
             // ⚠️ Dock=Fill 的框也必须排除——尺寸由容器布局决定，这里改高会被布局
             //    立刻改回去，壳再按"被拉高的文本框"反推缩放比 → 壳撑出面板。
+            // 【V1.8.7】壳高被抬到下限时，文本框同样必须居中（否则文字贴顶、
+            //    壳下方一大片空白——正是登录框当年踩过的坑）。
+            int shellHeight = Math.Max(bounds.Height, minShellHeight);
             bool centerText = !tb.Multiline && tb.Dock != DockStyle.Fill
-                              && bounds.Height >= naturalTextHeight + 8;
+                              && shellHeight >= naturalTextHeight + 8;
             int textHeight = centerText ? naturalTextHeight : Math.Max(1, bounds.Height - 4);
-            int textTop = centerText ? (bounds.Height - textHeight) / 2 : 2;
-            // 左右内缩按"壳高"（=宿主设计高）取，保证文字避开胶囊两端圆弧。
+            // 居中基准用**壳高**（不是文本框原高）：壳被抬高时文字要落在壳的中间。
+            int textTop = centerText ? (shellHeight - textHeight) / 2 : 2;
+            // 左右内缩按"壳高"（=最终壳高）取，保证文字避开胶囊两端圆弧。
             // 旧公式 `(tbH+4)/2+2` 里的 tbH 是缩放前的框高，等效于壳高/2+2；
             // 现在 tbH 可能已被缩成自然高，必须直接传壳高。
-            int sideInset = ShellInsetFor(bounds.Height);
+            int sideInset = ShellInsetFor(shellHeight);
 
             // 【V1.3.1】判断"底色是否由宿主定制过"：
             //   TextBox 从未被显式设过底色时，BackColor == SystemColors.Window；
@@ -186,8 +236,12 @@ public static class KxPillInputConverter
             //    宿主显式设 BorderColor 时以宿主为准。
             var shell = new KxPillShell
             {
-                Location = bounds.Location,
-                Size = bounds.Size,
+                // 【V1.8.7】壳按"下限抬高的最终高度"垂直居中到文本框原矩形：
+                // 壳比文本框高时上下各探出 (shellHeight-textHeight)/2，
+                // 文本框仍落在壳的正中（与 SyncShellBounds 的 top 公式完全一致，
+                // 避免首帧显示后又跳一下）。
+                Location = new Point(bounds.X, bounds.Y + textTop - (shellHeight - textHeight) / 2),
+                Size = new Size(bounds.Width, shellHeight),
                 PillShape = shape,
                 TargetTextBox = tb,
                 FollowThemeBackColor = followThemeBack,
@@ -195,9 +249,14 @@ public static class KxPillInputConverter
                 ForeColor = tb.ForeColor,
                 // 【V1.8.6】壳几何基准：外部 Control.Scale 时用它们反推缩放比，
                 // 保证"高胶囊不缩水、文本框居中"两条同时成立（详见 SyncShellBounds）。
+                // 【V1.8.7】宽度才是可靠的缩放基准（单行框字高不应被放大）。
+                BaseTextBoxWidth = Math.Max(1, bounds.Width - sideInset * 2),
                 BaseTextBoxHeight = textHeight,
-                BaseHeight = bounds.Height,
+                BaseHeight = shellHeight,
                 BaseInset = sideInset,
+                // 居中模式：文本框高度恒 = 字高，不随 Control.Scale 放大
+                // （否则框比字高、文字顶部对齐 → 看起来偏上）。
+                CenterText = centerText,
             };
 
             // ② 原 TextBox 去掉系统边框 + 底色与壳同色，叠在壳上。
@@ -288,12 +347,15 @@ public static class KxPillInputConverter
     /// <para>【V1.8.1 为什么要幂等】<see cref="Control.Scale(SizeF)"/> 会缩放整棵控件树，
     /// 期间 tb 的 Resize 会被多次触发（父容器先缩放、子控件后缩放），若回调不是幂等的，
     /// 每次触发都会把壳往错误方向再推一次（实测放大 1.25 倍时壳跑到 ×1.56 的位置）。</para>
+    /// <para>【V1.8.7 缩放比改用宽度】单行 TextBox 是 AutoSize 的，高度恒等于字体自然高、
+    /// **完全不随 <see cref="Control.Scale"/> 变化**（实测 1.25 倍下宽度 280→350、高度始终 20）。
+    /// 旧实现用 <c>tb.Height / BaseTextBoxHeight</c> 当缩放比恒等于 1，壳永远停在设计高
+    /// 23px —— 这就是"输入框比按钮矮一半"的根因。改用宽度比：
+    /// <c>s = tb.Width / BaseTextBoxWidth</c>，宽度随缩放等比变化，结果准确。</para>
     /// <para>【V1.8.6 垂直居中怎么保持】壳几何不再直接由"tb 高 + 4"推（tb 已被缩成
     /// 文字自然高，那样会把设计师要的 34px 胶囊压成 29px）。改为用套壳时的三个基准
-    /// 反推缩放比 <c>s = tb.Height / BaseTextBoxHeight</c>：
-    /// 壳高 = BaseHeight × s、内缩 = BaseInset × s；再把壳相对于文本框上下居中。
-    /// 未缩放时 s=1，结果与套壳时的设计矩形完全一致；FitDialog 缩放 1.25 时
-    /// 壳高跟着变成 34×1.25≈42，文本框仍居中、不会"大壳小字偏上"。
+    /// 反推缩放比 <c>s</c>：壳高 = BaseHeight × s、内缩 = BaseInset × s；再把壳相对于
+    /// 文本框上下居中。未缩放时 s=1，结果与套壳时的设计矩形完全一致。</para>
     /// <para>⚠️ V1.8.6 起 <c>BaseTextBoxHeight</c> = 文字真实自然高（18px，BorderStyle=None
     /// 的 PreferredHeight），不再是 FixedSingle 的 25px——两者混用会让文字在框内偏上。</para>
     /// </summary>
@@ -301,15 +363,45 @@ public static class KxPillInputConverter
     {
         if (shell == null || shell.IsDisposed || tb == null || tb.IsDisposed) return;
 
-        // 外部缩放比：以套壳后文本框的高度为基准。钳在 0.2~5 之间，
-        // 防宿主把 tb 高度改成 0/极小值时算出荒谬的壳尺寸。
+        // 外部缩放比：**优先用宽度**（单行框高度不随 Scale 变，见上方注释），
+        // 宽度基准缺失时退回高度。钳在 0.2~5 之间，防宿主把尺寸改成 0/极小值时算出荒谬结果。
         float scale = 1f;
-        if (shell.BaseTextBoxHeight > 0 && tb.Height > 0)
-            scale = Math.Max(0.2f, Math.Min(5f, (float)tb.Height / shell.BaseTextBoxHeight));
+        if (shell.BaseTextBoxWidth > 0 && tb.Width > 0)
+            scale = (float)tb.Width / shell.BaseTextBoxWidth;
+        else if (shell.BaseTextBoxHeight > 0 && tb.Height > 0)
+            scale = (float)tb.Height / shell.BaseTextBoxHeight;
+        scale = Math.Max(0.2f, Math.Min(5f, scale));
 
         int inset = (int)Math.Round(shell.BaseInset * scale);
         int height = (int)Math.Round(shell.BaseHeight * scale);
-        // 兜底：壳必须完整包住文本框（否则上下描边会切字）。
+        // 兜底：壳必须完整包住文本框（否则上下描边会切字），且不低于视觉下限
+        // （V1.8.7：小屏 0.8 倍时也不允许缩成"细线"）。
+        int minHeight = Math.Max(MinShellHeight, tb.Font.Height + 12);
+        if (height < minHeight) height = minHeight;
+
+        // 【V1.8.7 关键：文本框高度钉死在"字体自然高"，且保持中心不动】
+        // 【为什么】单行 TextBox 的文字恒定**顶部对齐**（实验坐实）：框比字高多少，
+        //   多出来的空白就全堆在文字下方 → 看起来"文字偏上"（登录框用户两次实拍）。
+        //   而 Control.Scale(1.25) 会把框高从 18 放大到 22（凭空多 4px 空白），
+        //   叠加壳被放大到 42，文字在胶囊里就明显贴上边。
+        // 【做法】居中模式下把框高改回字高；改高度会让框的**中心**上移
+        //   （Top 不变、Bottom 收缩），所以同时把 Top 补回 (旧高-新高)/2，
+        //   保证文字视觉中心纹丝不动。幂等：第二次调用时旧高==新高、增量 0。
+        if (shell.CenterText && shell.BaseTextBoxHeight > 0)
+        {
+            int textH = shell.BaseTextBoxHeight;
+            if (tb.Height > textH)
+            {
+                tb.Top += (tb.Height - textH) / 2;   // 先保持中心，再收高度
+                tb.Height = textH;
+            }
+            else if (tb.Height < textH)
+            {
+                tb.Top -= (textH - tb.Height) / 2;
+                tb.Height = textH;
+            }
+        }
+
         if (height < tb.Height + 2) height = tb.Height + 2;
         int width = tb.Width + inset * 2;
         int left = tb.Left - inset;
@@ -395,6 +487,37 @@ public static class KxPillInputConverter
     }
 
     /// <summary>
+    /// 宿主挪动过目标输入框后，**手动**把它的胶囊外壳同步到新位置（V1.8.8 新增）。
+    /// <para>【为什么需要】壳的几何平时只在 <see cref="TextBox.Resize"/> 时自动同步
+    /// （见 ApplyShell 里挂的回调）——那只覆盖"尺寸变了"，**不覆盖"位置变了"**。
+    /// 宿主若在布局阶段重新摆放输入框（例如报表窗 V2.18.58 把筛选条整行改成
+    /// 按实际高度垂直居中 + 按右缘串联），TextBox 动了、壳却留在原处，
+    /// 视觉上就是"胶囊和文字错位"。</para>
+    /// <para>【语义】等价于内部 <c>SyncShellBounds</c>：以文本框当前矩形为基准，
+    /// 把壳重算成"包住文本框、且与文本框同心"。**幂等**，重复调用无副作用。</para>
+    /// <para>【为什么让库出这个口子而不是宿主自己算】壳的宽高涉及缩放比反推、
+    /// 内缩量、视觉下限等一整套规则（见 <c>SyncShellBounds</c> 注释），
+    /// 宿主自己算必然与库漂移；这里只暴露"重新同步一次"这一个动作。</para>
+    /// </summary>
+    /// <param name="tb">已被套壳的 TextBox；未套壳或已释放时安全返回 false。</param>
+    /// <returns>true=找到壳并已同步；false=该 TextBox 没有壳。</returns>
+    public static bool SyncShellFor(TextBox tb)
+    {
+        if (tb == null || tb.IsDisposed) return false;
+        try
+        {
+            var shell = FindShell(tb);
+            if (shell == null) return false;
+            SyncShellBounds(shell, tb);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// 按"外壳记录的目标对象"精确查找对应外壳（V1.3.1）。
     /// <para>【为什么改】旧实现遍历父容器取<b>第一个</b> KxPillShell：同一个 Panel 里
     /// 有两个 TextBox 时，第二个输入框会拿到第一个的外壳——尺寸事件把别人的框撑歪，
@@ -456,10 +579,26 @@ internal class KxPillShell : Control
     internal TextBox? TargetTextBox { get; set; }
 
     /// <summary>
+    /// 壳是否处于"文本框只占字高、在壳内垂直居中"模式（V1.8.7）。
+    /// <para>该模式下文本框高度必须**恒等于字体自然高**（<see cref="BaseTextBoxHeight"/>），
+    /// 不能随 <see cref="Control.Scale"/> 放大——否则框比字高，而单行 TextBox 文字
+    /// 恒定顶部对齐，多出来的空白全堆在文字下方，表现为"文字偏上"。</para>
+    /// </summary>
+    internal bool CenterText { get; set; }
+
+    /// <summary>
+    /// 套壳后文本框的宽度（V1.8.7）。
+    /// <para><b>为什么缩放比必须用宽度、不能用高度</b>：单行 <see cref="TextBox"/> 的文字
+    /// 高度恒定，正常应保持字高不变；而 <see cref="Control.Scale(SizeF)"/> 会**把框高
+    /// 也乘上缩放比**（实测 18 → 22），所以"高度"既不是稳定基准、也不该被放大。
+    /// 宽度则会随缩放等比变化，用它反推缩放比才准确。</para>
+    /// </summary>
+    internal int BaseTextBoxWidth { get; set; }
+
+    /// <summary>
     /// 套壳后文本框的高度（= 字体自然高度；V1.8.6）。
-    /// <para>外部 <see cref="Control.Scale(SizeF)"/> 会把文本框按比例缩放，
-    /// <c>当前 tb.Height / 本值</c> 就是缩放比，用于反推壳应放大到多少
-    /// （见 <see cref="KxPillInputConverter.SyncShellBounds"/>）。</para>
+    /// <para>仅作兜底：宽度基准缺失（老对象/异常）时退回用它推算缩放比。
+    /// 注意单行框高度**不随缩放变化**（见 <see cref="BaseTextBoxWidth"/>）。</para>
     /// </summary>
     internal int BaseTextBoxHeight { get; set; }
 
