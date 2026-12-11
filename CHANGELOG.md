@@ -1,5 +1,52 @@
 # 版本改动记录
 
+## V1.8.6（2026-12-11）输入框文字垂直居中真正生效（两轮返工：先修壳内居中、再修正"自然高度"取值）
+
+> 来源：IrisVision V2.18.51 用户**第二次**实拍——"还是没有上下居中对齐，你看看账号密码的输入框"。
+> 首轮把文本框缩到"自然高度"并在壳内居中（框与壳上下留白 10/10 已正确），但**文字在文本框
+> 内部仍偏上**：`naturalTextHeight` 取的是 `BorderStyle=FixedSingle` 的 `PreferredHeight`
+> （10pt 雅黑 = **25px**），而单行 TextBox 去掉边框后的文字真实高度 = `PreferredHeight` =
+> `Font.Height` = **18px**。框比字高 7px、文字又**恒定顶部对齐** → 空白全落在下方，
+> 视觉上还是"文字贴上边"。
+
+### 改动范围
+
+- `KxPillInputConverter.ApplyShell`：
+  - 文本框只占**去边框后的真实字高**、在壳内垂直居中；壳保持宿主设计高度（34×scale）；
+  - **`tb.BorderStyle = BorderStyle.None` 上移到取自然高之前**，随后
+    `naturalTextHeight = tb.PreferredHeight`（实测 10pt 雅黑 = 18px = `Font.Height`）；
+  - 居中阈值 `bounds.Height >= naturalTextHeight + 8`：以 None 的 18px 为基准时，
+    普通 25px 单行框（25 < 26）继续走旧几何，否则全工程普通输入框都会被压成 18px
+    文字区（无谓回归）；
+  - 位置按 `(框高 - 文本高) / 2` 居中；多行框（`Multiline=true`，如开发者模式日志区）
+    与 `Dock=Fill` 框显式排除，几何不变；
+  - 壳几何由 `KxPillShell` 的 `BaseTextBoxHeight / BaseHeight / BaseInset` 三个基准 +
+    `s = tb.Height / BaseTextBoxHeight` 反推（`SyncShellBounds`），
+    `UiLayout.FitDialog` 反复缩放幂等、不双重放大（`GetScaledBounds` 仍返回当前 Bounds，
+    壳不参与外部 `Control.Scale`）。
+- `Kaleidoscope.UI.WinForms.csproj` 版本 1.8.5 → 1.8.6。
+
+### 为什么
+
+- **不能只加高框**：单行 TextBox 的文字绘制原点由系统固定，控件变高不会让文字下移；
+  `Padding` / `EM_SETRECT` 对单行框无效（实验坐实）。
+- **不能直接缩壳**：V2.18.49 的"壳高 = 框高 + 4"依赖框被显式加高；框改回自然高度后
+  壳会跟着缩到 29，又回到"输入框太矮"。故壳高固定取宿主设计值，文本框在壳内居中。
+- `PreferredHeight` 是"刚好装下文字"的高度，比它高的部分全部堆在文字下方；
+  FixedSingle 的 25px 含边框与内边距，是"控件自然高"、不是"文字高"，两者混用
+  就会让文本区永远多出 7px 空白。
+
+### 兼容性
+
+- 未加高的普通单行框（≈25px）`centerText=false`，走原几何，逐像素零差异；
+- 多行框与 `Dock=Fill` 框显式排除，几何不变。
+
+### 回归锚点
+
+- IrisVision `.opencode/skills/irisvision-test` 的 `UiProbe` ⑭ 组：
+  壳不缩水（≥ 文本区高 + 8）、文字在壳内上下/左右留白差 ≤2px、
+  **文本区高 ≤ Font.Height+6**（1.25 倍缩放后 22 ≤ 24；首轮口径的 31 会被当场抓出）。
+
 ## V2.7.2（2026-12-10）KxLiquidGlassBar 磨砂层说明修正：透过率由玻璃填充 alpha 决定
 
 > 背景：Sinan v0.1.11 把导航条改成覆盖式悬浮后，发现 V2.7.1 的注释把"磨砂与玻璃填充

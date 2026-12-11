@@ -65,8 +65,10 @@
          全画到左上角），HJVision V4.4.458 标题图标/胶囊错位反哺；
          V1.8.5 = KxTitleBar 通用标题栏控件（0° 横向渐变 + 图标/主副标题 + 可选内置
          系统三键 + 拖动/双击最大化 + 全属性覆盖）；KxDialogChrome 改用该控件；
-         KxThemeTokens.CreateTitleBrush 渐变角度 45°→0°（宽条标题栏右半截断层根治）。 -->
-    <Version>1.8.5</Version>
+         KxThemeTokens.CreateTitleBrush 渐变角度 45°→0°（宽条标题栏右半截断层根治）；
+         V1.8.6 = KxPillInputConverter 输入框文字垂直居中（框只占 BorderStyle=None 的
+         真实字高、在壳内垂直居中，壳保持宿主设计高；修登录框"文字贴顶"二次反馈）。 -->
+    <Version>1.8.6</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
