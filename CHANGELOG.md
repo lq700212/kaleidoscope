@@ -1,5 +1,48 @@
 # 版本改动记录
 
+## V1.9.0（2026-12-12）新增圆形图标按钮族 + 24 网格图标库 + 标题栏三处扩展
+> 来源：IrisVision V2.18.64 —— 用户要求"删掉原生标题栏、改自绘菜单栏，
+> 【登录】【设置】两个文字按钮移到标题栏并改成 icon 按钮，图标要有点击动效，
+> 参考 WPF 版已沉淀的那套；顺便把共用逻辑重新沉淀，减少冗余"。
+### 改动范围
+
+- **新增 `KxIconButton`（WinForms，对标 WPF `Views/KxIconButton.cs`）**
+  - 圆形图标按钮：悬停主色柔光（14%）+ 描边（45%）+ 按下整壳缩 0.92 → 130ms 弹回 +
+    点击涟漪（0.55r→r 扩散淡出）。
+  - 四种语义动效与 WPF 版同名同形：`Spin`（+360°）、`Flip`（-360°）、
+    `Wobble`（-14°→12°→-7°→0，时间节点与 WPF 一致）、`Nod`（0→2.2px→-0.4px→0）。
+  - `ShowMotionArc`（Spin 附 90° 光弧）、`IsNudging`（提醒循环，点一次即停）、
+    `BadgeVisible`（右下角状态圆点，用于"已登录"）、`GlyphColor/HoverGlyphColor/
+    GlowColor/RingColor/RippleColor/BadgeColor` 全部可显式覆盖主题色。
+  - 一个 15ms 的 UI Timer 统一驱动"动效/涟漪/回弹"三条通道；句柄销毁与 Dispose 时停表
+    （不让 Timer 在句柄销毁后继续跑）。
+- **新增 `KxIconGlyph` + `KxIconPaths`（24 网格线性图标）**
+  - 12 个常用图标：User/Gear/Settle/Refresh/Check/Close/Minimize/Maximize/Moon/Sun/Search/Menu；
+  - 只描边（基准 2.0、圆头圆角），`CreateScaled(glyph, box)` 等比缩放并居中；
+    `StrokeWidthFor(size)` 让任意尺寸下线宽视觉一致（最小 1px）；
+  - 内部缓存"24 网格原始路径"，对外返回克隆（调用方 Dispose），不共享可变对象。
+- **`KxTitleBar` 三处扩展（默认值不改，老宿主零影响）**
+  - `HostArea`（FlowLayoutPanel，懒创建）+ `AddHostItem(Control)`：宿主自定义控件区
+    **右对齐排在系统三钮左侧**，标题文字可用宽度自动扣掉它；容器空白处仍可拖窗/双击最大化。
+  - `SystemButtonForeColor` / `SystemButtonHoverColor` / `SystemButtonCloseHoverColor`：
+    浅色标题栏（白/淡蓝）上原来的白色系统钮墨看不见，改由宿主给深色；
+  - `MaximizeToggle`（`Func<Form,bool>`，返回 true=宿主已处理）+ `IsMaximizedProvider`：
+    无边框主窗体不能用 `WindowState.Maximized`（会盖任务栏），由宿主用 `Bounds=工作区`
+    接管，控件只转发点击并按宿主的真实状态画"单矩形/还原双矩形"。
+### 为什么
+
+- **图标按钮必须自绘**：原生 Button 的焦点虚线框、系统绘制边缘 Region 裁不掉；
+  字体图标在不同机器字形不全、粗细不一、没法做几何动效（与 WPF 版同一结论）。
+- **"动效绑定在控件里"**：WPF 版 2026-11-30 实机踩过"刷新按钮点了什么也没发生"——
+  动效靠 EventTrigger 外部挂、命令与动效会脱节。本版沿用"OnClick 里统一播放"。
+- **标题栏三处扩展都做成可选**：KxTitleBar 是弹窗标题栏的公共件（HJVision 等在用），
+  不配新属性时行为与 V1.8.8 逐像素一致。
+### 回归锚点
+
+- IrisVision `.opencode/skills/irisvision-test`：`TestRunner` ㉚ 组（图标路径几何 11 条）、
+  `UiProbe` ⑯ 组（图标/按钮/标题栏 21 条）、`smoke.ps1`（无系统标题栏 + 启动铺满工作区 +
+  点自绘最大化钮变窗口化 + 再点回全屏）。
+
 ## V1.8.8（2026-12-11）新增 `KxPillInputConverter.SyncShellFor(TextBox)`：宿主重摆输入框后手动同步外壳
 
 > 来源：IrisVision V2.18.58 报表窗筛选条改造。宿主把整行控件改成"按实际高度垂直居中 +

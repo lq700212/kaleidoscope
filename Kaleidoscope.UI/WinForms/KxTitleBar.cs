@@ -139,6 +139,35 @@ public sealed class KxTitleBar : Control
     private int _systemButtonWidth = DefaultSystemButtonWidth;
     private int _hotButton = -1;               // -1=无，0=最小化，1=最大化，2=关闭
 
+    // ================= V1.9.0：宿主控件区 / 钮墨色 / 最大化策略 =================
+    // 【为什么是这三块】IrisVision V2.18.64 把主窗体改成无边框自绘标题栏后提出：
+    //   ① 标题栏右侧要能塞宿主自己的图标按钮（登录/设置），且排在系统三钮左侧；
+    //   ② 浅色标题栏上白色系统钮墨"看不见"，必须允许宿主给深色墨；
+    //   ③ 无边框主窗体的"最大化"不能用 WindowState（会盖任务栏），
+    //      必须由宿主用 Bounds=工作区接管，控件只负责转发点击。
+    // 三者都做成"可选"：不配 = 与 V1.8.8 行为逐像素一致（弹窗标题栏零影响）。
+
+    /// <summary>宿主自定义控件容器（右对齐，紧贴系统钮左侧）。懒创建。</summary>
+    private FlowLayoutPanel? _hostArea;
+
+    /// <summary>系统钮墨色；null = 原口径（235,255,255,255 近白，适配深色渐变标题栏）。</summary>
+    private Color? _sysForeColor;
+
+    /// <summary>最小化/最大化钮悬停底色；null = 原口径（白色 30% 透明）。</summary>
+    private Color? _sysHoverColor;
+
+    /// <summary>关闭钮悬停底色；null = <see cref="KxToken.CloseHover"/>。</summary>
+    private Color? _sysCloseHoverColor;
+
+    /// <summary>最大化/还原的宿主策略；返回 true 表示宿主已处理（不再走 WindowState）。</summary>
+    private Func<Form, bool>? _maximizeToggle;
+
+    /// <summary>宿主当前的"已最大化"状态（无边框窗口不在 WindowState 里体现）；null = 读 WindowState。</summary>
+    private Func<bool>? _isMaximizedProvider;
+
+    /// <summary>宿主控件区布局防重入（改子控件 Bounds 会再触发 OnLayout）。</summary>
+    private bool _layingOutHost;
+
     // ================= 交互 =================
 
     private bool _allowDragMove = true;
@@ -454,8 +483,191 @@ public sealed class KxTitleBar : Control
             int v = Math.Max(20, value);
             if (_systemButtonWidth == v) return;
             _systemButtonWidth = v;
+            LayoutHostArea();
             Invalidate();
         }
+    }
+
+    /// <summary>
+    /// 系统钮墨色（线条颜色）。null（默认）= 近白 235,255,255,255（深色渐变标题栏口径）。
+    /// <para>V1.9.0：浅色标题栏（如主界面白/淡蓝标题栏）必须显式给深色，否则三钮看不见。</para>
+    /// </summary>
+    public Color? SystemButtonForeColor
+    {
+        get { return _sysForeColor; }
+        set
+        {
+            if (_sysForeColor == value) return;
+            _sysForeColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 最小化/最大化钮的悬停底色。null（默认）= 白色 30% 透明。
+    /// <para>浅色标题栏建议传品牌蓝的极淡底（如 24,52,152,219）。</para>
+    /// </summary>
+    public Color? SystemButtonHoverColor
+    {
+        get { return _sysHoverColor; }
+        set
+        {
+            if (_sysHoverColor == value) return;
+            _sysHoverColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>关闭钮悬停底色。null（默认）= <see cref="KxToken.CloseHover"/>（系统红）。</summary>
+    public Color? SystemButtonCloseHoverColor
+    {
+        get { return _sysCloseHoverColor; }
+        set
+        {
+            if (_sysCloseHoverColor == value) return;
+            _sysCloseHoverColor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 最大化/还原策略：点最大化钮、双击标题空白区都会先问它。
+    /// <para>返回 true = 宿主已处理（不透明窗口的宿主用 <c>Bounds = 工作区</c> 接管）；
+    /// 返回 false 或未设置 = 走控件默认的 <see cref="Form.WindowState"/> 切换。</para>
+    /// <para>【无边框主窗体必设】裸 <c>WindowState.Maximized</c> 会盖住任务栏、
+    /// 自绘标题栏出屏（AGENTS 屏幕适配红线）。</para>
+    /// </summary>
+    public Func<Form, bool>? MaximizeToggle
+    {
+        get { return _maximizeToggle; }
+        set { _maximizeToggle = value; }
+    }
+
+    /// <summary>
+    /// 当前是否处于最大化状态（决定最大化钮画"单矩形"还是"还原双矩形"）。
+    /// <para>null（默认）= 读 <see cref="Form.WindowState"/>；无边框主窗体必须传自己的状态字段。</para>
+    /// </summary>
+    public Func<bool>? IsMaximizedProvider
+    {
+        get { return _isMaximizedProvider; }
+        set { _isMaximizedProvider = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 宿主自定义控件区（懒创建的横向容器，右对齐排在系统钮左侧）。
+    /// <para>用法：往 <c>titleBar.HostArea.Controls</c> 里 Add 自己的按钮，或调
+    /// <see cref="AddHostItem"/> 由控件统一设外边距。宿主负责每个子控件的 Size。</para>
+    /// </summary>
+    public FlowLayoutPanel HostArea
+    {
+        get
+        {
+            EnsureHostArea();
+            return _hostArea!;
+        }
+    }
+
+    /// <summary>
+    /// 把一个控件加入标题栏右侧（系统钮左边），并统一设 4px 左外边距。
+    /// <para>高度取控件自身 Size，垂直居中由容器负责；横向按加入顺序从左往右排。</para>
+    /// </summary>
+    public void AddHostItem(Control item)
+    {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        EnsureHostArea();
+        // 每次加入都按当前 DPI 重算外边距（宿主可能先建 bar、后跨屏）。
+        int gap = (int)Math.Round(4 * DpiScale);
+        item.Margin = new Padding(gap, 0, 0, 0);
+        _hostArea!.Controls.Add(item);
+        LayoutHostArea();
+    }
+
+    /// <summary>
+    /// 懒创建宿主控件区：透明感靠"与渐变尾色同色"模拟（WinForms 的 Transparent
+    /// 是父控件背景色模拟，不读父自绘内容），故 BackColor 跟 <see cref="KxTitleBar.BackColor"/>。
+    /// </summary>
+    private void EnsureHostArea()
+    {
+        if (_hostArea != null) return;
+        _hostArea = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoSize = false,
+            AutoScroll = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            TabStop = false,
+            BackColor = BackColor,
+        };
+        // 空白区仍要能拖窗：容器自己不吃鼠标事件，转交标题栏的统一拖拽入口。
+        _hostArea.MouseDown += OnHostAreaMouseDown;
+        _hostArea.MouseDoubleClick += OnHostAreaMouseDoubleClick;
+        Controls.Add(_hostArea);
+    }
+
+    /// <summary>宿主控件区空白处按下：走与标题栏一致的拖窗逻辑。</summary>
+    private void OnHostAreaMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left)
+            DragHostWindow(e.Button);
+    }
+
+    /// <summary>宿主控件区空白处双击：与标题栏一致地最大化/还原。</summary>
+    private void OnHostAreaMouseDoubleClick(object? sender, MouseEventArgs e)
+    {
+        if (!_allowDoubleClickMaximize) return;
+        Form? form = FindForm();
+        if (form == null) return;
+        ToggleMaximize(form);
+    }
+
+    /// <summary>
+    /// 摆放宿主控件区：宽度 = 子控件宽 + 外边距之和，高度 = 栏高 - 上下各 6px，
+    /// 位置 = 系统钮左缘再往左留 8px。防重入（改 Bounds 会再触发 OnLayout）。
+    /// </summary>
+    private void LayoutHostArea()
+    {
+        if (_hostArea == null || _layingOutHost) return;
+        _layingOutHost = true;
+        try
+        {
+            int padV = (int)Math.Round(6 * DpiScale);
+            int gap = (int)Math.Round(8 * DpiScale);
+            int h = Math.Max(1, Height - padV * 2);
+
+            int w = 0;
+            int maxChildH = 0;
+            foreach (Control c in _hostArea.Controls)
+            {
+                if (!c.Visible) continue;
+                w += c.Width + c.Margin.Horizontal;
+                maxChildH = Math.Max(maxChildH, c.Height);
+            }
+
+            // 子控件比栏高还高时，容器按子控件高撑开并整体居中（不裁按钮）。
+            if (maxChildH > h) h = maxChildH;
+            int top = Math.Max(0, (Height - h) / 2);
+            int left = Width - ScaledSystemButtonAreaWidth - gap - w;
+            _hostArea.SetBounds(Math.Max(0, left), top, Math.Max(0, w), h);
+        }
+        catch
+        {
+            // 布局失败不影响按钮存在：下一次 OnLayout 会再算。
+        }
+        finally
+        {
+            _layingOutHost = false;
+        }
+    }
+
+    /// <summary>
+    /// 布局回调：标题栏尺寸变化（DPI/窗口缩放）时重摆宿主控件区。
+    /// </summary>
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        LayoutHostArea();
     }
 
     // =====================================================================
@@ -646,6 +858,7 @@ public sealed class KxTitleBar : Control
             if (Math.Abs(_scaleOverride - v) < 0.0001f) return;
             _scaleOverride = v;
             ApplyAutoHeight();
+            LayoutHostArea();     // V1.9.0：宿主控件区的 6/8/4px 间距都按 DPI 算，换 DPI 要重摆
             Invalidate();
         }
     }
@@ -814,8 +1027,12 @@ public sealed class KxTitleBar : Control
 
             // ---- 4. 主标题 + 副标题 ----
             int sysWidth = ScaledSystemButtonAreaWidth;
+            // V1.9.0：文字可用右界还要扣掉"宿主控件区"（否则标题/副标题会被图标按钮压住）。
+            int hostWidth = _hostArea != null && _hostArea.Visible
+                ? _hostArea.Width + (int)Math.Round(8 * scale)
+                : 0;
             int titleRight = Math.Max(textX + 10,
-                area.Width - sysWidth - (int)Math.Round(_rightInset * scale));
+                area.Width - sysWidth - hostWidth - (int)Math.Round(_rightInset * scale));
 
             string title = ResolveTitle();
             Font titleFont = GetTitleFont();
@@ -1032,14 +1249,15 @@ public sealed class KxTitleBar : Control
     {
         if (hot)
         {
+            // V1.9.0：三个颜色全部可被宿主覆盖（浅色标题栏上原来的白色悬停底几乎看不见）。
             Color hover = kind == SysButtonKind.Close
-                ? KxThemeTokens.Get(KxToken.CloseHover)
-                : Color.FromArgb(30, 255, 255, 255);
+                ? (_sysCloseHoverColor ?? KxThemeTokens.Get(KxToken.CloseHover))
+                : (_sysHoverColor ?? Color.FromArgb(30, 255, 255, 255));
             using (SolidBrush b = new SolidBrush(hover))
                 g.FillRectangle(b, r);
         }
 
-        Color ink = Color.FromArgb(235, 255, 255, 255);
+        Color ink = _sysForeColor ?? Color.FromArgb(235, 255, 255, 255);
         float cx = r.Left + r.Width / 2f;
         float cy = r.Top + r.Height / 2f;
         float s = Math.Max(4f, Math.Min(6f, r.Height / 7f));
@@ -1056,13 +1274,8 @@ public sealed class KxTitleBar : Control
                     break;
                 default:
                     // 宿主已最大化 → 画"还原"双矩形；否则画单矩形。
-                    bool maximized = false;
-                    try
-                    {
-                        Form? form = FindForm();
-                        maximized = form != null && form.WindowState == FormWindowState.Maximized;
-                    }
-                    catch { }
+                    // V1.9.0：无边框主窗体的最大化不体现在 WindowState 上，故优先问宿主。
+                    bool maximized = IsFormMaximized();
                     if (maximized)
                     {
                         g.DrawRectangle(pen, cx - s + 1.5f, cy - s + 1.5f, s * 2 - 1f, s * 2 - 1f);
@@ -1124,14 +1337,24 @@ public sealed class KxTitleBar : Control
         }
 
         if (_allowDragMove)
+            DragHostWindow(e.Button);
+    }
+
+    /// <summary>
+    /// 以系统标题栏的手感拖动窗口（ReleaseCapture + WM_NCLBUTTONDOWN/HTCAPTION）。
+    /// <para>V1.9.0 抽成公共入口：标题栏本体与"宿主控件区空白处"共用一套，避免两处各写一遍。</para>
+    /// </summary>
+    private void DragHostWindow(MouseButtons button)
+    {
+        if (button != MouseButtons.Left || !_allowDragMove) return;
+        Form? form = FindForm();
+        if (form == null) return;
+        try
         {
-            try
-            {
-                ReleaseCapture();
-                SendMessage(form.Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
-            }
-            catch { /* 拖窗失败不影响按钮功能 */ }
+            ReleaseCapture();
+            SendMessage(form.Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
         }
+        catch { /* 拖窗失败不影响按钮功能 */ }
     }
 
     /// <summary>双击空白标题区切换最大化/还原。</summary>
@@ -1146,12 +1369,20 @@ public sealed class KxTitleBar : Control
         ToggleMaximize(form);
     }
 
-    /// <summary>最大化 ↔ 还原切换（最大化受 Form.MaximizeBox 约束）。</summary>
-    private static void ToggleMaximize(Form form)
+    /// <summary>最大化 ↔ 还原切换（宿主策略优先，其次 WindowState；最大化作受 Form.MaximizeBox 约束）。</summary>
+    private void ToggleMaximize(Form form)
     {
         try
         {
-            if (form.WindowState == FormWindowState.Maximized)
+            // V1.9.0：宿主接管优先。无边框主窗体必须走 Bounds=工作区——
+            // 裸 WindowState.Maximized 会盖住任务栏、把自绘标题栏顶出屏幕（AGENTS 屏幕适配红线）。
+            if (_maximizeToggle != null && _maximizeToggle(form))
+            {
+                Invalidate();   // 最大化钮线条（单矩形 ↔ 还原双矩形）立刻切换
+                return;
+            }
+
+            if (IsFormMaximized())
             {
                 form.WindowState = FormWindowState.Normal;
             }
@@ -1160,8 +1391,25 @@ public sealed class KxTitleBar : Control
                 if (!form.MaximizeBox) return;
                 form.WindowState = FormWindowState.Maximized;
             }
+            Invalidate();
         }
         catch { }
+    }
+
+    /// <summary>
+    /// 当前窗口是否处于最大化（宿主状态优先，其次 WindowState）。
+    /// <para>无边框主窗体恒为 Normal，必须靠 <see cref="IsMaximizedProvider"/> 告诉控件真实状态，
+    /// 否则最大化钮永远画"单矩形"、用户以为没生效。</para>
+    /// </summary>
+    private bool IsFormMaximized()
+    {
+        try
+        {
+            if (_isMaximizedProvider != null) return _isMaximizedProvider();
+            Form? form = FindForm();
+            return form != null && form.WindowState == FormWindowState.Maximized;
+        }
+        catch { return false; }
     }
 
     // =====================================================================
@@ -1245,6 +1493,9 @@ public sealed class KxTitleBar : Control
             Color from, to;
             ResolveGradient(out from, out to);
             if (BackColor != to) BackColor = to;
+            // V1.9.0：宿主控件区靠"同色"模拟透明（WinForms 的 Transparent 只认父背景色）。
+            if (_hostArea != null && _hostArea.BackColor != BackColor)
+                _hostArea.BackColor = BackColor;
         }
         catch { }
     }

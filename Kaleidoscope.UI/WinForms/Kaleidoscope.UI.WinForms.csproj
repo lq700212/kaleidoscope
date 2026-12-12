@@ -73,8 +73,13 @@
          绝不套壳表格/列表内部编辑框 + KxPillButton 铺父色修边缘杂色 +
          KxFrostDialog.FrostOverlayEnabled 全屏遮罩开关（默认 true）；
          V1.8.8 = KxPillInputConverter.SyncShellFor(TextBox)：宿主重摆输入框后手动
-         同步外壳（壳平时只在 TextBox.Resize 时跟，位置变了不会自己跟）。 -->
-    <Version>1.8.8</Version>
+         同步外壳（壳平时只在 TextBox.Resize 时跟，位置变了不会自己跟）；
+          V1.9.0 = KxIconButton 圆形图标按钮（对标 WPF 版：Spin/Wobble/Flip/Nod 语义动效 +
+          涟漪 + 按压回弹 + 悬停柔光/描边 + Badge 状态点 + IsNudging 提醒循环）+
+          KxIconGlyph/KxIconPaths 24 网格线性图标库（User/Gear/Settle 等 12 个）+
+          KxTitleBar 三处扩展（HostArea 宿主控件区右对齐 / 系统钮墨色可配 /
+          MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）。 -->
+    <Version>1.9.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
