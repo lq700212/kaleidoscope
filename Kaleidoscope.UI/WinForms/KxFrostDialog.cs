@@ -161,14 +161,22 @@ public static class KxFrostDialog
             return dialog.ShowDialog(owner);
         }
 
-        Screen screen = ResolveScreen(owner);
+        // 【V1.10.5：覆盖范围按"整个应用"算，不按"上一级弹窗"算】
+        // 多级弹窗（主窗 → 设置窗 → 图片存储结构窗）里，二级弹窗的 owner 是一级弹窗，
+        // 只按它算覆盖矩形会得到"中间一块模糊、四周清晰"（IrisVision V2.18.73 用户实拍）。
+        // 这里沿 Owner 链上溯到最外层主窗体，遮罩覆盖整个应用窗口；
+        // 链异常时 ResolveHostForm 会退回直接宿主，保持 V1.10.4 及以前的行为。
+        Form? hostForm = ResolveHostForm(owner);
+        IWin32Window? coverSource = (IWin32Window?)hostForm ?? owner;
+
+        Screen screen = ResolveScreen(coverSource);
         Rectangle screenBounds = screen.Bounds;
 
         // 【V1.10.3：只覆盖本应用区域，不再全屏】全屏 TopMost 遮罩会压住任务栏和
-        // 其它应用（用户点不出去、微信截图拿不到焦点）。这里按 owner 窗口矩形 +
+        // 其它应用（用户点不出去、微信截图拿不到焦点）。这里按宿主窗口矩形 +
         // 弹窗居中后的并集算出"真正需要模糊的区域"；算不出来（owner 不是 Form/Control）
         // 才退回全屏 + 置顶的旧行为。
-        Rectangle coverBounds = ResolveCoverBounds(owner, dialog, screenBounds);
+        Rectangle coverBounds = ResolveCoverBounds(coverSource, dialog, screenBounds);
         bool fullScreenFallback = coverBounds.IsEmpty;
         if (fullScreenFallback)
         {
@@ -192,7 +200,8 @@ public static class KxFrostDialog
         {
             // Owner 必须在 Show() 之前设（显示后再改 owner 会走重设路径、闪一下）。
             // 句柄未建/已释放的宿主一律跳过，绝不把遮罩挂到半死的窗口上。
-            Form? hostForm = owner as Form ?? (owner as Control)?.FindForm();
+            // V1.10.5 起 hostForm 是"上溯后的最外层主窗"（见方法开头），
+            // 这样多级弹窗的遮罩也统一归主窗名下。
             if (hostForm != null && !hostForm.IsDisposed && hostForm.IsHandleCreated)
             {
                 overlay.Owner = hostForm;
@@ -242,6 +251,25 @@ public static class KxFrostDialog
                 try { overlay.Close(); } catch { }
             }
         }
+    }
+
+    /// <summary>
+    /// 解析"遮罩该覆盖哪个窗口"的宿主窗体（V1.10.5）。
+    /// <para>第一步与 V1.10.4 相同：Form 直接用、普通控件向上找所属窗体；
+    /// 第二步新增——沿 Owner 链上溯到最外层主窗体（<see cref="KxFrostForm.ResolveRootForm"/>），
+    /// 让多级弹窗的遮罩覆盖整个应用窗口，而不是只糊住上一级弹窗那一块。</para>
+    /// <para>返回 null 表示拿不到任何窗体（调用方退回全屏旧行为）；链末端的遮罩窗
+    /// 会被识别为"不可信"，此时退回直接宿主，保持旧版本行为，绝不拿遮罩坐标算覆盖区域。</para>
+    /// </summary>
+    private static Form? ResolveHostForm(IWin32Window? owner)
+    {
+        Form? direct = owner as Form ?? (owner as Control)?.FindForm();
+        if (direct == null)
+        {
+            return null;
+        }
+
+        return KxFrostForm.ResolveRootForm(direct) ?? direct;
     }
 
     /// <summary>

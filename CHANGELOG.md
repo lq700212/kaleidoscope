@@ -1,5 +1,37 @@
 # 版本改动记录
 
+## V1.10.5（2026-12-12）多级弹窗毛玻璃覆盖整个应用窗口（Owner 链上溯）
+
+> 来源：IrisVision V2.18.73 —— 用户实拍"设置 → 图片存储结构"二级弹窗打开时，
+> 毛玻璃只糊住中间一块、右侧整片留白。V1.10.3 的"遮罩只盖宿主 ∪ 弹窗矩形"方向是对的，
+> 但**宿主取错了层级**：二级弹窗的 `Owner` 是上一级弹窗（再往外才是遮罩/主窗）。
+
+### 改动范围
+
+- **WinForms `KxFrostForm` 新增公共静态 `ResolveRootForm(Form? form)`**
+  - 沿 `Form.Owner` 链上溯到最外层应用主窗体（32 层上限防 Owner 环）；
+  - 真实链：`主窗 ← 遮罩A ← 设置窗 ← 遮罩B ← 二级弹窗`，上溯穿两层遮罩落在主窗；
+  - **末端落在 `KxFrostForm` 遮罩上时返回 `null`**：说明主窗句柄未建/已释放、遮罩没挂上 owner，
+    它可能正停在 `OffscreenOffset`（-32000）离场哨兵位——调用方遇到 `null` 必须退回
+    "按传入宿主原样计算"，**绝不能拿遮罩坐标当覆盖区域**（会得到屏幕外怪矩形）；
+  - 入参 `null` 返回 `null`，不抛异常。
+- **WinForms `KxFrostDialog` 新增私有静态 `ResolveHostForm(IWin32Window? owner)`**
+  - 先按既有口径解析直接宿主（`owner as Form ?? (owner as Control)?.FindForm()`，
+    该字符串是宿主回归探针的反射锚点，不能删/改写），再调 `ResolveRootForm` 上溯；
+  - `ResolveScreen` / `ResolveCoverBounds(coverSource, …)` / `overlay.Owner` 全部改用上溯后的
+    `hostForm`；上溯返回 `null` 时退回直接宿主，行为与 V1.10.4 及以前一致；
+  - `ResolveCoverBounds` 方法签名与内部逻辑**未动**（仍是宿主回归探针的反射锚点）。
+- 宿主 `IrisVision` 侧：`PointWheelForm`（自己算覆盖矩形的全屏毛玻璃弹窗）同步上溯；
+  其余弹窗走 `KxFrostDialog.ShowDialog` 自动获得修复，窗体零改动。
+
+### 为什么 / 优化点
+
+- 毛玻璃的用户心智是"把整个软件压暗、聚焦当前对话框"；只糊一级弹窗那一小块，
+  视觉上像遮罩破了，用户第一反应是"软件显示异常"而不是"弹窗打开中"；
+- 上溯放在库层而不是每个宿主窗体里各写一遍：入口统一（`ShowDialog` 只有一个），
+  新弹窗天然正确，不会因为某窗体忘了上溯而复发；
+- 纯静态函数，无 UI 依赖，可被宿主探针直接测试（真实模态 `ShowDialog` 在无桌面会话下跑不了）。
+
 ## V1.10.4 / WPF V2.7.4（2026-12-12）弹窗不占任务栏 + 切回应用弹窗回前台（跨栈共享窗口策略）
 
 > 来源：IrisVision V2.18.70 —— 用户实诉"弹窗打开时任务栏多一个图标"、

@@ -335,6 +335,52 @@ public class KxFrostForm : Form
         }
     }
 
+    /// <summary>
+    /// 沿 <see cref="Form.Owner"/> 链把窗体上溯到最外层的应用主窗体（V1.10.5）。
+    /// <para><b>为什么需要这个方法</b>：多级弹窗打开时，二级弹窗的 owner 是"一级弹窗"
+    /// （更准确地说，是它下面那层毛玻璃遮罩）。如果直接拿这个宿主算覆盖矩形，
+    /// 遮罩只会糊住一级弹窗那一小块，主窗体其余部分保持清晰——IrisVision V2.18.73
+    /// 用户实拍"设置 → 图片存储结构窗"只有中间一块被模糊、四周整片留白，
+    /// 就是这条链路造成的。</para>
+    /// <para><b>实际的 Owner 链</b>：主窗 → (遮罩A) → 设置窗 → (遮罩B) → 二级弹窗。
+    /// 沿 Owner 逐层上溯：二级弹窗.Owner = 遮罩B → 遮罩B.Owner = 设置窗 →
+    /// 设置窗.Owner = 遮罩A → 遮罩A.Owner = 主窗 → 主窗.Owner = null（终点）。
+    /// 于是覆盖矩形 = 整个应用窗口，而不是某一级弹窗的局部。</para>
+    /// <para><b>返回 null 的含义</b>：链不可信——入参为空，或末端停在本库遮罩窗上
+    /// （说明主窗句柄未建/已释放，遮罩没挂上 owner；此时遮罩可能正停在
+    /// <see cref="OffscreenOffset"/> 离场哨兵坐标）。调用方遇到 null 必须退回
+    /// "按传入宿主原样计算"的旧口径，<b>绝不能拿遮罩坐标当覆盖区域</b>。</para>
+    /// </summary>
+    /// <param name="form">起始窗体（可为 null）。</param>
+    public static Form? ResolveRootForm(Form? form)
+    {
+        if (form == null)
+        {
+            return null;
+        }
+
+        Form current = form;
+        // 防御 Owner 环：正常不会出现，上限 32 层足够覆盖任何现实调用深度。
+        for (int guard = 0; guard < 32; guard++)
+        {
+            Form? next = current.Owner;
+            if (next == null || next.IsDisposed)
+            {
+                break;
+            }
+            current = next;
+        }
+
+        // 末端是遮罩窗本身 = 主窗没挂上（KxFrostDialog 只在宿主句柄已建时设 Owner）。
+        // 遮罩可能正停在屏幕外哨兵位，拿它算覆盖矩形会得到屏幕外的怪矩形。
+        if (current is KxFrostForm)
+        {
+            return null;
+        }
+
+        return current;
+    }
+
     private void SetCoverOwner(Control? control)
     {
         if (ReferenceEquals(_coverOwner, control))
