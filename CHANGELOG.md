@@ -1,5 +1,78 @@
 # 版本改动记录
 
+## V1.10.4 / WPF V2.7.4（2026-12-12）弹窗不占任务栏 + 切回应用弹窗回前台（跨栈共享窗口策略）
+
+> 来源：IrisVision V2.18.70 —— 用户实诉"弹窗打开时任务栏多一个图标"、
+> "从别的软件切回来，弹窗不在前台了"。两条问题在 WinForms / WPF 是同一套语义，
+> 过去只能各写一份（`ResolveCoverBounds` 就只存在于 WinForms 侧）。
+
+### 改动范围
+
+- **新增 `Kaleidoscope.UI/Shared/KxDialogWindowPolicy.cs`（两栈链接同一份源文件）**
+  - 零 UI 框架依赖（不引 `System.Drawing` / `System.Windows` / `System.Windows.Forms`），
+    与 `Shared/KxFrostCore.cs`、`Shared/KxIconButtonCore.cs` 同范式；
+  - `KxDialogStartPosition`：`Default`（按 owner 居中，无 owner 退回屏幕居中）/ `Manual` /
+    `CenterScreen` / `CenterOwner`，两栈的定位枚举都映射到它；
+  - `KxRect`：整数四元组 + `Right`/`Bottom`/`IsEmpty`/`Empty`、`Union`（任一为空直接返回另一个，
+    不把原点算进并集）、`Intersect`（不重叠/相邻边返回 `Empty`）、`CenteredIn`；
+  - 常量：`DialogShowsInTaskbar = false`（任务栏只留主窗）、`OffscreenOffset = -32000`
+    （最小化离场哨兵，从 `KxFrostForm` 下沉）；
+  - 纯函数：`ResolveDialogBounds`（宽高 ≤0 钳为 1）、`ResolveCoverBounds`（owner ∪ 弹窗 → 夹进
+    屏幕，算不出返回 `Empty`）、`ResolveOverlayBounds`（最小化移屏幕外、尺寸不变）。
+- **WinForms `KxFrostDialog`**
+  - 正常路径与 `FrostOverlayEnabled=false` 早退路径都给弹窗设
+    `ShowInTaskbar = KxDialogWindowPolicy.DialogShowsInTaskbar`；
+  - **遮罩挂宿主 Form 当 owner**（`owner as Form ?? (owner as Control)?.FindForm()`，
+    句柄未建/已释放跳过）——owned window 语义让"切回主窗时遮罩及其上的模态弹窗回前台"，不靠 TopMost；
+  - `ResolveCoverBounds` / `SyncOverlayBounds` 的几何改调共享层纯函数，本类只留
+    `Rectangle ↔ KxRect` 转换与 `FormStartPosition` 枚举映射（方法保留为探针反射锚点）。
+- **WinForms `KxFrostForm`**：屏幕外哨兵改引用 `KxDialogWindowPolicy.OffscreenOffset`（数值不变）。
+- **WPF `KxShellDefaults`**
+  - `ShowInTaskbar` 缺省值改为 `KxDialogWindowPolicy.DialogShowsInTaskbar`（弹窗不进任务栏）；
+    HJVision 原本显式 false 行为零变化，CureLine 从"进任务栏"变为"只留主窗"；
+  - 新增 `AttachDialogOwner`（缺省 `true`）：弹窗创建时自动挂到 `Application.Current.MainWindow`。
+- **WPF `ChromeDialogWindow`**：构造末尾调 `AttachOwnerToMainWindow()`——仅在 `Owner == null` 时补挂
+  （宿主显式指定的 owner 优先），MainWindow 就是自己/尚未 Loaded/无 Application 时静默跳过。
+  主窗 `ChromeBorderlessWindow` 不改。
+
+### 为什么 / 优化点
+
+- 任务栏是"应用级"入口：弹窗各占一个图标会抢焦点位，用户切回应用时点哪个都可能只露出半个界面；
+- 弹窗"回前台"用 owned window 语义而不是 TopMost——TopMost 会压住任务栏/其它应用、
+  截图工具拿不到焦点（V1.10.3 刚修过的问题）；
+- 几何与常量收口到共享层，两栈不会漂移；纯函数可在无桌面会话语境直测（模态 `ShowDialog`
+  在探针里跑不了）；
+- 默认值只影响"缺省口径"，平台侧仍可显式覆盖（除 `DialogShowsInTaskbar` 常量外，
+  通过控件/窗体属性覆盖即可），极罕见的"弹窗要独立进任务栏"宿主不受阻。
+
+## V1.10.3（2026-12-12）毛玻璃遮罩支持"只覆盖宿主应用区域"（不再全屏置顶）
+
+> 来源：IrisVision V2.18.69 —— 用户实诉"打开弹窗后切不到其它应用、微信截图拿不到焦点"。
+> 根因 = 遮罩恒为全屏 + TopMost，把任务栏与其它程序一起压在下面。
+
+### 改动范围
+
+- **`KxFrostForm` 新增两个覆盖范围入口（默认 null = 保持全屏旧行为）**：
+  - `CoverOwner`：遮罩跟随指定 `Form`/`Control` 的屏幕矩形（窗体用 `Bounds`、普通控件用
+    `RectangleToScreen(ClientRectangle)`），订阅 `LocationChanged/SizeChanged` 自动同步；
+    宿主最小化时移到屏幕外（不能 `Hide`——owner 隐藏会连带隐藏模态弹窗）；
+  - `CoverBounds`：调用方直接给屏幕矩形（用于"宿主窗口 ∪ 弹窗内容区"这类并集，防止内容区
+    比宿主窗口大时被裁）；两个入口互斥，设置后**自动 `TopMost=false`**；
+  - `OnShown` 在截图前再同步一次宿主矩形；`Dispose` 退订事件，防宿主比遮罩活得久时泄漏。
+- **`KxFrostDialog.ShowDialog` 改为按覆盖区域垫遮罩**：
+  - 新增纯函数 `ResolveCoverBounds(owner, dialog, screenBounds)` = owner 窗口矩形 ∪ 弹窗按
+    `StartPosition` 算出的最终矩形，夹进屏幕；owner 为空/不是控件时返回 `Empty` 并退回
+    全屏 + TopMost 旧行为；
+  - 删除 `dialog.TopMost = true` 与其恢复逻辑（owned window 天然在遮罩上，置顶会挡别人）；
+  - `SyncOverlayBounds` 的"正常状态矩形"参数由整屏改为覆盖矩形，最小化仍移到屏幕外。
+- **`FrostOverlay` 构造改为接收 `(coverBounds, topMost, options)`**：只有退回全屏时才置顶。
+
+### 为什么 / 优化点
+
+- 背景模糊只作用于本应用窗口，任务栏/其它程序/截图工具完全不受影响；
+- 全屏截图变为应用区域截图，`TryCreateBackdrop` 工作量随区域缩小（大屏更明显）；
+- 默认 null 路径逐字节保持旧行为，其它宿主（含回归探针）零改动。
+
 ## V1.10.2（2026-12-12）`KxIconButton` 动效内核跨栈下沉（WinForms + WPF 共用一份源文件）
 
 > 来源：IrisVision V2.18.67 —— 用户要求"WPF 与 WinForms 两份 `KxIconButton` 的重复逻辑

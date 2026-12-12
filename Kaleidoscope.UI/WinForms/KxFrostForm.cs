@@ -1,12 +1,13 @@
 // =========================================================================
-// KxFrostForm：全屏毛玻璃遮罩弹窗基类（V1.8.0 新增，IrisVision V2.18.40 反哺）
+// KxFrostForm：毛玻璃遮罩弹窗基类（V1.8.0 新增，IrisVision V2.18.40 反哺；
+//               V1.10.3 起覆盖范围可收窄到"宿主应用区域"，不再恒为全屏）
 //
 // 【干什么】
-//   继承本类即可得到一个"**整块屏幕被毛玻璃糊掉、内容浮在屏幕中央**"的模态弹窗，
+//   继承本类即可得到一个"**背景被毛玻璃糊掉、内容浮在中央**"的模态弹窗，
 //   不用再自己写截屏 / 模糊 / 背景绘制 / 淡入淡出：
 //
 //   ╔═══════════════════════════════════════════════════════════════╗
-//   ║ 全屏窗口（无边框 + TopMost + 不可缩放）：背景 = 整屏毛玻璃    ║
+//   ║ 遮罩窗口（无边框 + 不可缩放）：默认整屏毛玻璃；也可只糊宿主区域 ║
 //   ║ 底下界面（主窗/设置窗/任务栏）糊成磨砂玻璃：看得出结构、读不出字 ║
 //   ║                                                               ║
 //   ║                  ┌───────────────────────────┐                ║
@@ -16,17 +17,28 @@
 //   ║                                                               ║
 //   ╚═══════════════════════════════════════════════════════════════╝
 //
+// 【【V1.10.3 重要】默认全屏 + TopMost，但宿主应尽量收窄覆盖范围】
+//   全屏 TopMost 遮罩会压住任务栏和其它应用：用户点任务栏/Alt+Tab 切不出去，
+//   微信截图等外部工具也拿不到焦点（IrisVision V2.18.69 用户实诉）。
+//   两个入口：
+//     ① `CoverOwner = 某个 Form/Control`：遮罩跟随该控件所在窗口矩形，TopMost 自动关；
+//     ② `CoverBounds = 屏幕矩形`：调用方自己算（如"宿主窗口 ∪ 弹窗内容区"，防止内容
+//        比宿主窗口大时被裁），同样自动关 TopMost。
+//   两者都不设时保持历史全屏行为（回归探针/其它宿主零影响）。
+//
 // 【与 KxFrostDialog 的分工（V1.8.0 两个入口，别写重）】
-//   ① 本类（KxFrostForm）：**新弹窗从零写**时继承它，全屏遮罩 + 子类自绘内容；
+//   ① 本类（KxFrostForm）：**新弹窗从零写**时继承它，遮罩 + 子类自绘内容；
 //   ② KxFrostDialog（同目录另一个文件）：**已有普通 Form**（设计器窗体、FixedDialog）
 //      不想改继承关系时，用 `KxFrostDialog.ShowDialog(form, owner)` 包一层——
-//      它会在 form 下面垫一个全屏毛玻璃遮罩窗口，form 本身保持原样（边框/标题栏/
+//      它会在 form 下面垫一个毛玻璃遮罩窗口，form 本身保持原样（边框/标题栏/
 //      尺寸/拖拽全部不变）。本项目所有既有弹窗走的就是这条路。
 //
 // 【实现时序（改截图/淡入逻辑先读）】
 //   ① 构造：FormBorderStyle=None、ShowInTaskbar=false、StartPosition=Manual、
-//      Bounds = Screen.FromPoint(Cursor.Position).Bounds（覆盖鼠标所在屏幕，多屏各糊各屏）、
-//      TopMost=true（连任务栏一起盖住）、AutoScaleMode=None、Opacity=0；
+//      Bounds = Screen.FromPoint(Cursor.Position).Bounds（默认覆盖鼠标所在屏幕，
+//      多屏各糊各屏；子类/调用方可改用 CoverOwner/CoverBounds 收窄）、
+//      TopMost=true（默认连任务栏一起盖住；收窄覆盖范围时自动置 false）、
+//      AutoScaleMode=None、Opacity=0；
 //   ② 首帧截图：由 PrepareBackdrop() 完成（幂等）——KxFrost.TryCreateBackdrop 截整屏
 //      → 缩小 + 盒式模糊 + 叠磨砂色 → 预放大。OnShown 会调用它；**KxFrostDialog
 //      这类"遮罩 + 弹窗"场景必须由调用方在显示弹窗前先调一次**——原因见方法注释：
@@ -162,6 +174,19 @@ public class KxFrostForm : Form
     // 本窗体在共享表里的句柄（句柄重建时用于替换旧值；Dispose 时注销）
     private IntPtr _sharedExcludeHandle;
 
+    // ── 遮罩覆盖范围（V1.10.3）──
+    // 默认 null = 覆盖整块屏幕（历史行为，兼容其它宿主）。
+    // 设为某个控件后：遮罩矩形改为该控件所在窗口的屏幕矩形、并取消 TopMost——
+    // 全屏 TopMost 遮罩会把任务栏/其它应用都压住，微信截图等外部工具拿不到焦点。
+    private Control? _coverOwner;
+
+    // 固定覆盖矩形（V1.10.3；与 _coverOwner 互斥，优先级更高）。
+    private Rectangle? _coverBounds;
+
+    // "暂时离场"时的屏幕坐标：引用共享层常量（V1.10.4 起唯一事实来源，
+    // WinForms 遮罩与 WPF 侧同源），-32000 远在所有显示器布局之外。
+    private const int OffscreenOffset = KxDialogWindowPolicy.OffscreenOffset;
+
     // ── 淡入/淡出与关闭幂等 ──
     private readonly System.Windows.Forms.Timer _fadeTimer;
     private readonly System.Windows.Forms.Timer _closeTimer;
@@ -254,6 +279,139 @@ public class KxFrostForm : Form
     /// <para>V1.8.2 默认按需模式下恒为 false——不是故障，是刻意不跑定时器。</para>
     /// </summary>
     public bool LiveRefreshActive => _liveActive;
+
+    /// <summary>
+    /// 遮罩只覆盖的宿主控件（V1.10.3 新增；默认 null = 覆盖整块屏幕）。
+    /// <para>【为什么需要】全屏遮罩 + <see cref="Form.TopMost"/> 会把任务栏和其它应用
+    /// 一起压在下面：用户点任务栏/Alt+Tab 切不出去，微信截图等外部工具也拿不到焦点
+    /// （IrisVision V2.18.69 用户实诉）。把遮罩收窄到"本应用窗口所在矩形"后，
+    /// 背景模糊只作用于自己的界面，系统级操作完全不受影响。</para>
+    /// <para>【语义】设置后：<see cref="Form.TopMost"/> 自动置 false；<see cref="Form.Bounds"/>
+    /// 跟随该控件的屏幕矩形（Form 用 <see cref="Form.Bounds"/>，普通控件用
+    /// <c>RectangleToScreen(ClientRectangle)</c>）；控件移动/缩放时自动同步；
+    /// 控件最小化时遮罩移到屏幕外（不能 Hide——遮罩是模态弹窗的 owner，
+    /// owner 隐藏会连带隐藏弹窗）。</para>
+    /// <para>【调用时机】若子类的内容布局依赖 ClientSize（如 <c>CenterContent</c>），
+    /// 必须在算布局之前设置，否则内容会按全屏坐标偏移。默认 null 的全屏行为不变，
+    /// 现有宿主/回归探针零影响。</para>
+    /// </summary>
+    public Control? CoverOwner
+    {
+        get => _coverOwner;
+        set => SetCoverOwner(value);
+    }
+
+    /// <summary>
+    /// 遮罩的固定覆盖矩形（V1.10.3；屏幕坐标，优先级高于 <see cref="CoverOwner"/>）。
+    /// <para>【为什么还要这个】有些弹窗的内容区比宿主窗口更大（如光环转盘 560×560
+    /// 开在 470 高的配置页上）：只按宿主窗口裁剪会把底部按钮裁掉。调用方可以先算
+    /// "宿主矩形 ∪ 内容矩形"再设进来，遮罩既不超过本应用太多、又能装下全部内容。</para>
+    /// <para>设置后同样自动取消 <see cref="Form.TopMost"/>；为 null 时保持默认全屏行为。</para>
+    /// </summary>
+    public Rectangle? CoverBounds
+    {
+        get => _coverBounds;
+        set
+        {
+            // 与 CoverOwner 互斥：固定矩形模式下不再跟随控件（避免两套同步互相覆盖）。
+            if (_coverOwner != null)
+            {
+                SetCoverOwner(null);
+            }
+
+            _coverBounds = value;
+            if (!value.HasValue)
+            {
+                return;
+            }
+
+            // 宿主模式一律取消置顶：否则即使只盖住一小块区域，窗口仍会压住
+            // 任务栏/其它应用，微信截图等工具拿不到焦点。
+            TopMost = false;
+            if (Bounds != value.Value)
+            {
+                Bounds = value.Value;
+            }
+        }
+    }
+
+    private void SetCoverOwner(Control? control)
+    {
+        if (ReferenceEquals(_coverOwner, control))
+        {
+            return;
+        }
+
+        if (_coverOwner != null)
+        {
+            try { _coverOwner.LocationChanged -= OnCoverOwnerBoundsChanged; } catch { }
+            try { _coverOwner.SizeChanged -= OnCoverOwnerBoundsChanged; } catch { }
+        }
+
+        _coverOwner = control;
+
+        if (_coverOwner != null)
+        {
+            _coverOwner.LocationChanged += OnCoverOwnerBoundsChanged;
+            _coverOwner.SizeChanged += OnCoverOwnerBoundsChanged;
+
+            // 宿主模式一律取消置顶：只盖住宿主矩形还不够——TopMost 窗口即使很小，
+            // 也会压住别的应用；取消后任务栏/截图工具都能正常响应。
+            TopMost = false;
+        }
+
+        SyncCoverBounds();
+    }
+
+    private void OnCoverOwnerBoundsChanged(object? sender, EventArgs e)
+    {
+        SyncCoverBounds();
+    }
+
+    /// <summary>
+    /// 把遮罩矩形同步到宿主窗口（V1.10.3）。
+    /// <para>宿主最小化时移到屏幕外：遮罩是模态弹窗的 owner，直接 Hide 会连带隐藏
+    /// 弹窗（Win32 owner 规则），移到屏幕外才能既让出桌面又保持 owner/模态关系。</para>
+    /// </summary>
+    private void SyncCoverBounds()
+    {
+        if (_coverOwner == null || IsDisposed)
+        {
+            return;
+        }
+
+        Rectangle target;
+        if (_coverOwner is Form ownerForm && ownerForm.WindowState == FormWindowState.Minimized)
+        {
+            target = new Rectangle(
+                OffscreenOffset,
+                OffscreenOffset,
+                Math.Max(1, Width),
+                Math.Max(1, Height));
+        }
+        else if (_coverOwner is Form form)
+        {
+            // Form.Bounds 是屏幕坐标（含边框/自绘标题栏），正好等于用户看到的窗口轮廓。
+            target = form.Bounds;
+        }
+        else
+        {
+            // 子控件：只覆盖它的可视矩形（不含父窗体其它区域）。
+            target = _coverOwner.RectangleToScreen(_coverOwner.ClientRectangle);
+        }
+
+        if (target.Width <= 0 || target.Height <= 0)
+        {
+            return;
+        }
+
+        // 幂等：位置/尺寸没变就不赋值（重复赋同一 Bounds 会多一次重绘）。
+        if (Bounds != target)
+        {
+            Bounds = target;
+        }
+    }
+
 
     /// <summary>
     /// 注册"要和遮罩一起排除出捕获"的窗口（V1.8.1，KxFrostDialog 专用）。
@@ -378,6 +536,10 @@ public class KxFrostForm : Form
 
     protected override void OnShown(EventArgs e)
     {
+        // V1.10.3：显示前再同步一次宿主矩形（构造到显示之间宿主可能被移动/还原）。
+        // 必须在 PrepareBackdrop 之前——截图区域就是 Bounds，晚了会截错范围。
+        SyncCoverBounds();
+
         base.OnShown(e);
 
         // 截图只做一次：KxFrostDialog 可能在 Show() 返回后、弹窗显示前已经调过
@@ -889,6 +1051,14 @@ public class KxFrostForm : Form
             try { _fadeTimer.Stop(); _fadeTimer.Dispose(); } catch { }
             try { _closeTimer.Stop(); _closeTimer.Dispose(); } catch { }
             try { _liveTimer.Stop(); _liveTimer.Dispose(); } catch { }
+
+            // V1.10.3：退订宿主事件（宿主可能比遮罩活得久，不能留下回调引用）。
+            if (_coverOwner != null)
+            {
+                try { _coverOwner.LocationChanged -= OnCoverOwnerBoundsChanged; } catch { }
+                try { _coverOwner.SizeChanged -= OnCoverOwnerBoundsChanged; } catch { }
+                _coverOwner = null;
+            }
 
             try
             {

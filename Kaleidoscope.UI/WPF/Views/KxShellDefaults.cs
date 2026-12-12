@@ -87,10 +87,29 @@ public static class KxShellDefaults
     public static FontWeight CloseFontWeight { get; set; } = FontWeights.Normal;
 
     /// <summary>
-    /// 弹窗是否进任务栏（缺省 true=不动=CureLine 现状）。HJVision=false：
-    /// 全部 36+9 窗弹窗不进任务栏（老版子窗口径，弹窗进任务栏会抢主窗焦点位）。
+    /// 弹窗是否进任务栏（V1.10.4 / V2.7.4 起缺省 <b>false</b>：任务栏只留主窗一个图标）。
+    /// <para>【为什么缺省变了】弹窗进任务栏会抢焦点位，用户从其它应用切回本软件时
+    /// 看到一串同名图标、点哪个都可能只露出半个界面。关掉之后"切回应用弹窗回前台"
+    /// 由 owned window 语义实现（见 <see cref="AttachDialogOwner"/>），不靠 TopMost
+    /// （TopMost 会压住任务栏/其它应用，截图工具拿不到焦点）。
+    /// 口径常量在 <see cref="KxDialogWindowPolicy.DialogShowsInTaskbar"/>，两栈同源。</para>
+    /// <para>HJVision 原本就显式设 false（老版子窗口径），行为零变化；
+    /// CureLine 从"进任务栏"变为"只留主窗"，这正是 2026-12 用户明确要求的口径。</para>
     /// </summary>
-    public static bool ShowInTaskbar { get; set; } = true;
+    public static bool ShowInTaskbar { get; set; } = KxDialogWindowPolicy.DialogShowsInTaskbar;
+
+    /// <summary>
+    /// 弹窗创建时是否自动挂到 <c>Application.Current.MainWindow</c> 名下
+    /// （V1.10.4 / V2.7.4 新增，缺省 <b>true</b>）。
+    /// <para>【干什么】WPF 模态弹窗若没有 Owner，从其它应用切回本软件时它不会跟着
+    /// 主窗回到前台（实测：主窗到前面、弹窗被盖住，得 Alt+Tab 找）。挂上 Owner 之后
+    /// owned window 自动在 owner 之上，切回即见弹窗。</para>
+    /// <para>【实现】<see cref="ChromeDialogWindow"/> 构造里仅在 <c>Owner == null</c>
+    /// 时补挂：宿主在 XAML / <c>ShowDialog(owner)</c> 显式指定的 owner 优先，绝不覆盖。
+    /// MainWindow 就是自己、尚未 Loaded、或独立 harness 无 Application 时静默跳过。</para>
+    /// <para>独立工具窗/无主窗宿主不受影响；确有不希望被挂的宿主设 false。</para>
+    /// </summary>
+    public static bool AttachDialogOwner { get; set; } = true;
 
     /// <summary>
     /// 弹窗启动定位（缺省 Manual=不动=CureLine 现状）。HJVision=CenterScreen：

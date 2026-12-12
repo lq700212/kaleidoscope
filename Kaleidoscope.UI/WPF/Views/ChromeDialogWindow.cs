@@ -332,10 +332,13 @@ public class ChromeDialogWindow : Window
                                        // 走虚属性才能让派生类 override 的 false 真正生效）
         WindowStyle = WindowStyle.None;
         ResizeMode = Resizeable ? ResizeMode.CanResize : ResizeMode.NoResize;
-        // 宿主级常量（KxShellDefaults）：任务栏显隐/启动定位/字体——缺省不动
-        // （CureLine 现状），HJVision 启动时配置一次。
+        // 宿主级常量（KxShellDefaults）：任务栏显隐/启动定位/字体——V1.10.4 / V2.7.4 起
+        // 任务栏缺省不进（只留主窗）；HJVision 显式配置的其余项行为不变。
         ShowInTaskbar = KxShellDefaults.ShowInTaskbar;
         WindowStartupLocation = KxShellDefaults.StartupLocation;
+        // V1.10.4 / V2.7.4：自动挂主窗 Owner——从其它应用切回本软件时，
+        // owned 弹窗跟着主窗回到前台（详见 AttachOwnerToMainWindow 注释）。
+        AttachOwnerToMainWindow();
         if (KxShellDefaults.FontFamily is string ff) FontFamily = new FontFamily(ff);
         if (KxShellDefaults.FontSize is double fs) FontSize = fs;
         // 窗级默认字色随主题（深色禁黑字红线）：TextBlock/Label 等未显式设色的
@@ -375,6 +378,39 @@ public class ChromeDialogWindow : Window
         ApplyChrome();
         BuildSkeleton();
         Content = _skeleton;
+    }
+
+    /// <summary>
+    /// 把弹窗挂到应用主窗名下（V1.10.4 / V2.7.4）。
+    /// <para>【为什么需要】没有 owner 的模态弹窗不会跟随主窗激活——用户从其它应用
+    /// 切回本软件时，主窗到前台、弹窗被盖在后面（本次要修的问题）。owned window
+    /// 自动位于 owner 之上，是 Win32/WPF 的标准语义，不需要 TopMost（TopMost 会
+    /// 压住任务栏/其它应用、截图工具拿不到焦点）。</para>
+    /// <para>【为什么在构造期做】WPF 的 <c>Window.Owner</c> 在窗口显示前设置最稳
+    /// （显示后改会走重设路径、闪一下）。宿主显式设过的 owner 优先，这里只补 null：
+    /// 构造前给 Owner 赋值、或 <c>ShowDialog(owner)</c> 传 owner 的代码都不受影响。</para>
+    /// <para>MainWindow 就是自己 / 尚未 Loaded / 独立 harness 无 Application 时静默跳过，
+    /// 绝不阻断窗口打开。</para>
+    /// </summary>
+    private void AttachOwnerToMainWindow()
+    {
+        if (!KxShellDefaults.AttachDialogOwner || Owner != null)
+        {
+            return;
+        }
+
+        try
+        {
+            var main = Application.Current?.MainWindow;
+            if (main != null && !ReferenceEquals(main, this) && main.IsLoaded)
+            {
+                Owner = main;
+            }
+        }
+        catch
+        {
+            // 没主窗/已被释放/独立 harness：不挂 owner 也能正常开窗（旧行为）。
+        }
     }
 
     /// <summary>

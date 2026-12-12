@@ -78,7 +78,7 @@
     <RootNamespace>Kaleidoscope.UI</RootNamespace>
     <AssemblyName>Kaleidoscope.UI</AssemblyName>
     <!-- 与主库 Kaleidoscope（net472）同仓独立版本线：UI 库按自身演进记 CHANGELOG -->
-    <Version>2.7.3</Version>
+    <Version>2.7.4</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
@@ -88,5 +88,9 @@
     <!-- V2.7.3：KxIconButton 的跨栈共享内核（动效关键帧/缓动/时长/涟漪与光弧几何/
          角色文字布局口径）。与 WinForms 侧链接同一份源文件，两栈只维护一张参数表。 -->
     <Compile Include="..\Shared\KxIconButtonCore.cs" Link="Shared\KxIconButtonCore.cs" />
+    <!-- V2.7.4：弹窗窗口策略跨栈内核（弹窗不进任务栏口径 / 弹窗最终矩形 /
+          毛玻璃覆盖矩形 / 最小化离场矩形，全部纯几何零 UI 框架依赖）。
+          与 WinForms 侧链接同一份源文件，两栈口径只维护一处。 -->
+    <Compile Include="..\Shared\KxDialogWindowPolicy.cs" Link="Shared\KxDialogWindowPolicy.cs" />
   </ItemGroup>
 </Project>

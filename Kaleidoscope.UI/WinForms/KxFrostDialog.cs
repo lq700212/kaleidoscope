@@ -1,9 +1,11 @@
 // =========================================================================
-// KxFrostDialog：给"已有普通 Form"套全屏毛玻璃遮罩的静态助手（V1.8.0 新增）
+// KxFrostDialog：给"已有普通 Form"套毛玻璃遮罩的静态助手（V1.8.0 新增；
+//                 V1.10.3 起遮罩默认只覆盖本应用区域，不再全屏置顶；
+//                 V1.10.4 起弹窗不进任务栏 + 遮罩挂宿主 Owner，切回应用弹窗回前台）
 //
 // 【干什么】
 //   一个调用把任何既有弹窗（设计器画的 FixedDialog、带标题栏的普通 Form、
-//   自己设了 Bounds 的全屏窗体……）变成"背景整屏毛玻璃、弹窗浮在上面"的效果，
+//   自己设了 Bounds 的全屏窗体……）变成"背景毛玻璃、弹窗浮在上面"的效果，
 //   **弹窗本身一行代码都不用改**（继承关系/边框/尺寸/控件/事件全部原样）：
 //
 //     // 改前
@@ -13,10 +15,10 @@
 //     using (var dlg = new SettingsForm(cfg)) KxFrostDialog.ShowDialog(dlg, this);
 //
 //   ┌─────────────────────────────────────────────────────────────┐
-//   │ 全屏遮罩窗（KxFrostForm 子类）：整屏毛玻璃 + 淡入           │
+//   │ 遮罩窗（KxFrostForm 子类）：覆盖 owner 窗口∪弹窗 的毛玻璃   │
 //   │   ┌───────────────────────────────────────────────────┐     │
 //   │   │  原弹窗（作为遮罩窗的 owned window，Z 序恒在其上） │     │
-//   │   │  StartPosition=CenterParent → 相对全屏遮罩 = 屏幕居中 │   │
+//   │   │  StartPosition=CenterParent → 相对遮罩 = owner 居中 │     │
 //   │   └───────────────────────────────────────────────────┘     │
 //   └─────────────────────────────────────────────────────────────┘
 //
@@ -31,20 +33,29 @@
 //
 // 【实现时序（改这块先读）】
 //   ① 解析目标屏幕：优先 owner 所在屏，否则鼠标所在屏（多屏各糊各屏）；
-//   ② new 遮罩窗（KxFrostForm 子类）→ Show() → **立即 PrepareBackdrop()**：
+//   ② 算覆盖区域（V1.10.3）：owner 窗口矩形 ∪ 弹窗最终矩形，夹进屏幕；
+//      **算不出 owner 矩形时才退回全屏 + TopMost 的老行为**——
+//      全屏 TopMost 会挡住任务栏/其它应用，微信截图等外部工具拿不到焦点；
+//   ③ new 遮罩窗（KxFrostForm 子类）→ **先挂 Owner=宿主 Form、再 Show()** →
+//      **立即 PrepareBackdrop()**：
 //      此时弹窗还没显示，截到的是弹出前的干净界面 → 模糊（等下一次消息泵
 //      OnShown 再淡入）；
-//   ③ dialog.TopMost = true（遮罩是 TopMost，显式置顶最稳）→
-//      dialog.ShowDialog(overlay)：CenterParent 相对全屏遮罩 = 屏幕居中；
-//   ④ 订阅 dialog.Resize：**弹窗最小化时把遮罩移到屏幕外，恢复时移回**——
-//      遮罩是全屏 TopMost，弹窗收进任务栏后遮罩仍盖住整个桌面（连任务栏一起
-//      糊住，用户点不到任何东西），必须跟随离场（详见 SyncOverlayBounds 注释）；
+//      **V1.10.4：弹窗与遮罩都 ShowInTaskbar=false，遮罩 Owner=宿主 Form**——
+//      任务栏只留主窗一个图标；Win32 owned window 语义保证"主窗被激活时，
+//      owned 的遮罩与遮罩上的模态弹窗自动回到其上方"，即用户从其它应用切回
+//      本软件时弹窗仍在最前面（不靠 TopMost，TopMost 会压住任务栏/截图工具）；
+//   ④ dialog.ShowDialog(overlay)：CenterParent 相对遮罩 = owner 居中；
+//      **不再给 dialog 设 TopMost**（owned window 天然在遮罩上，置顶会挡住别人）；
+//   ⑤ 订阅 dialog.Resize：**弹窗最小化时把遮罩移到屏幕外，恢复时移回**——
+//      遮罩虽然只盖本应用，但弹窗收进任务栏后遮罩仍留在原地；移场才能让用户
+//      操作桌面（详见 SyncOverlayBounds 注释）；
 //      **V1.8.1 起同一处还要暂停/恢复背景刷新**（遮罩在屏幕外时不必截屏，
 //      恢复时立即补一帧——这正是"最小化去关网页、切回来还是旧背景"的修复点；
 //      V1.8.2 默认按需模式下，这一帧就是背景"跟上变化"的唯一来源）；
-//   ⑤ 订阅 dialog.Shown：把弹窗句柄注册给遮罩，补帧截图时**连同弹窗一起
+//   ⑥ 订阅 dialog.Shown：把弹窗句柄注册给遮罩，补帧截图时**连同弹窗一起
 //      排除出捕获**（只排除遮罩不够，弹窗也会被截进背景、每帧糊自己一层）；
-//   ⑥ 弹窗关闭 → finally 退订 Resize/Shown → 恢复 dialog.TopMost → 关遮罩。
+//   ⑦ 弹窗关闭 → finally 退订 Resize/Shown → 关遮罩。
+
 //
 // 【红线】
 //   ① 不要给已经是全屏毛玻璃的弹窗（继承 KxFrostForm 的，如 PointWheelForm）
@@ -143,19 +154,50 @@ public static class KxFrostDialog
         // 不创建遮罩窗、不截屏、不淡入，弹窗照常模态显示（尺寸/事件零变化）。
         // 为什么要在这里早退：遮罩的一切副作用（截屏/盖住桌面/延迟）都源于
         // "创建了那层全屏窗"，不创建就没有任何副作用。
+        // V1.10.4：没有遮罩也要守住"弹窗不进任务栏"口径（任务栏只留主窗）。
         if (!FrostOverlayEnabled)
         {
+            dialog.ShowInTaskbar = KxDialogWindowPolicy.DialogShowsInTaskbar;
             return dialog.ShowDialog(owner);
         }
 
         Screen screen = ResolveScreen(owner);
-        bool oldTopMost = dialog.TopMost;
         Rectangle screenBounds = screen.Bounds;
+
+        // 【V1.10.3：只覆盖本应用区域，不再全屏】全屏 TopMost 遮罩会压住任务栏和
+        // 其它应用（用户点不出去、微信截图拿不到焦点）。这里按 owner 窗口矩形 +
+        // 弹窗居中后的并集算出"真正需要模糊的区域"；算不出来（owner 不是 Form/Control）
+        // 才退回全屏 + 置顶的旧行为。
+        Rectangle coverBounds = ResolveCoverBounds(owner, dialog, screenBounds);
+        bool fullScreenFallback = coverBounds.IsEmpty;
+        if (fullScreenFallback)
+        {
+            coverBounds = screenBounds;
+        }
+
+        // 【V1.10.4：任务栏与 Owner 口径（与 WPF 侧共用 Shared/KxDialogWindowPolicy）】
+        // ① 弹窗不占任务栏：任务栏只留主窗一个图标。弹窗进任务栏会抢焦点位，
+        //    用户从其它应用切回来看到一串同名图标，点哪个都可能只露出半个界面。
+        //    （遮罩 KxFrostForm 构造里本来就 ShowInTaskbar=false，这里补弹窗自身。）
+        // ② 遮罩挂到宿主 Form 名下：Win32 owned window 语义——主窗被激活（点任务栏
+        //    图标/Alt+Tab）时，owned 的遮罩自动回到主窗上方，遮罩上的模态弹窗又恒在
+        //    遮罩上方，于是"切回本软件，弹窗仍在最前面"。**不靠 TopMost**：TopMost
+        //    会压住任务栏和其它应用，微信截图等工具拿不到焦点（用户实测反馈过）。
+        //    owner 传 Control 时向上找它所属的 Form；找不到就保持无 owner（旧行为）。
+        dialog.ShowInTaskbar = KxDialogWindowPolicy.DialogShowsInTaskbar;
 
         // 遮罩窗继承 KxFrostForm：截图/模糊/淡入/释放全部复用基类，
         // 本类只负责"把它垫在弹窗下面"。
-        using (var overlay = new FrostOverlay(screen, options ?? DefaultOptions))
+        using (var overlay = new FrostOverlay(coverBounds, fullScreenFallback, options ?? DefaultOptions))
         {
+            // Owner 必须在 Show() 之前设（显示后再改 owner 会走重设路径、闪一下）。
+            // 句柄未建/已释放的宿主一律跳过，绝不把遮罩挂到半死的窗口上。
+            Form? hostForm = owner as Form ?? (owner as Control)?.FindForm();
+            if (hostForm != null && !hostForm.IsDisposed && hostForm.IsHandleCreated)
+            {
+                overlay.Owner = hostForm;
+            }
+
             overlay.Show();
 
             // 【必须在弹窗显示前截图】WinForms 的 Shown 事件在 Show() 返回后才触发
@@ -166,9 +208,9 @@ public static class KxFrostDialog
             overlay.PrepareBackdrop();
 
             // 【最小化跟随】报表窗口这类自带最小化按钮的弹窗，点最小化后必须让
-            // 遮罩一起离场，否则全屏 TopMost 遮罩会糊住桌面和任务栏、界面被锁死。
+            // 遮罩一起离场，否则全屏遮罩会糊住桌面和任务栏、界面被锁死。
             // 订阅 Resize（最小化/恢复都会触发），具体逻辑见 SyncOverlayBounds。
-            EventHandler onDialogResize = (s, e) => SyncOverlayBounds(overlay, dialog, screenBounds);
+            EventHandler onDialogResize = (s, e) => SyncOverlayBounds(overlay, dialog, coverBounds);
             dialog.Resize += onDialogResize;
 
             // 【补帧时排除弹窗自己（V1.8.1 引入，V1.8.2 按需模式下同样必守）】
@@ -184,10 +226,9 @@ public static class KxFrostDialog
 
             try
             {
-                // 遮罩是 TopMost，弹窗作为它的 owned window 本应自动在其上；
-                // 但 ShowDialog 的激活顺序在部分系统上会让弹窗被压住，
-                // 显式置顶最稳（结束后恢复原值，弹窗可能被复用）。
-                dialog.TopMost = true;
+                // 【V1.10.3 不再给弹窗置顶】遮罩已经是非 TopMost，owned window 天然
+                // 在其上；再设 TopMost 会让弹窗本身压住其它应用/截图工具（本次要修的
+                // 问题）。ShowDialog 自己会激活弹窗，无需额外 BringToFront。
                 return dialog.ShowDialog(overlay);
             }
             finally
@@ -195,11 +236,6 @@ public static class KxFrostDialog
                 // 先退订：弹窗关闭过程还会触发 Resize，此时不能再动遮罩。
                 dialog.Resize -= onDialogResize;
                 dialog.Shown -= onDialogShown;
-
-                // 恢复原状态：弹窗对象可能被调用方缓存后再次打开。
-                // 用 try/catch 兜底——极少数调用方会在 ShowDialog 返回后
-                // 立即 Dispose 弹窗，此时访问属性可能抛 ObjectDisposedException。
-                try { dialog.TopMost = oldTopMost; } catch { }
 
                 // 关闭遮罩（触发 OnFormClosed 停定时器；backdrop 由 using 的
                 // Dispose 释放）。overlay 从未显示时 Close 也是安全的。
@@ -209,11 +245,85 @@ public static class KxFrostDialog
     }
 
     /// <summary>
-    /// 遮罩"暂时离场"时的屏幕坐标（远在所有显示器之外）。
-    /// <para>Win32 窗口坐标范围很大，-32000 是 WinForms/WPF 生态常用的
-    /// "屏幕外"哨兵值：任何多屏布局都不会覆盖到这里（主屏负坐标极限远小于它）。</para>
+    /// 计算遮罩需要覆盖的屏幕矩形（V1.10.3 引入；V1.10.4 起几何公式下沉到
+    /// <see cref="KxDialogWindowPolicy.ResolveCoverBounds"/>，本方法保留为 WinForms
+    /// 适配层 + 回归探针的反射锚点）。
+    /// <para>规则：先按弹窗的 <see cref="Form.StartPosition"/> 求它最终会占的矩形
+    /// （Manual 用设定值 / CenterScreen 屏幕居中 / 其它按 owner 居中），再与 owner
+    /// 窗口矩形取并集，最后夹进 owner 所在屏幕。</para>
+    /// <para>返回 <see cref="Rectangle.Empty"/> 表示"无法确定 owner 矩形"，
+    /// 调用方应退回全屏遮罩（老行为），绝不抛异常。</para>
     /// </summary>
-    private const int OffscreenOffset = -32000;
+    internal static Rectangle ResolveCoverBounds(IWin32Window? owner, Form dialog, Rectangle screenBounds)
+    {
+        if (owner == null || dialog == null)
+        {
+            return Rectangle.Empty;
+        }
+
+        Rectangle ownerRect;
+        if (owner is Form ownerForm)
+        {
+            ownerRect = ownerForm.Bounds;
+        }
+        else if (owner is Control control)
+        {
+            // 普通控件：覆盖它的可视矩形（不是整个父窗体）。
+            ownerRect = control.RectangleToScreen(control.ClientRectangle);
+        }
+        else
+        {
+            return Rectangle.Empty;
+        }
+
+        if (ownerRect.Width <= 0 || ownerRect.Height <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        // 定位语义 → 共享层枚举（Manual/CenterScreen/CenterParent；WinForms 的
+        // WindowsDefaultLocation/WindowsDefaultBounds 归 Default=按 owner 居中）。
+        KxDialogStartPosition startPosition;
+        switch (dialog.StartPosition)
+        {
+            case FormStartPosition.Manual:
+                startPosition = KxDialogStartPosition.Manual;
+                break;
+            case FormStartPosition.CenterScreen:
+                startPosition = KxDialogStartPosition.CenterScreen;
+                break;
+            case FormStartPosition.CenterParent:
+                startPosition = KxDialogStartPosition.CenterOwner;
+                break;
+            default:
+                startPosition = KxDialogStartPosition.Default;
+                break;
+        }
+
+        KxRect ownerKx = ToKxRect(ownerRect);
+        KxRect screenKx = ToKxRect(screenBounds);
+        KxRect dialogKx = KxDialogWindowPolicy.ResolveDialogBounds(
+            dialog.Width, dialog.Height,
+            dialog.Location.X, dialog.Location.Y,
+            startPosition,
+            ownerKx,
+            screenKx);
+
+        KxRect cover = KxDialogWindowPolicy.ResolveCoverBounds(ownerKx, dialogKx, screenKx);
+        return ToRectangle(cover);
+    }
+
+    /// <summary>
+    /// WinForms 矩形 → 共享层矩形（V1.10.4）。
+    /// <para>共享层不引 System.Drawing（WPF net8 目标不引 System.Drawing.Common），
+    /// 两栈各写一行转换是刻意的边界，不是重复逻辑。</para>
+    /// </summary>
+    private static KxRect ToKxRect(Rectangle rect)
+        => new KxRect(rect.X, rect.Y, rect.Width, rect.Height);
+
+    /// <summary>共享层矩形 → WinForms 矩形（V1.10.4）。</summary>
+    private static Rectangle ToRectangle(KxRect rect)
+        => new Rectangle(rect.X, rect.Y, rect.Width, rect.Height);
 
     /// <summary>
     /// 让遮罩跟随弹窗的"最小化 / 恢复"状态（本类内部订阅 dialog.Resize，
@@ -226,10 +336,10 @@ public static class KxFrostDialog
     /// 弹窗一起隐藏，弹窗从任务栏消失、用户再也恢复不出来（实测坐实）。移到屏幕外
     /// 既立即让出桌面，又不改变 owner / z-order / 模态关系；弹窗恢复时移回原位即可。</para>
     /// </summary>
-    /// <param name="overlay">全屏遮罩窗（<see cref="KxFrostForm"/> 子类）。</param>
+    /// <param name="overlay">毛玻璃遮罩窗（<see cref="KxFrostForm"/> 子类）。</param>
     /// <param name="dialog">正在显示的弹窗。</param>
-    /// <param name="screenBounds">遮罩正常状态下的屏幕矩形（恢复时用）。</param>
-    internal static void SyncOverlayBounds(Form overlay, Form dialog, Rectangle screenBounds)
+    /// <param name="coverBounds">遮罩正常状态下的覆盖矩形（V1.10.3 起不再是整块屏幕）。</param>
+    internal static void SyncOverlayBounds(Form overlay, Form dialog, Rectangle coverBounds)
     {
         // 关闭/释放竞态：弹窗关闭过程中还会触发 Resize，此时遮罩可能已 Dispose。
         if (overlay == null || overlay.IsDisposed || dialog == null || dialog.IsDisposed)
@@ -237,13 +347,13 @@ public static class KxFrostDialog
             return;
         }
 
-        // 最小化 → 挪到屏幕外；其它状态（Normal/Maximized）→ 回原位。
+        // 最小化 → 挪到屏幕外；其它状态（Normal/Maximized）→ 回覆盖区域。
         // 注意 ReportForm 的"最大化"是自绘 Bounds 模拟的（WindowState 仍是 Normal），
-        // 这里只认 Minimized，不会误判。
+        // 这里只认 Minimized，不会误判。V1.10.4 起公式在共享层
+        // KxDialogWindowPolicy.ResolveOverlayBounds（WPF 侧同源）。
         bool minimized = dialog.WindowState == FormWindowState.Minimized;
-        Rectangle target = minimized
-            ? new Rectangle(OffscreenOffset, OffscreenOffset, screenBounds.Width, screenBounds.Height)
-            : screenBounds;
+        Rectangle target = ToRectangle(
+            KxDialogWindowPolicy.ResolveOverlayBounds(ToKxRect(coverBounds), minimized));
 
         // 幂等：位置没变就不赋值（重复赋同一 Bounds 会让窗口无谓重绘/闪烁）。
         if (overlay.Bounds != target)
@@ -289,20 +399,27 @@ public static class KxFrostDialog
     }
 
     /// <summary>
-    /// 内部遮罩窗：只是一个"全屏 + 毛玻璃背景"的空窗体。
+    /// 内部遮罩窗：只是一个"毛玻璃背景"的空窗体。
     /// <para>所有绘制/截图/淡入逻辑都在 <see cref="KxFrostForm"/>，这里只把
-    /// Bounds 固定到指定屏幕、把调用方传入的参数转给基类。</para>
+    /// Bounds 固定到调用方算好的覆盖区域、把调用方传入的参数转给基类。</para>
     /// </summary>
     private sealed class FrostOverlay : KxFrostForm
     {
         private readonly KxFrostOptions? _options;
 
-        public FrostOverlay(Screen screen, KxFrostOptions? options)
+        /// <param name="coverBounds">要覆盖的屏幕矩形（V1.10.3 起 = owner 区域∪弹窗）。</param>
+        /// <param name="topMost">
+        /// 是否置顶：只有"算不出 owner 矩形、退回全屏"时才为 true（老行为），
+        /// 正常覆盖本应用区域时必须 false，否则仍会挡住任务栏/截图工具。
+        /// </param>
+        /// <param name="options">毛玻璃参数（null = 基类默认）。</param>
+        public FrostOverlay(Rectangle coverBounds, bool topMost, KxFrostOptions? options)
         {
             _options = options;
 
-            // 基类构造默认取"鼠标所在屏"，多屏且 owner 在别的屏时要覆盖。
-            Bounds = screen.Bounds;
+            // 基类构造默认取"鼠标所在屏 + TopMost=true"，这里覆盖成调用方算好的区域。
+            Bounds = coverBounds;
+            TopMost = topMost;
         }
 
         /// <summary>调用方显式传参优先，否则走基类默认（库主题）。</summary>
