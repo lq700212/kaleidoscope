@@ -1,5 +1,30 @@
 # 版本改动记录
 
+## V1.11.2（2026-12-12）KxIconButton 默认图标尺寸调大（双栈同口径）
+
+> 来源：HJVision（WinForms）与 HJVision-WPF 双宿主顶栏账号徽标实机反馈——
+> 24×24 徽标里 12px 图标框（`DefaultGlyphRatio 0.5`）太含蓄，24 网格的人形图形
+> 实际只占 15×18，视觉内容只剩 ~9px，顶栏上几乎看不清；用户截图圈红要求
+> "在库里把复用默认大小调大"。
+
+### 改动范围
+
+- **`Shared/KxIconButtonCore.cs`**：`DefaultGlyphRatio` 0.5 → **0.75**
+  （24px 控件图标框 12 → 18px，28px 控件 14 → 21px）。仍夹在
+  `MinGlyphRatio`~`MaxGlyphRatio` 之间，宿主可显式设 `GlyphRatio` 覆盖。
+- **`WinForms/KxIconButton.cs`**：`GlyphRatio` 属性注释同步新默认值与换算。
+- **`WPF/Views/KxIconButton.cs`**：`IconSize` 默认 14 → **20 DIP**
+  （26px 圆钮 × 0.75 ≈ 19.5，取整 20 与 WinForms 同口径）；类头尺寸说明同步。
+
+### 为什么 / 优化点
+
+- 图标框按控件短边等比，12px 框在 22px 圆壳里只占一半，人形又只占网格 3/4，
+  逐级缩小后"头 + 肩"糊成一团；0.75 后图标框 18px，人形视觉高 ~13px，与
+  8.5pt/12px 的字号协调，且框仍比圆壳小 4px（Nod 2.2px 位移、基准描边 2.0 均放得下）。
+- 双栈比例一致（WinForms 0.75 / WPF 0.77），同一枚顶栏徽标在两宿主上视觉同大，
+  不再出现"WPF 调了 IconSize、WinForms 忘了改比例"的漂移。
+- 以后其它宿主复用 KxIconButton 默认即是合适大小，不必逐个实例手调。
+
 ## V1.11.1（2026-12-12）新增 Reporting 库（Excel 多色高亮）+ KxIconButton 焦点环开关
 
 ### 一、新增 Reporting 库（Excel 多色高亮）

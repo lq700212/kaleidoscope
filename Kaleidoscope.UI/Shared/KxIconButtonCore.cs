@@ -70,8 +70,16 @@ public static class KxIconButtonCore
     // 1. 尺寸与比例
     // =====================================================================
 
-    /// <summary>图标边长占控件短边的默认比例（0.5：28px 控件 → 14px 图标）。</summary>
-    public const float DefaultGlyphRatio = 0.5f;
+    /// <summary>
+    /// 图标边长占控件短边的默认比例（0.75：28px 控件 → 21px 图标）。
+    /// <para>【V1.11.2 由 0.5 调大】账号徽标这类 24×24 小控件里，0.5 → 12px 图标框搭配
+    /// 24 网格图标（User 图形实际只占 15×18 网格）后，人形只剩 ~9px，顶栏上肉眼几乎只剩
+    /// 一个点（用户截图反馈"图标太小"）。调到 0.75 后 24px 控件 → 18px 图标框，仍比 22px
+    /// 圆壳小 4px（Nod 2.2px 位移 + 2.0 基准描边都放得下），不会压到圆壳边缘。</para>
+    /// <para>这是**所有 KxIconButton 的默认值**：宿主想要更小/更大仍可显式设
+    /// <c>KxIconButton.GlyphRatio</c>（夹在 MinGlyphRatio~MaxGlyphRatio 之间）。</para>
+    /// </summary>
+    public const float DefaultGlyphRatio = 0.75f;
 
     /// <summary>图标比例下限：再小就只剩一个点，看不清是什么图标。</summary>
     public const float MinGlyphRatio = 0.2f;

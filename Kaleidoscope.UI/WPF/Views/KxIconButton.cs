@@ -78,7 +78,8 @@ public enum KxIconMotion
 ///      因此 Foreground 请通过 Style 设置（不要同时在实例上给 Foreground 设 Binding），
 ///      否则离开时原有绑定会被解除。
 ///
-/// 【尺寸】默认 26×26，图标 14×14；两个值都是依赖属性，可按宿主需要调整。
+/// 【尺寸】默认 26×26，图标 20×20（与 WinForms 侧 DefaultGlyphRatio 0.75 同口径：26×0.75≈19.5，
+/// 取整 20 让 24 网格人形图标在 26px 圆钮里足够醒目）；两个值都是依赖属性，可按宿主需要调整。
 /// </summary>
 public class KxIconButton : Button
 {
@@ -87,10 +88,14 @@ public class KxIconButton : Button
         nameof(Icon), typeof(Geometry), typeof(KxIconButton),
         new PropertyMetadata(null));
 
-    /// <summary>图标显示边长（DIP），默认 14。Content 模式同样按这个尺寸约束内容区。</summary>
+    /// <summary>
+    /// 图标显示边长（DIP），默认 20（V1.11.2 由 14 调大：26px 圆钮里 14px 的人形图标
+    /// 实际内容只有 ~10px，顶栏上太小；20 与 WinForms 侧 0.75 比例同口径）。
+    /// Content 模式同样按这个尺寸约束内容区。
+    /// </summary>
     public static readonly DependencyProperty IconSizeProperty = DependencyProperty.Register(
         nameof(IconSize), typeof(double), typeof(KxIconButton),
-        new PropertyMetadata(14.0));
+        new PropertyMetadata(20.0));
 
     /// <summary>点击时图标的语义动效，默认 <see cref="KxIconMotion.None"/>。</summary>
     public static readonly DependencyProperty ClickMotionProperty = DependencyProperty.Register(

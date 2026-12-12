@@ -256,7 +256,7 @@ public class KxIconButton : Button
         set { _showMotionArc = value; }
     }
 
-    /// <summary>图标边长占控件短边的比例（默认 0.5：28px 控件 → 14px 图标）。</summary>
+    /// <summary>图标边长占控件短边的比例（默认 0.75：28px 控件 → 21px 图标；24px 徽标 → 18px 图标）。</summary>
     public float GlyphRatio
     {
         get { return _glyphRatio; }
