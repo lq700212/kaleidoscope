@@ -1,5 +1,79 @@
 # 版本改动记录
 
+## V1.11.1（2026-12-12）新增 Reporting 库（Excel 多色高亮）+ KxIconButton 焦点环开关
+
+### 一、新增 Reporting 库（Excel 多色高亮）
+
+> 来源：HJVision（WinForms）/ HJVision-WPF 双宿主需求——视觉数据报表 Excel 导出
+> 两边各写一份、高亮只会"红底白字"一种，需要库化成"同时支持多种语义色"的通用接口。
+> 同轮两宿主顶栏账号入口复用现有 `KxIconButton` 圆图标 + 文字组合
+> （沿用 RFIDPostPro 已沉淀做法；本轮进而收口为"未登录纯图标、登录只显等级"，
+> 库侧只新增 `ShowFocusRing`，见本节末尾）。
+
+#### 改动范围
+
+- **新增独立库 `Kaleidoscope.Reporting`（源码 `Kaleidoscope/Reporting/*.cs`，csproj 用 `<Compile Include>` 链接）**
+  - 不依赖 Kaleidoscope.Core / Comms，只依赖 EPPlus 4.5.3.1 + System.Drawing（netstandard 侧引用由宿主提供）；
+  - **门面三层**：`KxExcelWorkbook`（打开/新建/保存/多 sheet）→ `KxExcelSheet`（按名取页、
+    列宽/冻结、批量条件高亮）→ `KxExcelCell`（文本/数值/日期/公式 + 样式）；
+  - **`KxExcelTone` 语义色档**（6 档）：`Normal` / `Header`（深底白字表头）/ `Danger`（红底白字 NG）/
+    `DangerText`（红字加粗，不改底）/ `Success`（绿字）/ `Muted`（灰字）；
+    同一条数据链上可**同时使用多种档位**（实心档与文字档互不干扰），默认 `DangerTextFore = Color.Red`
+    与 HJVision 旧截断提示行逐像素一致；
+  - 样式内部缓存（同档位复用 `ExcelStyle`，避免逐格 new 造成大表导出卡顿）；
+    sheet 名重复自动追加 `(2)`/`(3)` 去重；`KxExcelSheet.HighlightIf(...)` 支持按条件批量套档。
+- **宿主接入**
+  - HJVision（WinForms）：`VisionReportExport` 全量改走 Reporting 库，csproj 用
+    `Reference + HintPath 00_ExeBuild\Kaleidoscope.Reporting.dll` + 缺失/过期护栏；
+    `Tools\build_kaleidoscope.ps1` 扩展构建 Reporting。
+  - HJVision-WPF：`GYZVision.Core/Data/VisionReportExport.cs` 改走 Reporting 库（Danger 档替代红底白字、
+    DangerText 档替代截断红字），csproj 加 `ProjectReference`；顶栏登录入口换成
+    `KxIconButton` 纯图标 + 右侧 `TextBlock` 组合，两者都用 `Style` 内 `DataTrigger` 按
+    `RoleBadgeTone`（string：Muted/Info/Warn）切主题键换色（沿用 RFIDPostPro 已沉淀做法，
+    库控件零改动）；本轮收口为"未登录只留图标、登录只显等级文字"。
+
+#### 为什么 / 优化点
+
+- Excel 导出是"报表 → 客户"的最后一公里，颜色语义（NG 红/合格绿/提示灰）远比接口形状重要；
+  把色档收进库层，两个宿主、新报表都只需说"这格是什么语义"，不再各写一份 `ExcelStyle`；
+- 高亮从"只能一种红底"升级为"多档并存"——同一行里"判定 NG 红底 + 截断提示红字"可以同时存在，
+  旧实现二选一会互相覆盖；
+- WPF 登录入口不再自造胶囊，直接复用 RFIDPostPro 沉淀的"KxIconButton + TextBlock + DataTrigger"
+  组合：图标换色只能走 Style/DataTrigger（实例属性绑定 Foreground 会被悬停动效解除，
+  RFIDPostPro 实机踩过），该坑已写进宿主 XAML 注释，后续新宿主照抄即可，不必给控件加角色文字属性。
+
+#### 验证
+
+- Reporting 独立验收程序全 PASS：6 种实心档、同行红绿并存、文字档不改底、条件批量高亮、重名 sheet 去重。
+- 宿主实测：HJVision 视觉报表探针 88 项全 PASS；HJVision-WPF 视觉报表批次 84 项 PASS；
+  WPF 顶栏组合版真机像素级验证：浅色未登录灰 #8178A3、浅色 admin 蓝 #6366F1、浅色 dev 橙 #D97706、
+  深色 admin 蓝 #3E8BFF、深色 dev 橙 #F59E0B；主题往返切换颜色即时跟随（DynamicResource），
+  登录态文字随账号切换正确换色。
+
+### 二、KxIconButton（WinForms）新增 ShowFocusRing 焦点环开关
+
+> 来源：HJVision 顶栏账号入口用户实拍——未点击时常亮一圈圆环，误以为"没点就高亮"。
+> 根因是 WinForms 窗体激活把焦点交给首个可选控件，KxIconButton 的焦点态与悬停态
+> 共用第 3 步圆环绘制；入口本身纯鼠标操作，不需要键盘焦点环。
+
+#### 改动范围
+
+- **`Kaleidoscope.UI/WinForms/KxIconButton.cs`**
+  - 新增属性 `ShowFocusRing`（bool，默认 `true`，保持既有宿主/键盘无障碍行为不变）；
+  - 第 3 步圆环判定由 `Enabled && (_hovered || Focused)` 改为
+    `Enabled && (_hovered || (Focused && _showFocusRing))`，`focusOnly` 同步加 `_showFocusRing`；
+  - 悬停柔光/描边、按压涟漪、Nod 动效、Badge 绘制全部不受影响。
+
+#### 为什么 / 优化点
+
+- 默认 true = 不改变任何现有宿主行为；需要"未点击不亮环"的纯鼠标入口显式设 false 即可，
+  不必宿主自绘或改 Template；
+- 与 `TabStop=false` 配合使用：既不让窗体激活抢焦点，也不画焦点环，语义最干净。
+
+#### 验证
+
+- HJVision 真机实测：未登录/登录态未悬停无环，鼠标悬停出现柔光圆环；浅/深主题均正常。
+
 ## V1.10.5（2026-12-12）多级弹窗毛玻璃覆盖整个应用窗口（Owner 链上溯）
 
 > 来源：IrisVision V2.18.73 —— 用户实拍"设置 → 图片存储结构"二级弹窗打开时，

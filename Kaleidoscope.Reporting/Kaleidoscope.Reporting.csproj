@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- =========================================================================
+    Kaleidoscope.Reporting：Excel 报表导出层（V1.11.0 首建）
+
+    【干什么】本工程只装 Reporting 命名空间：
+      · KxExcelWorkbook——工作簿门面（Create/AddSheet/Save/Dispose，EPPlus 逃生门）；
+      · KxExcelSheet——单个工作表写表门面（写值/表头/区域 AutoFit/列宽/冻结/筛选）；
+      · KxExcelCell——单格链式编辑（写值 + 高亮 + 字体/底色/对齐）；
+      · KxExcelTone / KxExcelPalette——多色高亮语义档与色板
+        （危险红 / 成功绿 / 警告橙 / 信息蓝 / 强调紫 / 中性灰 / 仅文字档）；
+      · KxExcelStyle——样式落点（样式失败永不炸数据）。
+
+    【为什么独立成层（拆库缘由 2026-12-12）】
+      视觉数据报表导出原先在 HuaJiVision（WinForms）与 HJVision-WPF 各有一份
+      几乎逐行相同的 VisionReportExport 类，高亮只有"红底白字"一种，改一处要
+      两边同步、还漏过。把"通用 Excel 写表 + 多色高亮"沉淀到本层后：
+      两边宿主只保留业务数据组装，写表/配色/样式全部走同一个接口；
+      只做报表的宿主不必引用 Comms（HslCommunication/相机 SDK 一个字节都不进包）。
+
+    【依赖】EPPlus 4.5.3.1（无 License 要求）+ System.Drawing。
+      不依赖 Kaleidoscope.Core/Comms——本层是纯 Excel 能力，可在任何 net472 宿主用。
+
+    【源文件】链接自主库目录同一份 .cs（源文件只有一份，不会漂移）。
+      第三方 EPPlus.dll 放 Kaleidoscope\libs\（与主库同款离线 HintPath 策略）。
+    ========================================================================= -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{55555555-6666-7777-8888-999999999999}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Kaleidoscope.Reporting</RootNamespace>
+    <AssemblyName>Kaleidoscope.Reporting</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- System.Drawing：Color（色板/样式落点） -->
+    <Reference Include="System.Drawing" />
+    <!-- EPPlus 4.5.3.1：与两个宿主使用同一份 DLL（离线 HintPath，不引 NuGet） -->
+    <Reference Include="EPPlus">
+      <HintPath>..\Kaleidoscope\libs\EPPlus.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="..\Kaleidoscope\Reporting\KxExcelTone.cs"><Link>Reporting\KxExcelTone.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Reporting\KxExcelStyle.cs"><Link>Reporting\KxExcelStyle.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Reporting\KxExcelWorkbook.cs"><Link>Reporting\KxExcelWorkbook.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Reporting\KxExcelSheet.cs"><Link>Reporting\KxExcelSheet.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Reporting\KxExcelCell.cs"><Link>Reporting\KxExcelCell.cs</Link></Compile>
+  </ItemGroup>
+</Project>

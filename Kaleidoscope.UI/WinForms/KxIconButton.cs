@@ -155,6 +155,8 @@ public class KxIconButton : Button
     private Color? _rippleColor;
     private Color? _badgeColor;
     private bool _badgeVisible;
+    // 键盘焦点是否画环（V1.11.1）：true=键盘聚焦也点亮（无障碍默认），false=只在鼠标悬停时点亮。
+    private bool _showFocusRing = true;
 
     // ---- V1.10.0 角色/等级文字（默认关闭 = 与 V1.9.0 逐像素一致）----
     private bool _showRoleText;
@@ -321,6 +323,20 @@ public class KxIconButton : Button
     {
         get { return _badgeVisible; }
         set { if (_badgeVisible == value) return; _badgeVisible = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 键盘焦点是否画环（默认 <b>true</b>，键盘无障碍的标准做法）。
+    /// <para><b>为什么需要关它</b>：WinForms 窗体激活时会把焦点交给第一个可选控件；若它恰好是
+    /// 本按钮，用户看到的"圆圈边框"其实是焦点环，会被误认为"没点也亮着"（V1.11.1 用户实拍口径：
+    /// 没点击时不要圆环，悬停/点击才显示）。宿主可对纯鼠标入口设 false，只保留悬停柔光。</para>
+    /// <para>关闭后 <see cref="Focused"/> 不再参与点亮判定；<see cref="OnPaint"/> 的悬停柔光/描边
+    /// 分支与鼠标交互完全不变，不影响涟漪/按压/动效。</para>
+    /// </summary>
+    public bool ShowFocusRing
+    {
+        get { return _showFocusRing; }
+        set { if (_showFocusRing == value) return; _showFocusRing = value; Invalidate(); }
     }
 
     // ---------------------------------------------------------------------
@@ -575,9 +591,11 @@ public class KxIconButton : Button
             }
 
             // ---- 3. 悬停柔光圆 + 描边（焦点态用更明显的环，工控现场也常用键盘）----
-            if (Enabled && (_hovered || Focused))
+            //     V1.11.1：焦点环可由 ShowFocusRing 关闭（纯鼠标入口，默认态不亮环）；
+            //     悬停路径不受影响——关掉后只要鼠标移上来，柔光环照常出现。
+            if (Enabled && (_hovered || (Focused && _showFocusRing)))
             {
-                bool focusOnly = Focused && !_hovered;
+                bool focusOnly = Focused && !_hovered && _showFocusRing;
                 using (SolidBrush glow = new SolidBrush(focusOnly
                     ? WithAlpha(HoverGlyphColor, 20)
                     : GlowColor))
