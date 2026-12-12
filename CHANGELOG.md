@@ -1,5 +1,161 @@
 # 版本改动记录
 
+## V1.10.2（2026-12-12）`KxIconButton` 动效内核跨栈下沉（WinForms + WPF 共用一份源文件）
+
+> 来源：IrisVision V2.18.67 —— 用户要求"WPF 与 WinForms 两份 `KxIconButton` 的重复逻辑
+> 抽成一份共用内核，避免以后两处各改一遍"；同时删除主界面【登录】按钮下方的绿色状态圆点。
+
+### 改动范围
+
+- **新增 `Kaleidoscope.UI/Shared/KxIconButtonCore.cs`（跨栈共用内核，命名空间 `Kaleidoscope.UI`）**
+  - 零 UI 框架依赖（不引用 `System.Windows.Forms` / `System.Drawing` / WPF），
+    只放"两栈必须完全一致"的数值与纯函数；与 `Shared/KxFrostCore.cs` 同一范式。
+  - **几何/节拍**：`DefaultGlyphRatio=0.5`、`MinGlyphRatio=0.2`、`MaxGlyphRatio=0.9`、
+    `DefaultPressScale=0.92`、`PressScale` 区间、`AnimIntervalMs=15`、`PressReleaseMs=130`、
+    `RippleMs=500`、`DefaultMotionDurationMs=600`、`MinMotionDurationMs=80`、
+    对应的 WPF 秒制常量（`DefaultMotionDurationSeconds` 等）、`NudgeGapMs=150`、
+    `NudgeMinIntervalMs=200`、`ArcDurationFactor=1.15`。
+  - **缓动**：`Clamp01` / `EaseOutCubic` / `EaseInOutQuad` / `Piecewise`（越界夹到首末值、
+    表长不一致返回 0 的防御）。
+  - **语义动效**：`SpinDegrees=360` / `FlipDegrees=-360`；
+    `WobbleTimes/WobbleAngles/WobbleEases` 与 `NodTimes/NodOffsets/NodEases` 关键帧表，
+    外加 `WobbleAngleAt(t)` / `NodOffsetAt(t)`（两栈若逐帧自算也能直接查）。
+  - **涟漪**：`RippleStartRatio=0.55` / `RippleEndRatio=1` / `RipplePeakAlpha=190` /
+    `RipplePenWidth=1.6` + `RippleRadiusFactor(t)` / `RippleAlpha(t)`（WinForms 半径/alpha 基准），
+    `WpfRippleStartScale=0.6` / `WpfRippleEndScale=1.45` / `WpfRipplePeakOpacity=0.7`
+    （WPF 缩放/透明度基准）。
+  - **光弧**：`ArcPenWidth=1.8` / `ArcPeakAlpha=230` / `WpfArcPeakOpacity=0.9` /
+    `ArcRiseRatio=0.14` / `ArcInset=1.5` / `ArcTotalDegrees=-360` / `ArcSweepDegrees=90` /
+    `ArcStartAngleDegrees=-90` + `ArcAngleAt(t)` / `ArcIntensity(t)` / `ArcAlphaAt(t)` /
+    `ArcOpacityAt(t)`。
+  - **角色文字布局**：`RoleTextGap=6` / `RoleTextRightPad=2` / `MinRoleSide=12` +
+    `MeasureRoleLayoutWidth(side,textWidth)` / `RoleShellCenterX(radius)` / `RoleTextLeft(...)`。
+- **两个库工程链接同一份源文件**（与 `KxFrostCore` 同写法，改一处两栈同时生效）：
+  - `Kaleidoscope.UI.WinForms.csproj`：`<Compile Include="..\Shared\KxIconButtonCore.cs" Link="Shared\KxIconButtonCore.cs" />`
+  - `Kaleidoscope.UI.csproj`（WPF）：同上。
+- **WinForms `KxIconButton` 全面接入内核**：
+  - 删除本地私有 `Piecewise`/`EaseOutCubic`/`EaseInOutQuad`（改调内核，留注释说明）；
+  - `AnimIntervalMs/PressReleaseMs/RippleMs/RoleTextGap/RoleTextRightPad/MinGlyphSidePx`
+    改为 `const = KxIconButtonCore.*` 转发（绘制与测量共用同一数值）；
+  - 动效时长/图标比例/按压缩放的默认值与夹紧、`MeasureRoleLayout`、角色模式圆心、
+    涟漪半径与 alpha、光弧角度/亮度/时长、松手回弹缓动、`ApplyMotion` 的 Spin/Flip/Wobble/Nod
+    全部改调内核。
+- **WPF `KxIconButton` 接入同一内核**：
+  - `MotionDuration` 默认值 → `DefaultMotionDurationSeconds`；`PlayClickMotion` 的时长下限
+    （80ms）与 Spin/Flip 角度 → 内核；`PlayWobble`/`PlayNod` 改为用关键帧表 +
+    新增的 `BuildKeyFrames(...)`（把每帧 `KxIconKeyEase` 映射成 `CubicEase` 或线性）；
+  - `PlayRipple` 的时长/起止缩放/峰值透明度、`PlayArc` 的时长系数/总角度/峰值透明度/点亮占比、
+    提醒循环的间隔全部改调内核；
+  - 圆标尺寸/位置、悬停光晕等 WPF 模板级布局不动（模板与 WinForms 绘制模型不同，不强行合一）。
+
+### 为什么
+
+- **重复逻辑必须只剩一份**：两栈控件的动效参数（Wobble 关键帧、涟漪透明度、光弧角度…）
+  此前各自硬编码，调整时极易漏改一侧（本轮 WPF 侧就有 `0.5s`/`1.15`/`-360` 等散落常量）。
+  下沉到 `Shared/` 后，数值与纯函数只有一处事实来源，平台层只保留"怎么画"。
+- **不强行合成一个控件**：WinForms 用 GDI+ `Graphics`/`Color`/`TextRenderer`，
+  WPF 用 `DrawingContext`/`Brush`/`Geometry`/`Storyboard`，绘制模型根本不同；
+  强行合并会让两边都变难读。共享"参数 + 数学"，分居"绘制 + 动画承载"，是两者的最优解。
+- **行为零变化**：所有数值与接入前逐项等价（WinForms 600ms/0.5/0.92 不变，
+  WPF 涟漪 0.5s、光弧 1.15 倍、峰值 0.9 不变），只是换了个"放常量的地方"。
+
+### 回归锚点
+
+- IrisVision `.opencode/skills/irisvision-test` 的 `TestRunner` ㉚ 组新增 **46 条**：
+  - 常量表（默认比例/按压缩放/节拍/时长/关键帧数量/Wobble 各节点角度/Nod 各节点位移/
+    缓动函数取值/Spin 与 Flip 角度/涟漪比例与 alpha/光弧角度与 alpha/角色布局算式）；
+  - `Piecewise` 越界与坏表防御；`ArcIntensity` 先升后降（14% 为峰）；
+  - **控件转发锚点**：WinForms `KxIconButton` 默认值等于内核、超出上限/下限时按内核夹紧
+    （防止控件里又偷偷写死一份）。
+
+## V2.7.3（2026-12-12）WPF `KxIconButton` 接入跨栈动效内核（与 WinForms 同源）
+
+> 来源：IrisVision V2.18.67 —— 与 V1.10.2 同一次改动，WPF 线版本单列。
+> 共享内核本体见 `Kaleidoscope.UI/Shared/KxIconButtonCore.cs`（WinForms `Kaleidoscope.UI.WinForms.csproj`
+> 与 WPF `Kaleidoscope.UI.csproj` 用 `<Compile Link>` 链接同一份源文件）。
+
+### 改动范围
+
+- `Views/KxIconButton.cs`：
+  - 新增 `using System.Collections.Generic;` 与 `BuildKeyFrames(times, values, eases, duration)`
+    （`KxIconKeyEase` → 线性 / `CubicEase.EaseOut` / `CubicEase.EaseInOut`，`FillBehavior.Stop`）；
+  - `MotionDurationProperty` 默认值 → `KxIconButtonCore.DefaultMotionDurationSeconds`；
+    `PlayClickMotion` 时长下限 → `MinMotionDurationSeconds`；Spin/Flip 角度 → `SpinDegrees`/`FlipDegrees`；
+  - `PlayWobble` / `PlayNod` 改用内核关键帧表（不再手写 6/4 组 `LinearDoubleKeyFrame`）；
+  - `PlayRipple`：时长 → `RippleMs`、缩放 `WpfRippleStartScale → WpfRippleEndScale`、
+    峰值 → `WpfRipplePeakOpacity`；
+  - `PlayArc`：时长系数 → `ArcDurationFactor`、总角度 → `ArcTotalDegrees`、
+    峰值 → `WpfArcPeakOpacity`、点亮占比 → `ArcRiseRatio`；
+  - `EnsureNudgeTimer` 间隔 → `NudgeMinIntervalSeconds + NudgeGapSeconds`。
+- 模板与视觉不变：`Themes/Generic.xaml` 的 `PART_Glyph`/`PART_Arc`/`PART_Ripple` 结构、
+  圆标尺寸与悬停光晕均未改动。
+
+### 回归锚点
+
+- 与 V1.10.2 共用同一组 `TestRunner` 断言（内核常量/纯函数 + WinForms 控件转发）。
+- WPF 侧无宿主测试工程，验证方式 = `Kaleidoscope.UI.csproj` 两个 TFM（net472 / net8.0-windows）
+  构建零 error；动效数值与接入前等价由内核断言锁住。
+
+## V1.10.0（2026-12-12）`KxIconButton` 角色/等级文字 + `KxTitleBar` 双击最大化修复
+
+> 来源：IrisVision V2.18.66 —— 用户要求"【登录】图标按钮登录后要像 RFIDPostPro 那样
+> 显示账号等级并用颜色区分；这套能力沉淀进库、带开关，关掉时一点都不能变"；
+> 同时反馈"自绘标题栏双击不切换全屏/小窗，原生标题栏是能切的"。
+
+### 改动范围
+
+- **`KxIconButton` 新增"图标 + 角色/等级文字"模式（默认关闭）**
+  - `ShowRoleText`（默认 `false`）、`RoleText`、`RoleTone`、`RoleTextColor`、
+    `RoleGlyphColor`、`HasRoleText`、`MeasureRoleLayout(int side)`、`MeasureRoleTextWidth()`。
+  - 新增 `KxRoleTone` 枚举：`Muted=0`（灰）/ `Info=1`（蓝）/ `Warn=2`（橙），
+    默认色全部走 `KxThemeTokens`（`Muted` / `Accent` / `StatusWarnStrong`），
+    宿主可用 `RoleTextColor` 显式覆盖以对齐自己的主题色。
+  - **关闭时**：绘制代码路径与 V1.9.0 逐像素一致（圆标居中、无文字、无布局偏移）；
+    `MeasureRoleLayout` 原样返回 `side×side`。老宿主零影响。
+  - **开启时**：圆壳直径 = 控件高度、**左对齐**（`cx = 1 + r`），文字画在圆壳右侧
+    垂直居中；文字**不参与按压缩放**（画在 `g.Restore(shellState)` 之后）；超宽自动省略号。
+  - **图标本体默认跟随角色色**（`RoleGlyphColor`，null = 同 `RoleTextColor`）：
+    "橙色图标 + 橙色开发者"一眼可辨身份档位（用户实拍要求"Icon 的颜色也要同步变化"）；
+    需要图标恒为品牌色的宿主显式赋 `RoleGlyphColor` 即可，两个属性互不干扰。
+  - **控件不自己改尺寸**：宽度由宿主按 `MeasureRoleLayout(side)` 赋值——`KxTitleBar`
+    的 `HostArea` 只按子控件 `Width + Margin` 累加，控件自行改宽会和容器排布打架。
+  - 测量与绘制共用 `RoleTextGap = 6` / `RoleTextRightPad = 2` 同一套常量
+    （`NoPadding | SingleLine`），保证"量出来的宽度"就是"画得下"。
+
+- **`KxTitleBar` 双击最大化修复**
+  - 根因：`OnMouseDown` 按下即 `ReleaseCapture + SendMessage(WM_NCLBUTTONDOWN, HTCAPTION)`
+    进入系统拖拽/非客户区循环，第一下就被系统接管，WinForms 收不到 `DoubleClick`。
+  - 改法：按下只记 `_dragPending` + `_dragStartScreen`；鼠标移动超过
+    `SystemInformation.DragSize` 阈值才真正 `DragHostWindow`；`MouseUp` / `MouseLeave`
+    清理待定状态。单击不移动 = 正常冒泡到 `OnDoubleClick` → `MaximizeToggle`。
+  - 系统三钮（最小化/最大化/关闭）仍是按下立即执行，不受影响；
+    `HostArea` 空白处与标题栏本体走同一套逻辑（新增 `MouseDown/Move/Up` 三个转发）。
+
+### 为什么
+
+- **能力放库、开关默认关**：`KxIconButton` 已被多个宿主使用，角色文字是"可选增强"，
+  默认关闭才能保证既有界面的像素与行为不变；开关打开后的尺寸交由宿主决定，
+  是因为标题栏/工具栏的排布规则各不相同，控件内部改尺寸必然与容器打架。
+- **图标与等级文字同色**（用户实拍要求"Icon 的颜色也要同步变化"）：图标是入口锚点，
+  但身份档位需要"一眼可辨"——橙人像 + 橙"开发者"、蓝人像 + 蓝"管理员"；
+  需要图标恒为品牌色的宿主显式赋 `RoleGlyphColor` 即可，两属性互不干扰。
+- **双击必须先等"移动阈值"**：非客户区拖拽循环一旦进入就吞掉后续鼠标消息，
+  这是 WinForms 自绘标题栏做"双击最大化"的通用坑；延迟到超过拖拽阈值既保留拖窗手感，
+  又让双击能正常到达 `OnDoubleClick`。
+
+### 回归锚点
+
+- IrisVision `.opencode/skills/irisvision-test`：
+  - `TestRunner` ㉚ 组新增 11 条（`KxRoleTone.Muted=0`、默认不显示、默认 Muted、
+    未开启测量正方形、开启后文字宽>0、高=边长、宽=边长+6+文字宽+2、
+    **角色模式图标色默认跟随文字色**、**显式 `RoleGlyphColor` 只覆盖图标不改文字色**、
+    清空文字按关闭、回到正方形）；
+  - `UiProbe` ⑯ 组新增 15 条（角色文字 10 条：默认关闭/默认 Muted/未开启测量正方形/
+    Warn≠Muted 色/开关+文字进入角色模式/宽度=图标+间距+文字且高=边长/离屏红色墨迹>8px/
+    **圆标内图标同步角色色**/**显式 `RoleGlyphColor` 覆盖后圆标变蓝且红墨迹消失**/
+    关闭后恢复正方形；标题栏双击 5 条：`_dragPending` 字段存在/按下进待定/
+    未移动松开=普通单击且不最大化/`OnDoubleClick` 触发最大化）。
+
 ## V1.9.0（2026-12-12）新增圆形图标按钮族 + 24 网格图标库 + 标题栏三处扩展
 > 来源：IrisVision V2.18.64 —— 用户要求"删掉原生标题栏、改自绘菜单栏，
 > 【登录】【设置】两个文字按钮移到标题栏并改成 icon 按钮，图标要有点击动效，

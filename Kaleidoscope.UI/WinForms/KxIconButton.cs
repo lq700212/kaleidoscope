@@ -1,4 +1,4 @@
-﻿// =========================================================================
+// =========================================================================
 // KxIconButton：带语义动效的圆形图标按钮（WinForms 版，V1.9.0 新增）
 //
 // 【干什么】
@@ -11,7 +11,21 @@
 //       Nod（轻轻点头）/ None；
 //     · Spin 可选再扫过一道 90° 光弧；
 //     · IsNudging 提醒循环（气泡提示出现时让按钮"自己动"，点一次即停）；
-//     · 可选右下角小圆点徽标（"已登录"这类状态标记）。
+//     · 可选右下角小圆点徽标（"已登录"这类状态标记）；
+//     · 可选"图标 + 角色/等级文字"（V1.10.0：ShowRoleText 打开且 RoleText 非空时，
+//       圆标靠左、右侧按角色语义色（灰/蓝/橙）显示等级文字，用于账号身份区）。
+//
+// 【V1.10.0 角色文字口径（改这段先读）】
+//   · 默认 ShowRoleText=false：所有绘制坐标与 V1.9.0 完全一致（圆标居中、零像素变化），
+//     老宿主（HuaJiVision 等）不受影响；
+//   · 打开后按钮布局改成"左侧圆形图标 + 右侧文字"，**宽度由宿主用 MeasureRoleLayout(side)
+//     算好后赋给 Size**——控件不会自己改尺寸（宿主在标题栏/工具栏里布局，自动改尺寸会打架）；
+//   · 角色色默认走 KxThemeTokens（Warn=StatusWarnStrong 橙 / Info=Accent 蓝 / Muted 灰），
+//     宿主可用 RoleTextColor 显式覆盖（深浅主题各自的品牌色）；
+//   · **图标本体默认跟随角色色**（RoleGlyphColor，null=同 RoleTextColor）：登录后"橙色图标 +
+//     橙色开发者"一眼可辨身份档位（V1.10.0 用户实拍要求"图标颜色也要同步变化"）；
+//     关闭角色模式时仍用 GlyphColor，老宿主零影响；想保留图标品牌色可显式赋 RoleGlyphColor；
+//   · 文字不参与按压/动效缩放（画在 shell 变换之外）：按钮按下时图标动、文字保持稳定可读。
 //
 // 【为什么要有它（对标 WPF 侧 Views/KxIconButton.cs）】
 //   IrisVision 主界面标题栏原来放的是两个 88×30 的文字胶囊按钮（登录 / 设置），
@@ -73,6 +87,25 @@ public enum KxIconMotion
 }
 
 /// <summary>
+/// 角色/等级文字的语义色档（V1.10.0，与 WPF 版 RFIDPostPro 的 <c>AccountRoleTone</c> 同口径）。
+/// <para>决定"图标 + 图标右侧那段等级文字"的颜色：角色模式下二者同色，一眼可辨身份档位
+/// （图标本体想要固定品牌色时，宿主可显式赋 <see cref="KxIconButton.RoleGlyphColor"/>）。</para>
+/// <para>默认色走 <see cref="KxThemeTokens"/>，宿主可用
+/// <see cref="KxIconButton.RoleTextColor"/> / <see cref="KxIconButton.RoleGlyphColor"/> 显式覆盖。</para>
+/// </summary>
+public enum KxRoleTone
+{
+    /// <summary>弱化档（普通账号 / 操作员）：主题 Muted 灰。</summary>
+    Muted = 0,
+
+    /// <summary>信息档（管理员）：主题 Accent 蓝。</summary>
+    Info = 1,
+
+    /// <summary>警示档（开发者 / 最高权限）：主题 StatusWarnStrong 橙。</summary>
+    Warn = 2,
+}
+
+/// <summary>
 /// 自绘圆形图标按钮（WinForms 侧，对标 WPF <c>KxIconButton</c>）。
 /// <para>用法：</para>
 /// <code>
@@ -90,15 +123,18 @@ public enum KxIconMotion
 public class KxIconButton : Button
 {
     // ================= 动画节拍 =================
+    // 【V1.10.2】这些数字的唯一事实来源是 Shared/KxIconButtonCore.cs（与 WPF 版共用），
+    // 本类只做同名转发——改参数请改内核，不要在两侧控件里各写一份。
+    // 转发用 const 而不是字段：仍是编译期常量，运行时零成本。
 
     /// <summary>动画定时器间隔（毫秒）。15ms ≈ 66fps，肉眼连续且不占满 UI 线程。</summary>
-    private const int AnimIntervalMs = 15;
+    private const int AnimIntervalMs = KxIconButtonCore.AnimIntervalMs;
 
     /// <summary>松手回弹时长（毫秒）。太短看不出弹性，太长像"按塌了"。</summary>
-    private const int PressReleaseMs = 130;
+    private const int PressReleaseMs = KxIconButtonCore.PressReleaseMs;
 
     /// <summary>点击涟漪时长（毫秒）。</summary>
-    private const int RippleMs = 500;
+    private const int RippleMs = KxIconButtonCore.RippleMs;
 
     /// <summary>进程级单调时钟（三个按钮共用，避免每个实例各持一个 Stopwatch）。</summary>
     private static readonly Stopwatch s_clock = Stopwatch.StartNew();
@@ -107,10 +143,10 @@ public class KxIconButton : Button
 
     private KxIconGlyph _glyph = KxIconGlyph.None;
     private KxIconMotion _clickMotion = KxIconMotion.None;
-    private int _motionDurationMs = 600;
+    private int _motionDurationMs = KxIconButtonCore.DefaultMotionDurationMs;
     private bool _showMotionArc;
-    private float _glyphRatio = 0.5f;
-    private float _pressScale = 0.92f;
+    private float _glyphRatio = KxIconButtonCore.DefaultGlyphRatio;
+    private float _pressScale = KxIconButtonCore.DefaultPressScale;
 
     private Color? _glyphColor;
     private Color? _hoverGlyphColor;
@@ -119,6 +155,23 @@ public class KxIconButton : Button
     private Color? _rippleColor;
     private Color? _badgeColor;
     private bool _badgeVisible;
+
+    // ---- V1.10.0 角色/等级文字（默认关闭 = 与 V1.9.0 逐像素一致）----
+    private bool _showRoleText;
+    private string? _roleText;
+    private KxRoleTone _roleTone = KxRoleTone.Muted;
+    private Color? _roleTextColor;
+    private Color? _roleGlyphColor;
+
+    /// <summary>
+    /// 圆标与右侧等级文字之间的水平间距（px，未缩放；绘制与
+    /// <see cref="MeasureRoleLayout(int)"/> 共用同一常量，保证"量的宽度"就是"画得出"）。
+    /// <para>V1.10.2 起唯一事实来源在内核（<see cref="KxIconButtonCore.RoleTextGap"/>）。</para>
+    /// </summary>
+    private const int RoleTextGap = KxIconButtonCore.RoleTextGap;
+
+    /// <summary>文字右侧预留（px）：给抗锯齿/省略号留 2px，避免最后半像素被裁。</summary>
+    private const int RoleTextRightPad = KxIconButtonCore.RoleTextRightPad;
 
     private bool _isNudging;
 
@@ -191,7 +244,7 @@ public class KxIconButton : Button
     public int MotionDurationMs
     {
         get { return _motionDurationMs; }
-        set { _motionDurationMs = Math.Max(80, value); }
+        set { _motionDurationMs = Math.Max(KxIconButtonCore.MinMotionDurationMs, value); }
     }
 
     /// <summary>Spin 时是否附带一道 90° 光弧（更像"刷新"）。</summary>
@@ -207,7 +260,7 @@ public class KxIconButton : Button
         get { return _glyphRatio; }
         set
         {
-            float v = Math.Max(0.2f, Math.Min(0.9f, value));
+            float v = Math.Max(KxIconButtonCore.MinGlyphRatio, Math.Min(KxIconButtonCore.MaxGlyphRatio, value));
             if (Math.Abs(_glyphRatio - v) < 0.001f) return;
             _glyphRatio = v;
             Invalidate();
@@ -218,7 +271,7 @@ public class KxIconButton : Button
     public float PressScale
     {
         get { return _pressScale; }
-        set { _pressScale = Math.Max(0.7f, Math.Min(1f, value)); }
+        set { _pressScale = Math.Max(KxIconButtonCore.MinPressScale, Math.Min(KxIconButtonCore.MaxPressScale, value)); }
     }
 
     /// <summary>图标常态色；null（默认）= <see cref="KxThemeTokens"/> 的 Fore。</summary>
@@ -268,6 +321,132 @@ public class KxIconButton : Button
     {
         get { return _badgeVisible; }
         set { if (_badgeVisible == value) return; _badgeVisible = value; Invalidate(); }
+    }
+
+    // ---------------------------------------------------------------------
+    // 角色/等级文字（V1.10.0，默认关闭；开启后=左侧圆标 + 右侧等级文字）
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// 是否在圆形图标右侧显示角色/等级文字（默认 <b>false</b>）。
+    /// <para><b>关闭时</b>：绘制路径与 V1.9.0 完全一致（圆标居中、零像素变化），
+    /// 老宿主不受影响。<b>打开时</b>：圆标按控件高度靠左摆，右侧按
+    /// <see cref="RoleTone"/> 的语义色画 <see cref="RoleText"/>。</para>
+    /// <para>⚠️ 打开后<b>控件宽度不会自动变</b>：请用 <see cref="MeasureRoleLayout(int)"/>
+    /// 算好尺寸再赋给 <c>Size</c>——宿主通常在标题栏/工具栏里布局，控件自己改尺寸会和
+    /// 容器排布打架（KxTitleBar 的 HostArea 只按子控件 Width + Margin 累计，不读 PreferredSize）。
+    /// </para>
+    /// </summary>
+    public bool ShowRoleText
+    {
+        get { return _showRoleText; }
+        set
+        {
+            if (_showRoleText == value) return;
+            _showRoleText = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 角色/等级文字（如"开发者"/"管理员"/"操作员"）。null/空 = 不画文字
+    /// （即使 <see cref="ShowRoleText"/> 为 true 也按关闭处理，避免画出半截布局）。
+    /// </summary>
+    public string? RoleText
+    {
+        get { return _roleText; }
+        set
+        {
+            string? v = string.IsNullOrEmpty(value) ? null : value;
+            if (string.Equals(_roleText, v, StringComparison.Ordinal)) return;
+            _roleText = v;
+            Invalidate();
+        }
+    }
+
+    /// <summary>角色语义色档（默认 Muted 灰）；角色模式下同时作用于图标本体与等级文字。</summary>
+    public KxRoleTone RoleTone
+    {
+        get { return _roleTone; }
+        set
+        {
+            if (_roleTone == value) return;
+            _roleTone = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 角色文字的显式颜色（null = 按 <see cref="RoleTone"/> 走 <see cref="KxThemeTokens"/>）。
+    /// <para>宿主主题色与库 Token 不一致时用它对齐（例如 IrisVision 的 AppTheme.PrimaryBlue）。</para>
+    /// <para>图标本体默认也跟随本属性（<see cref="RoleGlyphColor"/> 未显式赋值时）。</para>
+    /// </summary>
+    public Color RoleTextColor
+    {
+        get { return _roleTextColor ?? ResolveRoleTextColor(_roleTone); }
+        set { _roleTextColor = value; Invalidate(); }
+    }
+
+    /// <summary>
+    /// 角色模式下<b>圆形图标本体</b>的颜色（V1.10.0）。
+    /// <para>null/未显式赋值（默认）= <b>跟随 <see cref="RoleTextColor"/></b>：图标与等级文字同色，
+    /// 登录后一眼看出身份档位（开发者=橙 / 管理员=蓝 / 操作员=灰）。
+    /// 用户实拍要求"这个 Icon 的颜色也要同步变化"，故默认同色。</para>
+    /// <para>只在 <see cref="ShowRoleText"/> 打开且 <see cref="RoleText"/> 非空时生效——
+    /// 关闭角色模式仍用 <see cref="GlyphColor"/>，老宿主零像素影响；
+    /// 若宿主希望图标始终保持品牌色，显式赋本属性即可（如 <c>RoleGlyphColor = 品牌蓝</c>）。</para>
+    /// </summary>
+    public Color RoleGlyphColor
+    {
+        get { return _roleGlyphColor ?? RoleTextColor; }
+        set { _roleGlyphColor = value; Invalidate(); }
+    }
+
+    /// <summary>当前是否真的处于"图标 + 角色文字"模式（开关打开且文字非空）。</summary>
+    public bool HasRoleText
+    {
+        get { return _showRoleText && !string.IsNullOrEmpty(_roleText); }
+    }
+
+    /// <summary>
+    /// 按"圆标 + 间距 + 等级文字"算出控件应有的尺寸（宿主布局用）。
+    /// <para>参数 <paramref name="side"/> = 圆形图标按钮的正方形边长（= 控件高度，
+    /// 例如 IrisVision 标题栏的 34px）；未开启角色文字时原样返回 <c>side×side</c>。</para>
+    /// <para>返回值已含文字右侧 2px 抗锯齿余量，宿主直接赋给 <c>Size</c> 即可，
+    /// 不需要再自己加间距。字体取控件当前 <see cref="Control.Font"/>，与绘制同源。</para>
+    /// </summary>
+    public Size MeasureRoleLayout(int side)
+    {
+        int h = Math.Max(KxIconButtonCore.MinRoleSide, side);
+        // 宽度公式与绘制口径共用内核（V1.10.2）：没有文字时返回 h×h（正方形）。
+        int width = KxIconButtonCore.MeasureRoleLayoutWidth(h, HasRoleText ? MeasureRoleTextWidth() : 0);
+        return new Size(width, h);
+    }
+
+    /// <summary>
+    /// 测"当前角色文字"在控件字体下的像素宽（NoPadding + 单行，与实际绘制同参数）。
+    /// <para>公开出来便于宿主做"最大宽度/省略"这类排版决策；没有文字返回 0。</para>
+    /// </summary>
+    public int MeasureRoleTextWidth()
+    {
+        if (!HasRoleText) return 0;
+        Size sz = TextRenderer.MeasureText(
+            _roleText!,
+            Font,
+            new Size(10000, 0),
+            TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        return sz.Width;
+    }
+
+    /// <summary>按语义档取默认文字色（Warn=橙 / Info=蓝 / Muted=灰，全部走主题 Token）。</summary>
+    private static Color ResolveRoleTextColor(KxRoleTone tone)
+    {
+        switch (tone)
+        {
+            case KxRoleTone.Warn: return KxThemeTokens.Get(KxToken.StatusWarnStrong);
+            case KxRoleTone.Info: return KxThemeTokens.Get(KxToken.Accent);
+            default: return KxThemeTokens.Get(KxToken.Muted);
+        }
     }
 
     /// <summary>
@@ -375,12 +554,16 @@ public class KxIconButton : Button
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
             // 圆直径留 1px 抗锯齿余量，保证描边不被控件边界切掉一半。
+            // 【V1.10.0】角色模式：圆壳改成"按控件高度算、靠左摆"，右侧留给等级文字；
+            // 普通模式与 V1.9.0 逐像素一致（圆取短边、居中）。
+            bool roleMode = HasRoleText;
             float d = Math.Min(ClientSize.Width, ClientSize.Height) - 2f;
             if (d <= 6f) return;
 
-            float cx = ClientSize.Width / 2f;
-            float cy = ClientSize.Height / 2f;
             float r = d / 2f;
+            // 角色模式圆壳靠左摆（1px 余量 + 半径），普通模式仍在控件正中——口径见内核。
+            float cx = roleMode ? KxIconButtonCore.RoleShellCenterX(r) : ClientSize.Width / 2f;
+            float cy = ClientSize.Height / 2f;
 
             // ---- 2. 整壳按压缩放（以圆心为基准）----
             GraphicsState shellState = g.Save();
@@ -413,38 +596,43 @@ public class KxIconButton : Button
             if (_rippleProgress >= 0f)
             {
                 float t = Math.Min(1f, _rippleProgress);
-                float rr = r * (0.55f + 0.45f * EaseOutCubic(t));
-                int alpha = (int)Math.Round(190 * (1f - t));
+                float rr = r * KxIconButtonCore.RippleRadiusFactor(t);
+                int alpha = KxIconButtonCore.RippleAlpha(t);
                 if (alpha > 0 && rr > 1f)
                 {
-                    using (Pen ring = new Pen(WithAlpha(RippleColor, alpha), 1.6f))
+                    using (Pen ring = new Pen(WithAlpha(RippleColor, alpha), KxIconButtonCore.RipplePenWidth))
                         g.DrawEllipse(ring, cx - rr, cy - rr, rr * 2f, rr * 2f);
                 }
             }
 
             // ---- 5. 图标（旋转中心 = 圆心；Nod 的纵向位移只作用一次）----
-            Color ink = Enabled ? GlyphColor : WithAlpha(GlyphColor, 70);
+            // 角色模式：图标本体跟随角色色（RoleGlyphColor 默认 = RoleTextColor），
+            // 与右侧等级文字同色（V1.10.0 用户实拍要求"Icon 颜色也要同步变化"）；
+            // 关闭角色模式仍用 GlyphColor，与 V1.9.0 零像素差异。
+            Color baseInk = roleMode ? RoleGlyphColor : GlyphColor;
+            Color ink = Enabled ? baseInk : WithAlpha(baseInk, 70);
             DrawGlyph(g, cx, cy, ink);
 
             // ---- 6. Spin 光弧：一道 90° 弧绕圆心扫过并淡出 ----
             if (_arcProgress >= 0f)
             {
                 float t = Math.Min(1f, _arcProgress);
-                int alpha = (int)Math.Round(t < 0.14f ? 230 * (t / 0.14f) : 230 * (1f - (t - 0.14f) / 0.86f));
+                int alpha = KxIconButtonCore.ArcAlphaAt(t);
                 if (alpha > 0)
                 {
-                    float arcR = r - 1.5f;
+                    float arcR = r - KxIconButtonCore.ArcInset;
                     if (arcR > 1f)
                     {
                         GraphicsState arcState = g.Save();
                         g.TranslateTransform(cx, cy);
                         g.RotateTransform(_arcAngle);
                         g.TranslateTransform(-cx, -cy);
-                        using (Pen arcPen = new Pen(WithAlpha(RippleColor, alpha), 1.8f))
+                        using (Pen arcPen = new Pen(WithAlpha(RippleColor, alpha), KxIconButtonCore.ArcPenWidth))
                         {
                             arcPen.StartCap = LineCap.Round;
                             arcPen.EndCap = LineCap.Round;
-                            g.DrawArc(arcPen, cx - arcR, cy - arcR, arcR * 2f, arcR * 2f, -90f, 90f);
+                            g.DrawArc(arcPen, cx - arcR, cy - arcR, arcR * 2f, arcR * 2f,
+                                KxIconButtonCore.ArcStartAngleDegrees, KxIconButtonCore.ArcSweepDegrees);
                         }
                         g.Restore(arcState);
                     }
@@ -464,6 +652,35 @@ public class KxIconButton : Button
             }
 
             g.Restore(shellState);
+
+            // ---- 8. 角色/等级文字（V1.10.0）----
+            // 故意画在 shellState 之外：按下时圆标/图标会缩，文字保持稳定可读
+            // （用户视线落在"开发者"这几个字上，跟着一起缩反而像抖动）。
+            // 用 TextRenderer（GDI）而非 Graphics.DrawString：小字号下更清晰，
+            // 且与 MeasureRoleTextWidth 的测量参数完全同源（NoPadding + SingleLine）。
+            if (roleMode)
+            {
+                float textLeft = KxIconButtonCore.RoleTextLeft(cx, r);
+                int textWidth = ClientSize.Width - (int)Math.Round(textLeft) - KxIconButtonCore.RoleTextRightPad;
+                if (textWidth > 2)
+                {
+                    Rectangle textRect = new Rectangle(
+                        (int)Math.Round(textLeft), 0, textWidth, ClientSize.Height);
+                    Color textColor = Enabled ? RoleTextColor : WithAlpha(RoleTextColor, 80);
+                    TextRenderer.DrawText(
+                        g,
+                        _roleText!,
+                        Font,
+                        textRect,
+                        textColor,
+                        TextFormatFlags.NoPadding
+                        | TextFormatFlags.SingleLine
+                        | TextFormatFlags.VerticalCenter
+                        | TextFormatFlags.Left
+                        | TextFormatFlags.EndEllipsis
+                        | TextFormatFlags.NoPrefix);
+                }
+            }
         }
         catch
         {
@@ -479,7 +696,7 @@ public class KxIconButton : Button
     {
         if (_glyph == KxIconGlyph.None) return;
 
-        float side = Math.Max(8f, Math.Min(ClientSize.Width, ClientSize.Height) * _glyphRatio);
+        float side = Math.Max(KxIconButtonCore.MinGlyphSidePx, Math.Min(ClientSize.Width, ClientSize.Height) * _glyphRatio);
         RectangleF box = new RectangleF(cx - side / 2f, cy - side / 2f, side, side);
 
         GraphicsState state = g.Save();
@@ -620,7 +837,7 @@ public class KxIconButton : Button
         // ---- 语义动效 ----
         if (_runningMotion != KxIconMotion.None && _motionStart >= 0)
         {
-            double t = (now - _motionStart) / (double)Math.Max(80, _motionDurationMs);
+            double t = (now - _motionStart) / (double)Math.Max(KxIconButtonCore.MinMotionDurationMs, _motionDurationMs);
             if (t >= 1.0) ResetIconMotion();
             else { ApplyMotion(_runningMotion, (float)t); active = true; }
         }
@@ -636,12 +853,12 @@ public class KxIconButton : Button
         // ---- 光弧 ----
         if (_arcStart >= 0)
         {
-            double t = (now - _arcStart) / (double)Math.Max(80, _motionDurationMs * 1.15);
+            double t = (now - _arcStart) / (double)Math.Max(80, _motionDurationMs * KxIconButtonCore.ArcDurationFactor);
             if (t >= 1.0) { _arcStart = -1; _arcProgress = -1f; }
             else
             {
                 _arcProgress = (float)t;
-                _arcAngle = -360f * EaseOutCubic((float)t);
+                _arcAngle = KxIconButtonCore.ArcAngleAt((float)t);
                 active = true;
             }
         }
@@ -653,7 +870,7 @@ public class KxIconButton : Button
             if (t >= 1.0) { _shellScale = 1f; _releaseStart = -1; }
             else
             {
-                _shellScale = _releaseFrom + (1f - _releaseFrom) * EaseOutCubic((float)t);
+                _shellScale = _releaseFrom + (1f - _releaseFrom) * KxIconButtonCore.EaseOutCubic((float)t);
                 active = true;
             }
         }
@@ -662,28 +879,28 @@ public class KxIconButton : Button
         Invalidate();
     }
 
-    /// <summary>把归一化进度 t 映射成当前动效的几何量。</summary>
+    /// <summary>
+    /// 把归一化进度 t 映射成当前动效的几何量。
+    /// <para>V1.10.2：Wobble/Nod 的关键帧表在 <see cref="KxIconButtonCore"/>（与 WPF 版共用），
+    /// 本方法只负责"把内核算出的角度/位移塞进字段"。</para>
+    /// </summary>
     private void ApplyMotion(KxIconMotion motion, float t)
     {
         switch (motion)
         {
             case KxIconMotion.Spin:
-                _iconAngle = 360f * EaseInOutQuad(t);
+                _iconAngle = KxIconButtonCore.SpinDegrees * KxIconButtonCore.EaseInOutQuad(t);
                 break;
             case KxIconMotion.Flip:
-                _iconAngle = -360f * EaseInOutQuad(t);
+                _iconAngle = KxIconButtonCore.FlipDegrees * KxIconButtonCore.EaseInOutQuad(t);
                 break;
             case KxIconMotion.Wobble:
-                // 关键帧 -14° → 12° → -7° → 0（与 WPF 版百分比一致）。
-                _iconAngle = Piecewise(t,
-                    new[] { 0f, 0.18f, 0.42f, 0.64f, 0.90f, 1f },
-                    new[] { 0f, -14f, 12f, -7f, 0f, 0f });
+                // 关键帧 -14° → 12° → -7° → 0（表在内核）。
+                _iconAngle = KxIconButtonCore.WobbleAngleAt(t);
                 break;
             case KxIconMotion.Nod:
-                // 关键帧 0 → 2.2px → -0.4px → 0（垂直轻点，不左右摇摆）。
-                _iconOffsetY = Piecewise(t,
-                    new[] { 0f, 0.28f, 0.62f, 1f },
-                    new[] { 0f, 2.2f, -0.4f, 0f });
+                // 关键帧 0 → 2.2px → -0.4px → 0（垂直轻点，不左右摇摆；表在内核）。
+                _iconOffsetY = KxIconButtonCore.NodOffsetAt(t);
                 break;
         }
     }
@@ -704,39 +921,9 @@ public class KxIconButton : Button
         _rippleProgress = -1f;
     }
 
-    /// <summary>
-    /// 分段线性插值：给定时间轴节点与对应数值，返回 t 处的值。
-    /// <para>Wobble/Nod 的"关键帧"用这个函数表达，比一串 if/else 易读、也好调。</para>
-    /// </summary>
-    private static float Piecewise(float t, float[] times, float[] values)
-    {
-        if (times.Length == 0 || times.Length != values.Length) return 0f;
-        if (t <= times[0]) return values[0];
-        for (int i = 1; i < times.Length; i++)
-        {
-            if (t <= times[i])
-            {
-                float span = times[i] - times[i - 1];
-                if (span <= 0f) return values[i];
-                float k = (t - times[i - 1]) / span;
-                return values[i - 1] + (values[i] - values[i - 1]) * k;
-            }
-        }
-        return values[values.Length - 1];
-    }
-
-    /// <summary>缓出三次：起手快、收尾慢（回弹/涟漪扩散的手感）。</summary>
-    private static float EaseOutCubic(float t)
-    {
-        float inv = 1f - t;
-        return 1f - inv * inv * inv;
-    }
-
-    /// <summary>缓入缓出二次：中段匀速通过，起手/收尾留加速减速（旋转类动效）。</summary>
-    private static float EaseInOutQuad(float t)
-    {
-        return t < 0.5f ? 2f * t * t : 1f - 2f * (1f - t) * (1f - t);
-    }
+    // V1.10.2：原地的 Piecewise / EaseOutCubic / EaseInOutQuad 三个私有实现已删除，
+    // 统一改调 Shared/KxIconButtonCore.cs 里的同名纯函数（与 WPF 版共用同一套曲线）。
+    // 不要在控件里再写一份——那正是"两栈手感慢慢走偏"的成因。
 
     // =====================================================================
     // 定时器管理

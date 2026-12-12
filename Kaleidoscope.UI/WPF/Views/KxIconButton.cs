@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -96,10 +97,13 @@ public class KxIconButton : Button
         nameof(ClickMotion), typeof(KxIconMotion), typeof(KxIconButton),
         new PropertyMetadata(KxIconMotion.None));
 
-    /// <summary>点击动效时长（秒），默认 0.6。小于 0.05 按 0.05 处理，避免 0 时长动画异常。</summary>
+    /// <summary>
+    /// 点击动效时长（秒），默认 0.6（唯一事实来源 = <see cref="KxIconButtonCore.DefaultMotionDurationSeconds"/>，
+    /// 与 WinForms 版共用）。小于 0.05 按 0.05 处理，避免 0 时长动画异常。
+    /// </summary>
     public static readonly DependencyProperty MotionDurationProperty = DependencyProperty.Register(
         nameof(MotionDuration), typeof(double), typeof(KxIconButton),
-        new PropertyMetadata(0.6));
+        new PropertyMetadata(KxIconButtonCore.DefaultMotionDurationSeconds));
 
     /// <summary>
     /// 是否在 <see cref="KxIconMotion.Spin"/> 时扫过一道 90° 光弧，默认 false。
@@ -177,7 +181,7 @@ public class KxIconButton : Button
     /// <summary>提醒循环当前是否已启动，避免重复 Start 打乱节奏。</summary>
     private bool _nudging;
 
-    /// <summary>涟漪的缩放变换（每次点击从 0.6 扩散到 1.45）。</summary>
+    /// <summary>涟漪的缩放变换（起点/终点倍数见 <see cref="KxIconButtonCore.WpfRippleStartScale"/> / <see cref="KxIconButtonCore.WpfRippleEndScale"/>）。</summary>
     private ScaleTransform? _rippleScale;
 
     /// <summary>当前是否已把 Foreground 临时绑定到 <see cref="HoverForeground"/>。</summary>
@@ -319,7 +323,8 @@ public class KxIconButton : Button
         _rippleScale = null;
         if (_ripple != null)
         {
-            _rippleScale = new ScaleTransform(0.6, 0.6);
+            double start = KxIconButtonCore.WpfRippleStartScale;
+            _rippleScale = new ScaleTransform(start, start);
             _ripple.RenderTransform = _rippleScale;
         }
 
@@ -434,19 +439,19 @@ public class KxIconButton : Button
         if (_glyph == null || ClickMotion == KxIconMotion.None)
             return;
 
-        double seconds = Math.Max(0.05, MotionDuration);
+        double seconds = Math.Max(KxIconButtonCore.MinMotionDurationSeconds, MotionDuration);
         var duration = TimeSpan.FromSeconds(seconds);
 
         switch (ClickMotion)
         {
             case KxIconMotion.Spin:
-                PlayRotation(360, duration);
+                PlayRotation(KxIconButtonCore.SpinDegrees, duration);
                 if (ShowMotionArc)
                     PlayArc(seconds);
                 break;
 
             case KxIconMotion.Flip:
-                PlayRotation(-360, duration);
+                PlayRotation(KxIconButtonCore.FlipDegrees, duration);
                 break;
 
             case KxIconMotion.Wobble:
@@ -478,28 +483,23 @@ public class KxIconButton : Button
             });
     }
 
-    /// <summary>图标左右摇摆：-14° → 12° → -7° → 0。
-    /// 关键帧按总时长百分比分布，宿主改 MotionDuration 时节奏整体缩放。</summary>
+    /// <summary>
+    /// 图标左右摇摆：关键帧 -14° → 12° → -7° → 0。
+    /// <para>V2.7.3：时间轴/角度/每帧缓动全部取自 <see cref="KxIconButtonCore"/>
+    /// （与 WinForms 版共用同一张表），宿主改 <see cref="MotionDuration"/> 时节奏整体缩放。</para>
+    /// </summary>
     private void PlayWobble(TimeSpan duration)
     {
         if (_motionRotate == null)
             return;
 
-        var animation = new DoubleAnimationUsingKeyFrames
-        {
-            Duration = duration,
-            FillBehavior = FillBehavior.Stop
-        };
-
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
-            -14, KeyTime.FromPercent(0.18), new CubicEase { EasingMode = EasingMode.EaseOut }));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(12, KeyTime.FromPercent(0.42)));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(-7, KeyTime.FromPercent(0.64)));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
-            0, KeyTime.FromPercent(0.90), new CubicEase { EasingMode = EasingMode.EaseOut }));
-
-        _motionRotate.BeginAnimation(RotateTransform.AngleProperty, animation);
+        _motionRotate.BeginAnimation(
+            RotateTransform.AngleProperty,
+            BuildKeyFrames(
+                KxIconButtonCore.WobbleTimes,
+                KxIconButtonCore.WobbleAngles,
+                KxIconButtonCore.WobbleEases,
+                duration));
     }
 
     /// <summary>
@@ -507,27 +507,59 @@ public class KxIconButton : Button
     /// 为什么不用 Wobble：左右摇摆适合"提醒/呼叫"，用在账号、登录这类
     /// 常规入口上像在抖动，反而抢注意力（2026-12-03 宿主实机反馈）。
     /// 垂直点头与按钮自身的按压缩放互不重叠，观感是"按了一下、人点了下头"。
+    /// <para>V2.7.3：关键帧取自内核的 <see cref="KxIconButtonCore.NodTimes"/>、
+    /// <see cref="KxIconButtonCore.NodOffsets"/> 与 <see cref="KxIconButtonCore.NodEases"/>。</para>
     /// </summary>
     private void PlayNod(TimeSpan duration)
     {
         if (_motionTranslate == null)
             return;
 
+        _motionTranslate.BeginAnimation(
+            TranslateTransform.YProperty,
+            BuildKeyFrames(
+                KxIconButtonCore.NodTimes,
+                KxIconButtonCore.NodOffsets,
+                KxIconButtonCore.NodEases,
+                duration));
+    }
+
+    /// <summary>
+    /// 把内核里的"时间轴 + 数值 + 缓动语义"三张表翻成 WPF 关键帧动画。
+    /// <para><b>为什么要这个辅助方法</b>：WPF 的 <c>EasingDoubleKeyFrame</c> 需要
+    /// (值, 时间百分比, 缓动函数) 三元组，而内核表把"缓动"抽象成
+    /// <see cref="KxIconKeyEase"/>（平台无关）。转换只在这里做一次——
+    /// 各动效方法里不要再手写时间点与角度值，否则两栈又会各写一份、慢慢走偏。</para>
+    /// <para>三张表长度不一致时按最短的对齐（防御配置/手改代码造成的越界）。</para>
+    /// </summary>
+    private static DoubleAnimationUsingKeyFrames BuildKeyFrames(
+        IReadOnlyList<float> times,
+        IReadOnlyList<float> values,
+        IReadOnlyList<KxIconKeyEase> eases,
+        TimeSpan duration)
+    {
         var animation = new DoubleAnimationUsingKeyFrames
         {
             Duration = duration,
             FillBehavior = FillBehavior.Stop
         };
 
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
-            2.2, KeyTime.FromPercent(0.28), new CubicEase { EasingMode = EasingMode.EaseOut }));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
-            -0.4, KeyTime.FromPercent(0.62), new CubicEase { EasingMode = EasingMode.EaseInOut }));
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(
-            0, KeyTime.FromPercent(1.0), new CubicEase { EasingMode = EasingMode.EaseOut }));
+        int count = Math.Min(times.Count, Math.Min(values.Count, eases.Count));
+        for (int i = 0; i < count; i++)
+        {
+            IEasingFunction? ease = eases[i] switch
+            {
+                KxIconKeyEase.EaseOut => new CubicEase { EasingMode = EasingMode.EaseOut },
+                KxIconKeyEase.EaseInOut => new CubicEase { EasingMode = EasingMode.EaseInOut },
+                _ => null,
+            };
 
-        _motionTranslate.BeginAnimation(TranslateTransform.YProperty, animation);
+            animation.KeyFrames.Add(ease == null
+                ? new EasingDoubleKeyFrame(values[i], KeyTime.FromPercent(times[i]))
+                : new EasingDoubleKeyFrame(values[i], KeyTime.FromPercent(times[i]), ease));
+        }
+
+        return animation;
     }
 
     // ------------------------------------------------------------------
@@ -575,7 +607,9 @@ public class KxIconButton : Button
             _nudgeTimer.Tick += (_, _) => PlayClickMotion();
         }
 
-        _nudgeTimer.Interval = TimeSpan.FromSeconds(Math.Max(0.2, MotionDuration) + 0.15);
+        _nudgeTimer.Interval = TimeSpan.FromSeconds(
+            Math.Max(KxIconButtonCore.NudgeMinIntervalSeconds, MotionDuration)
+            + KxIconButtonCore.NudgeGapSeconds);
     }
 
     /// <summary>
@@ -606,7 +640,8 @@ public class KxIconButton : Button
     }
 
     /// <summary>
-    /// 点击涟漪：主色细环从 0.6 倍扩散到 1.45 倍并淡出。
+    /// 点击涟漪：主色细环从内核起点倍数扩散到终点倍数并淡出
+    /// （起点/终点/峰值透明度全部取自内核，与 WinForms 版的"半径比例"是同一套视觉语义的两种基准表达）。
     /// 用 FillBehavior.Stop 回到基值，连续点击每次都能重新扩散。
     /// </summary>
     private void PlayRipple()
@@ -614,22 +649,25 @@ public class KxIconButton : Button
         if (_ripple == null || _rippleScale == null)
             return;
 
-        var duration = TimeSpan.FromSeconds(0.5);
+        double start = KxIconButtonCore.WpfRippleStartScale;
+        double end = KxIconButtonCore.WpfRippleEndScale;
+        double peak = KxIconButtonCore.WpfRipplePeakOpacity;
+        var duration = TimeSpan.FromMilliseconds(KxIconButtonCore.RippleMs);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
         _rippleScale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.6, 1.45, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            new DoubleAnimation(start, end, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
         _rippleScale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.6, 1.45, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            new DoubleAnimation(start, end, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
 
         var fade = new DoubleAnimationUsingKeyFrames
         {
             Duration = duration,
             FillBehavior = FillBehavior.Stop
         };
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.7, KeyTime.FromPercent(0)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(peak, KeyTime.FromPercent(0)));
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
 
         _ripple.BeginAnimation(OpacityProperty, fade);
@@ -638,19 +676,21 @@ public class KxIconButton : Button
     /// <summary>
     /// 90° 光弧：逆时针扫过一圈并淡出，比"整个按钮闪一下"更像在刷新。
     /// 光弧本身固定在模板里（Opacity=0），这里只负责播放，不参与布局。
+    /// <para>V2.7.3：时长系数/总角度/峰值透明度/点亮占比全部取自内核
+    /// （<see cref="KxIconButtonCore.ArcDurationFactor"/> 等），与 WinForms 版同源。</para>
     /// </summary>
     private void PlayArc(double seconds)
     {
         if (_arc == null)
             return;
 
-        var duration = TimeSpan.FromSeconds(seconds * 1.15);
+        var duration = TimeSpan.FromSeconds(seconds * KxIconButtonCore.ArcDurationFactor);
 
         if (_arc.RenderTransform is RotateTransform rotate)
         {
             rotate.BeginAnimation(
                 RotateTransform.AngleProperty,
-                new DoubleAnimation(0, -360, duration)
+                new DoubleAnimation(0, KxIconButtonCore.ArcTotalDegrees, duration)
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                     FillBehavior = FillBehavior.Stop
@@ -663,7 +703,8 @@ public class KxIconButton : Button
             FillBehavior = FillBehavior.Stop
         };
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.9, KeyTime.FromPercent(0.14)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(
+            KxIconButtonCore.WpfArcPeakOpacity, KeyTime.FromPercent(KxIconButtonCore.ArcRiseRatio)));
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
 
         _arc.BeginAnimation(OpacityProperty, fade);

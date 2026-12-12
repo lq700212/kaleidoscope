@@ -79,12 +79,15 @@
           KxIconGlyph/KxIconPaths 24 网格线性图标库（User/Gear/Settle 等 12 个）+
           KxTitleBar 三处扩展（HostArea 宿主控件区右对齐 / 系统钮墨色可配 /
           MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）。 -->
-    <Version>1.9.0</Version>
+    <Version>1.10.2</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <!-- V1.7.0：跨栈共享的毛玻璃算法内核（与 WPF 侧 Kaleidoscope.UI
          链接同一份源文件，避免两套实现漂移；不复制文件）。 -->
     <Compile Include="..\Shared\KxFrostCore.cs" Link="Shared\KxFrostCore.cs" />
+    <!-- V1.10.2：KxIconButton 的跨栈共享内核（动效关键帧/缓动/时长/涟漪与光弧几何/
+         角色文字布局口径）。与 WPF 侧链接同一份源文件，两栈只维护一张参数表。 -->
+    <Compile Include="..\Shared\KxIconButtonCore.cs" Link="Shared\KxIconButtonCore.cs" />
   </ItemGroup>
 </Project>

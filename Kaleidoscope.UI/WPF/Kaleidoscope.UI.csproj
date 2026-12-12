@@ -78,12 +78,15 @@
     <RootNamespace>Kaleidoscope.UI</RootNamespace>
     <AssemblyName>Kaleidoscope.UI</AssemblyName>
     <!-- 与主库 Kaleidoscope（net472）同仓独立版本线：UI 库按自身演进记 CHANGELOG -->
-    <Version>2.7.2</Version>
+    <Version>2.7.3</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <!-- V2.6.0：跨栈共享的毛玻璃算法内核（与 WinForms 侧 Kaleidoscope.UI.WinForms
          链接同一份源文件；纯 byte[]/BGRA32，不引 System.Drawing）。 -->
     <Compile Include="..\Shared\KxFrostCore.cs" Link="Shared\KxFrostCore.cs" />
+    <!-- V2.7.3：KxIconButton 的跨栈共享内核（动效关键帧/缓动/时长/涟漪与光弧几何/
+         角色文字布局口径）。与 WinForms 侧链接同一份源文件，两栈只维护一张参数表。 -->
+    <Compile Include="..\Shared\KxIconButtonCore.cs" Link="Shared\KxIconButtonCore.cs" />
   </ItemGroup>
 </Project>

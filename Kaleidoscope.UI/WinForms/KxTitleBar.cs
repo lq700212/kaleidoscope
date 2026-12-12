@@ -173,6 +173,19 @@ public sealed class KxTitleBar : Control
     private bool _allowDragMove = true;
     private bool _allowDoubleClickMaximize = true;
 
+    /// <summary>
+    /// 拖窗待定（V1.10.0，修"双击标题栏不能最大化/还原"）。
+    /// <para><b>为什么需要它</b>：旧实现一按下就 <c>SendMessage(WM_NCLBUTTONDOWN, HTCAPTION)</c>
+    /// 把鼠标交给系统拖拽循环，系统立刻接管第一下点击 —— WinForms 拿不到完整的
+    /// "按下→松开"对，第二下自然也就凑不成 <see cref="Control.DoubleClick"/>，
+    /// 双击标题栏完全没有反应。现在改成：按下只记起点，鼠标移动超过系统拖拽阈值
+    /// 才真正进入拖窗循环；没移动就松开 = 一次正常单击，双击判定不受影响。</para>
+    /// </summary>
+    private bool _dragPending;
+
+    /// <summary>拖窗起点（<b>屏幕坐标</b>：窗口自身移动时客户区坐标会变，屏幕坐标才稳定）。</summary>
+    private Point _dragStartScreen;
+
     // ================= 绘制外观 =================
 
     private int _leftInset = 14;
@@ -602,15 +615,30 @@ public sealed class KxTitleBar : Control
         };
         // 空白区仍要能拖窗：容器自己不吃鼠标事件，转交标题栏的统一拖拽入口。
         _hostArea.MouseDown += OnHostAreaMouseDown;
+        _hostArea.MouseMove += OnHostAreaMouseMove;
+        _hostArea.MouseUp += OnHostAreaMouseUp;
         _hostArea.MouseDoubleClick += OnHostAreaMouseDoubleClick;
         Controls.Add(_hostArea);
     }
 
-    /// <summary>宿主控件区空白处按下：走与标题栏一致的拖窗逻辑。</summary>
+    /// <summary>宿主控件区空白处按下：登记拖窗起点（不立刻拖，见 <see cref="_dragPending"/>）。</summary>
     private void OnHostAreaMouseDown(object? sender, MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Left)
-            DragHostWindow(e.Button);
+        if (e.Button != MouseButtons.Left) return;
+        _dragPending = _allowDragMove;
+        _dragStartScreen = Cursor.Position;
+    }
+
+    /// <summary>宿主控件区空白处移动：超过拖拽阈值才真正开始拖窗。</summary>
+    private void OnHostAreaMouseMove(object? sender, MouseEventArgs e)
+    {
+        TryBeginPendingDrag();
+    }
+
+    /// <summary>宿主控件区空白处松开：清掉拖窗待定（未移动 = 普通单击）。</summary>
+    private void OnHostAreaMouseUp(object? sender, MouseEventArgs e)
+    {
+        _dragPending = false;
     }
 
     /// <summary>宿主控件区空白处双击：与标题栏一致地最大化/还原。</summary>
@@ -1294,10 +1322,14 @@ public sealed class KxTitleBar : Control
     // 鼠标与键盘交互
     // =====================================================================
 
-    /// <summary>悬停命中系统按钮时显示手型光标。</summary>
+    /// <summary>鼠标移动：先推进"待定拖窗"，再刷新系统按钮悬停。</summary>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+
+        // V1.10.0：按下后移动超过阈值才进入系统拖窗循环（见 _dragPending 注释）。
+        TryBeginPendingDrag();
+
         int hot = HitSystemButton(e.Location);
         if (hot == _hotButton) return;
         _hotButton = hot;
@@ -1305,10 +1337,11 @@ public sealed class KxTitleBar : Control
         Invalidate();
     }
 
-    /// <summary>离开控件时清除悬停。</summary>
+    /// <summary>离开控件时清除悬停与拖窗待定（移出后松手收不到 MouseUp，必须在这里兜底）。</summary>
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        _dragPending = false;
         if (_hotButton == -1) return;
         _hotButton = -1;
         try { Cursor = Cursors.Default; } catch { }
@@ -1316,8 +1349,10 @@ public sealed class KxTitleBar : Control
     }
 
     /// <summary>
-    /// 鼠标按下：系统按钮执行动作；空白区交还系统做 HTCAPTION 拖窗。
-    /// <para>拖窗用 ReleaseCapture + WM_NCLBUTTONDOWN，和系统标题栏手感一致。</para>
+    /// 鼠标按下：系统按钮执行动作；空白区只<b>登记</b>拖窗起点。
+    /// <para>V1.10.0 起不在这里直接 <c>SendMessage(WM_NCLBUTTONDOWN, HTCAPTION)</c>：
+    /// 立刻进入系统拖拽循环会把第一下点击吞掉，双击永远不触发。
+    /// 真正的拖拽由 <see cref="TryBeginPendingDrag"/> 在移动超过阈值时发起。</para>
     /// </summary>
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -1336,8 +1371,45 @@ public sealed class KxTitleBar : Control
             return;
         }
 
-        if (_allowDragMove)
-            DragHostWindow(e.Button);
+        _dragPending = _allowDragMove;
+        _dragStartScreen = Cursor.Position;
+    }
+
+    /// <summary>鼠标松开：清掉拖窗待定（未超过阈值 = 普通单击，不影响双击判定）。</summary>
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        _dragPending = false;
+    }
+
+    /// <summary>
+    /// 拖窗待定推进（V1.10.0）：左键仍按着且位移超过系统拖拽阈值时，才把窗口交给
+    /// 系统拖拽循环（<see cref="DragHostWindow"/>）。
+    /// <para>阈值用 <see cref="SystemInformation.DragSize"/>（随系统"拖动前需移动的距离"设置，
+    /// 默认 4×4），与资源管理器拖文件的手感一致。两个方向都没超阈值 = 不动，
+    /// 这样单击/双击都能正常落到 WinForms 事件上。</para>
+    /// </summary>
+    private void TryBeginPendingDrag()
+    {
+        if (!_dragPending) return;
+
+        // 松开状态（移出控件后松手收不到 MouseUp）直接清标志，避免"没按键也拖窗"。
+        if ((Control.MouseButtons & MouseButtons.Left) == 0)
+        {
+            _dragPending = false;
+            return;
+        }
+
+        Point now = Cursor.Position;
+        Size threshold = SystemInformation.DragSize;
+        int limitX = Math.Max(2, threshold.Width);
+        int limitY = Math.Max(2, threshold.Height);
+        if (Math.Abs(now.X - _dragStartScreen.X) <= limitX &&
+            Math.Abs(now.Y - _dragStartScreen.Y) <= limitY)
+            return;
+
+        _dragPending = false;
+        DragHostWindow(MouseButtons.Left);
     }
 
     /// <summary>
