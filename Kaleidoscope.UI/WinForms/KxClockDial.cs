@@ -1,22 +1,25 @@
 // =========================================================================
-// KxClockDial：WinForms 时钟表盘选择控件（V1.11.0 新增，与 WPF 版同源）
+// KxClockDial：WinForms 时钟表盘（V1.12.0 按"真实钟表"重做，与 WPF 版同源）
 //
-// 【干什么】圆形盘面 + 指针 + 品牌色已选弧，用来选"时"或"分"：
-//   · 小时模式：内环 0~11、外环 12~23（靠鼠标到圆心的距离判定点的是哪一环）；
-//   · 分钟模式：单环 + 60 根刻度，每 5 分一个数字；
-//   · 视野里永远只有 12 个数字——非当前环只画小圆点（原因见 Shared/KxClockDialCore.cs）。
+// 【干什么】圆形盘面 + 一组 1~12 数字 + 60 根刻度 + 长短两根指针：
+//   · 时针（短粗）与分针（长细）**同时显示**，用户直接拖任意一根；
+//   · 按下时先选针（角度更近者优先，两针重合时内圈选时针、外圈选分针）；
+//   · 拖动时针跨 12 点自动翻转上午/下午，转两圈到次日（Hour 临时越界，
+//     由宿主换算日期，见 Shared/KxClockDialCore.cs 的数据模型说明）；
+//   · 分针转一圈小时跟着 +1（真实钟表行为）。
 //
-// 【和 WPF 版的关系】几何 / 角度 / 命中 / 指针缓动全部来自
-//   `Shared/KxClockDialCore.cs`（两栈链接同一份源文件）；本类只负责 GDI+ 绘制与
-//   鼠标键盘事件。要改表盘比例/角度口径，去改 core，**不要**在这里另写一套。
+// 【和 WPF 版的关系】两个类名相同（各自命名空间下），几何/角度/选针/拖动
+//   换算全部来自 `Shared/KxClockDialCore.cs`（两栈链接同一份源文件）。
+//   本类只负责 GDI+ 绘制与鼠标键盘事件；**不要在平台层另写一套算法**。
 //
 // 【怎么接】
-//     var dial = new KxClockDial { Hour = 14, Minute = 30, Mode = KxDialMode.Hour };
-//     dial.ValueChanged += (s, e) => { int h = dial.Hour; int m = dial.Minute; };
-//   · 宿主切换"编辑时 / 编辑分"时改 `Mode`，指针会平滑转到该维度的值；
-//   · 颜色默认取 `KxThemeTokens`（跟宿主换肤），也可逐个显式覆盖。
+//     var dial = new KxClockDial { Hour = 14, Minute = 30 };
+//     dial.ValueChanged += (s, e) => { /* 读 dial.Hour / dial.Minute */ };
+//     dial.HandDragCompleted += (s, e) => { /* dial.Hour %= 24，日期已由宿主加过 */ };
+//   通常不需要直接用：日期时间选择器 `KxDateTimePicker` 已经把它包在卡片里。
+//   颜色默认取 `KxThemeTokens`（跟宿主换肤），也可逐个显式覆盖。
 //
-// 【线程】UI 线程构造与使用；动画 Timer 内部自管，Dispose 时停止并释放字体。
+// 【线程】UI 线程构造与使用；Dispose 时退订主题并释放字体。
 // =========================================================================
 
 using System;
@@ -29,31 +32,28 @@ using System.Windows.Forms;
 namespace Kaleidoscope.UI.WinForms;
 
 /// <summary>
-/// 时钟表盘选择控件（WinForms 版）：圆形盘面 + 指针 + 品牌色已选弧。
-/// <para>两种模式：<see cref="KxDialMode.Hour"/> 选 0~23 时、
-/// <see cref="KxDialMode.Minute"/> 选 0~59 分。</para>
-/// <para>用法：设 <see cref="Mode"/>/<see cref="Hour"/>/<see cref="Minute"/>，订阅
-/// <see cref="ValueChanged"/> 同步界面；宿主点【完成】时读回这两个值。</para>
+/// 时钟表盘（WinForms 版）：单环 1~12 + 60 刻度 + 长短双针，直接拖动选时间。
+/// <para>几何/选针/拖动换算全部走 <see cref="KxClockDialCore"/>（与 WPF 同源）。</para>
 /// </summary>
 [ToolboxItem(false)]
 public sealed class KxClockDial : Control
 {
-    // ── 状态 ──
-    private KxDialMode _mode = KxDialMode.Hour;
+    // ── 值 ──
     private int _hour;
     private int _minute;
+
+    // ── 拖动状态 ──
+    private KxHand _dragHand = KxHand.Hour;
     private bool _dragging;
+    private double _lastAngle;
+    private double _accumDegrees;
+    private int _dragStartHour;
+    private int _dragStartMinute;
+    private bool _suppressValueChanged;
 
-    // ── 指针动画（值变化时平滑转到目标角；拖动时直接跟手） ──
-    private readonly System.Windows.Forms.Timer _animTimer;
-    private float _displayAngle;      // 当前显示角度（度，0=12 点，顺时针）
-    private float _targetAngle;       // 目标角度
-    private int _lastTick;
-
-    // ── 字体（按表盘尺寸重建；构造时也建一份，Dispose 释放） ──
+    // ── 字体（按表盘尺寸重建；Dispose 释放） ──
     private Font? _fontNum;
-    private Font? _fontNumDim;
-    private Font? _fontTip;
+    private Font? _fontNumActive;
     private float _fontSide = -1f;
     private readonly StringFormat _sfCenter;
 
@@ -64,9 +64,8 @@ public sealed class KxClockDial : Control
     private Color _faceEdge;
     private Color _track;
     private Color _numActive;
-    private Color _numDim;
 
-    /// <summary>主色（已选弧 / 指针 / 圆泡）。为 null 时取主题 Accent。</summary>
+    /// <summary>主色（两根指针 / 中心轴 / 当前小时数字）。为 null 时取主题 Accent。</summary>
     public Color? AccentColor { get; set; }
 
     /// <summary>表盘中心色。为 null 时按深浅主题取默认值。</summary>
@@ -75,68 +74,56 @@ public sealed class KxClockDial : Control
     /// <summary>表盘边缘色。为 null 时按深浅主题取默认值。</summary>
     public Color? FaceEdgeColor { get; set; }
 
-    /// <summary>轨道环颜色。为 null 时按深浅主题取默认值。</summary>
+    /// <summary>外圈描边 / 刻度颜色。为 null 时按深浅主题取默认值。</summary>
     public Color? TrackColor { get; set; }
 
-    /// <summary>当前环数字颜色。为 null 时按深浅主题取默认值。</summary>
+    /// <summary>数字颜色（非当前小时）。为 null 时按深浅主题取默认值。</summary>
     public Color? NumberColor { get; set; }
 
-    /// <summary>非当前环（小圆点）颜色。为 null 时按深浅主题取默认值。</summary>
-    public Color? DimNumberColor { get; set; }
-
-    /// <summary>当前小时（0~23）。赋值会触发重绘与 <see cref="ValueChanged"/>。</summary>
-    [Category("Kx"), Description("当前小时（0~23）。")]
+    /// <summary>
+    /// 当前小时（24 小时制）。
+    /// <para>【允许越界】拖动时针跨过 24 圈时会出现 25、26…，表示"明天 1 点、2 点"；
+    /// 宿主按 <see cref="KxClockDialCore.FloorDiv"/> 换算日期增量，拖动结束后归一化。</para>
+    /// </summary>
+    [Category("Kx"), Description("当前小时（24 小时制；拖动跨日时临时越界，由宿主归一化）。")]
     public int Hour
     {
         get { return _hour; }
         set
         {
-            int v = KxClockDialCore.ClampHour(value);
-            if (v == _hour) return;
-            _hour = v;
-            if (_mode == KxDialMode.Hour) SyncTargetAngle(true);
+            if (value == _hour) return;
+            _hour = value;
             Invalidate();
             RaiseValueChanged();
         }
     }
 
-    /// <summary>当前分钟（0~59）。</summary>
+    /// <summary>当前分钟（0~59，赋值会回绕）。</summary>
     [Category("Kx"), Description("当前分钟（0~59）。")]
     public int Minute
     {
         get { return _minute; }
         set
         {
-            int v = KxClockDialCore.ClampMinute(value);
+            int v = KxClockDialCore.WrapMinute(value);
             if (v == _minute) return;
             _minute = v;
-            if (_mode == KxDialMode.Minute) SyncTargetAngle(true);
             Invalidate();
             RaiseValueChanged();
         }
     }
 
-    /// <summary>
-    /// 当前模式（选时 / 选分）。切换时指针平滑转到该模式对应的值。
-    /// </summary>
-    [Category("Kx"), Description("当前编辑维度：小时或分钟。")]
-    public KxDialMode Mode
-    {
-        get { return _mode; }
-        set
-        {
-            if (_mode == value) return;
-            _mode = value;
-            // 换模式 = 指针指到另一个维度的值，用动画转过去（不闪跳）
-            SyncTargetAngle(true);
-            Invalidate();
-        }
-    }
-
-    /// <summary>值变化（拖动 / 点击 / 键盘 / 属性赋值都会触发）。</summary>
+    /// <summary>值变化（拖动 / 键盘 / 属性赋值都会触发；一次拖动内可能触发多次）。</summary>
     public event EventHandler? ValueChanged;
 
-    /// <summary>构造：自绘 + 双缓冲 + 主题订阅 + 16ms 动画定时器。</summary>
+    /// <summary>
+    /// 一次拖动结束（松手）。
+    /// <para>宿主收到后应把越界的 <see cref="Hour"/> 归一化（% 24），
+    /// 因为跨出的天数已经通过 FloorDiv 加到日期上了。</para>
+    /// </summary>
+    public event EventHandler? HandDragCompleted;
+
+    /// <summary>构造：自绘 + 双缓冲 + 主题订阅。</summary>
     public KxClockDial()
     {
         SetStyle(ControlStyles.UserPaint
@@ -145,6 +132,7 @@ public sealed class KxClockDial : Control
                  | ControlStyles.ResizeRedraw
                  | ControlStyles.Selectable, true);
         TabStop = true;
+        Cursor = Cursors.Hand;
 
         _sfCenter = new StringFormat
         {
@@ -152,13 +140,7 @@ public sealed class KxClockDial : Control
             LineAlignment = StringAlignment.Center,
         };
 
-        _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
-        _animTimer.Tick += OnAnimTick;
-        _lastTick = Environment.TickCount;
-
         RefreshTheme();
-
-        // 字体初始化（真正的字号在首次 OnPaint / OnSizeChanged 时按尺寸重建）
         EnsureFonts();
     }
 
@@ -178,7 +160,6 @@ public sealed class KxClockDial : Control
             _faceEdge = FaceEdgeColor ?? Color.FromArgb(32, 39, 50);
             _track = TrackColor ?? Color.FromArgb(58, 70, 86);
             _numActive = NumberColor ?? Color.FromArgb(236, 242, 248);
-            _numDim = DimNumberColor ?? Color.FromArgb(120, 136, 154);
         }
         else
         {
@@ -186,7 +167,6 @@ public sealed class KxClockDial : Control
             _faceEdge = FaceEdgeColor ?? Color.FromArgb(238, 245, 252);
             _track = TrackColor ?? Color.FromArgb(226, 236, 246);
             _numActive = NumberColor ?? Color.FromArgb(38, 56, 76);
-            _numDim = DimNumberColor ?? Color.FromArgb(166, 182, 198);
         }
 
         // 自绘控件的底色必须自己铺实（不依赖父容器透明透传）
@@ -216,7 +196,7 @@ public sealed class KxClockDial : Control
     }
 
     // =====================================================================
-    // 半径 / 字体
+    // 字体
     // =====================================================================
 
     /// <summary>表盘是否够大、能画。</summary>
@@ -240,20 +220,17 @@ public sealed class KxClockDial : Control
         if (numPt < 6f) numPt = 6f;
 
         Font? oldNum = _fontNum;
-        Font? oldDim = _fontNumDim;
-        Font? oldTip = _fontTip;
+        Font? oldActive = _fontNumActive;
         try
         {
             _fontNum = new Font(Font.FontFamily, numPt, FontStyle.Regular);
-            _fontNumDim = new Font(Font.FontFamily, Math.Max(5.5f, numPt - 1f), FontStyle.Regular);
-            _fontTip = new Font(Font.FontFamily, Math.Max(7f, numPt + 1f), FontStyle.Bold);
+            _fontNumActive = new Font(Font.FontFamily, numPt, FontStyle.Bold);
         }
         finally
         {
             // 先建新再释放旧：绘制中途切换字体不会拿到已释放对象
             try { oldNum?.Dispose(); } catch { }
-            try { oldDim?.Dispose(); } catch { }
-            try { oldTip?.Dispose(); } catch { }
+            try { oldActive?.Dispose(); } catch { }
         }
     }
 
@@ -280,7 +257,7 @@ public sealed class KxClockDial : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (!CanDraw || _fontNum == null || _fontNumDim == null || _fontTip == null) return;
+        if (!CanDraw || _fontNum == null || _fontNumActive == null) return;
 
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -298,10 +275,9 @@ public sealed class KxClockDial : Control
         float cy = (float)KxDialMetrics.CenterY(Height);
 
         DrawFace(g, cx, cy, (float)m.Radius);
-        DrawTracks(g, cx, cy, m);
-        DrawSelectedArc(g, cx, cy, m);
+        DrawTicks(g, cx, cy, m);
         DrawNumbers(g, cx, cy, m);
-        DrawHand(g, cx, cy, m);
+        DrawHands(g, cx, cy, m);
     }
 
     /// <summary>表盘底：径向渐变圆（浅色白→淡蓝，深色深蓝灰），带一圈细边。</summary>
@@ -323,236 +299,114 @@ public sealed class KxClockDial : Control
         }
     }
 
-    /// <summary>轨道环：小时模式画内外两条（当前值那条更实），分钟模式只画外环。</summary>
-    private void DrawTracks(Graphics g, float cx, float cy, KxDialMetrics m)
+    /// <summary>60 根刻度：每 5 分（整点）一根长刻度，其余短刻度。</summary>
+    private void DrawTicks(Graphics g, float cx, float cy, KxDialMetrics m)
     {
-        if (_mode == KxDialMode.Minute)
+        float inner = (float)(m.Radius * KxClockDialCore.TickInnerRatio);
+
+        for (int i = 0; i < KxClockDialCore.MinuteTicks; i++)
         {
-            DrawTrackRing(g, cx, cy, (float)m.RingOuter, 1f);
-            return;
-        }
+            bool major = i % 5 == 0;
+            float outer = (float)(m.Radius * (major
+                ? KxClockDialCore.TickMajorOuterRatio
+                : KxClockDialCore.TickMinorOuterRatio));
 
-        bool hourOuter = KxClockDialCore.IsOuterRingValue(_hour, _mode);
-        DrawTrackRing(g, cx, cy, (float)m.RingOuter, hourOuter ? 1f : (float)KxClockDialCore.TrackDimAlpha);
-        DrawTrackRing(g, cx, cy, (float)m.RingInner, hourOuter ? (float)KxClockDialCore.TrackDimAlpha : 1f);
-    }
+            float ang = i / (float)KxClockDialCore.MinuteTicks * 360f;
+            float rad = (float)KxClockDialCore.AngleToRadians(ang);
+            float cos = (float)Math.Cos(rad);
+            float sin = (float)Math.Sin(rad);
 
-    /// <summary>画一条轨道环（alpha 用于弱化非当前环）。</summary>
-    private void DrawTrackRing(Graphics g, float cx, float cy, float rr, float alpha)
-    {
-        if (rr <= 8f) return;
-        int a = (int)(255 * Math.Max(0f, Math.Min(1f, alpha)));
-        using (var pen = new Pen(Color.FromArgb(a, _track), 4f))
-        {
-            g.DrawEllipse(pen, cx - rr, cy - rr, rr * 2f, rr * 2f);
-        }
-    }
-
-    /// <summary>已选弧：从 12 点顺时针画到当前值（品牌色粗线 + 圆头）。</summary>
-    private void DrawSelectedArc(Graphics g, float cx, float cy, KxDialMetrics m)
-    {
-        float sweep = _displayAngle;
-        if (sweep <= 0.4f) return;    // 值为 0 时不画（否则会画成一个点）
-
-        float rr = (float)KxClockDialCore.RingForValue(CurrentValue, _mode, m);
-        if (rr <= 8f) return;
-
-        using (var pen = new Pen(_accent, (float)KxClockDialCore.ArcThickness))
-        {
-            pen.StartCap = LineCap.Round;
-            pen.EndCap = LineCap.Round;
-            // GDI 角度：0 = 3 点方向、顺时针；表盘 12 点 = -90°
-            g.DrawArc(pen, cx - rr, cy - rr, rr * 2f, rr * 2f, -90f, sweep);
+            int alpha = major ? 242 : 140;
+            using (var pen = new Pen(Color.FromArgb(alpha, _track), major ? 1.6f : 1f))
+            {
+                g.DrawLine(pen, cx + inner * cos, cy + inner * sin,
+                    cx + outer * cos, cy + outer * sin);
+            }
         }
     }
 
     /// <summary>
-    /// 画数字（视野里永远只有 12 个）：
-    /// <para>小时模式 = 当前那一环显示数字，另一环只画小圆点占位；</para>
-    /// <para>分钟模式 = 单环 + 60 根刻度，每 5 分一个数字。</para>
-    /// <para>当前值位置由指针尖端的圆泡负责显示，这里跳过，避免数字和圆泡叠在一起。</para>
+    /// 画数字：只有一组 1~12（12 在正上方），当前小时用主色加粗，
+    /// 其余用正文色常规字重——一眼能对上"现在选的是几点"。
     /// </summary>
     private void DrawNumbers(Graphics g, float cx, float cy, KxDialMetrics m)
     {
-        int current = CurrentValue;
+        float radius = (float)m.NumberRadius;
 
-        if (_mode == KxDialMode.Minute)
+        int currentHour12 = KxClockDialCore.Mod(_hour, 12);
+        if (currentHour12 == 0) currentHour12 = 12;
+
+        for (int n = 1; n <= KxClockDialCore.HourPositions; n++)
         {
-            // 60 根刻度：每 5 分一根长刻度（与数字对齐），其余短刻度
-            for (int i = 0; i < KxClockDialCore.MinuteTicks; i++)
+            float ang = n / (float)KxClockDialCore.HourPositions * 360f;
+            float rad = (float)KxClockDialCore.AngleToRadians(ang);
+            float tx = cx + radius * (float)Math.Cos(rad);
+            float ty = cy + radius * (float)Math.Sin(rad);
+
+            bool active = n == currentHour12;
+            using (var brush = new SolidBrush(active ? _accent : _numActive))
             {
-                float ang = i / (float)KxClockDialCore.MinuteTicks * 360f;
-                bool major = i % 5 == 0;
-                float rad = (float)KxClockDialCore.AngleToRadians(ang);
-                float cos = (float)Math.Cos(rad);
-                float sin = (float)Math.Sin(rad);
-                float len = (float)(major ? KxClockDialCore.TickMajorLength : KxClockDialCore.TickMinorLength);
-                float r1 = (float)m.RingOuter + (float)KxClockDialCore.TickGap;
-                using (var pen = new Pen(Color.FromArgb(major ? 130 : 65, _numDim), major ? 1.5f : 1f))
-                {
-                    g.DrawLine(pen,
-                        cx + r1 * cos, cy + r1 * sin,
-                        cx + (r1 - len) * cos, cy + (r1 - len) * sin);
-                }
-            }
-
-            // 每 5 分的数字（12 个）
-            for (int i = 0; i < KxClockDialCore.MinuteTicks; i += 5)
-            {
-                if (i == current) continue;      // 圆泡已显示
-                float rad = (float)KxClockDialCore.AngleToRadians(i / (float)KxClockDialCore.MinuteTicks * 360f);
-                float tx = cx + (float)m.RingOuter * (float)Math.Cos(rad);
-                float ty = cy + (float)m.RingOuter * (float)Math.Sin(rad);
-                using (var brush = new SolidBrush(_numActive))
-                {
-                    g.DrawString(i.ToString(), _fontNum, brush, tx, ty, _sfCenter);
-                }
-            }
-            return;
-        }
-
-        // ── 小时模式：只给"当前那一环"画数字，另一环画小圆点 ──
-        bool outerActive = KxClockDialCore.IsOuterRingValue(current, _mode);
-        for (int ring = 0; ring < 2; ring++)
-        {
-            bool isOuterRing = ring == 0;
-            float rr = (float)(isOuterRing ? m.RingOuter : m.RingInner);
-            bool active = isOuterRing == outerActive;
-
-            for (int i = 0; i < KxClockDialCore.HourPositions; i++)
-            {
-                float rad = (float)KxClockDialCore.AngleToRadians(i / (float)KxClockDialCore.HourPositions * 360f);
-                float cos = (float)Math.Cos(rad);
-                float sin = (float)Math.Sin(rad);
-
-                if (!active)
-                {
-                    // 非当前环：只画一个小圆点占位（不画数字 → 视野里只有 12 个数字）
-                    float dx = cx + rr * cos;
-                    float dy = cy + rr * sin;
-                    float dot = (float)KxClockDialCore.DimDotRadius;
-                    using (var brush = new SolidBrush(Color.FromArgb(KxClockDialCore.DimDotAlpha, _numDim)))
-                    {
-                        g.FillEllipse(brush, dx - dot, dy - dot, dot * 2f, dot * 2f);
-                    }
-                    continue;
-                }
-
-                // 当前环：刻度 + 数字
-                bool major = i % 3 == 0;
-                float len = (float)(major ? KxClockDialCore.TickMajorLength : KxClockDialCore.TickMinorLength);
-                float r1 = rr + (float)KxClockDialCore.TickGap;
-                using (var pen = new Pen(Color.FromArgb(major ? 130 : 65, _numDim), major ? 1.5f : 1f))
-                {
-                    g.DrawLine(pen,
-                        cx + r1 * cos, cy + r1 * sin,
-                        cx + (r1 - len) * cos, cy + (r1 - len) * sin);
-                }
-
-                int value = isOuterRing ? i + 12 : i;
-                if (value == current) continue;      // 圆泡已显示
-
-                float tx = cx + rr * cos;
-                float ty = cy + rr * sin;
-                using (var brush = new SolidBrush(_numActive))
-                {
-                    g.DrawString(value.ToString(), _fontNum, brush, tx, ty, _sfCenter);
-                }
+                g.DrawString(n.ToString(), active ? _fontNumActive! : _fontNum!,
+                    brush, tx, ty, _sfCenter);
             }
         }
     }
 
-    /// <summary>指针：中心 → 当前值的一条细线 + 尖端圆泡（白色数字）+ 中心小圆点。</summary>
-    private void DrawHand(Graphics g, float cx, float cy, KxDialMetrics m)
+    /// <summary>长短双针 + 中心轴；正在拖的那根在针尖加一个实心小圆点。</summary>
+    private void DrawHands(Graphics g, float cx, float cy, KxDialMetrics m)
     {
-        float rr = (float)KxClockDialCore.RingForValue(CurrentValue, _mode, m);
-        float ang = _displayAngle;
-        float rad = (float)KxClockDialCore.AngleToRadians(ang);
-        float tx = cx + rr * (float)Math.Cos(rad);
-        float ty = cy + rr * (float)Math.Sin(rad);
+        float tail = (float)(m.Radius * KxClockDialCore.HandTailRatio);
 
-        using (var pen = new Pen(_accent, (float)KxClockDialCore.HandThickness))
-        {
-            g.DrawLine(pen, cx, cy, tx, ty);
-        }
+        // 先画时针（短粗）再画分针（长细）：分针压在时针上方，与真实钟表层次一致
+        DrawHand(g, cx, cy, KxClockDialCore.HourAngle(_hour, _minute),
+            (float)m.HourHandLength, (float)KxClockDialCore.HourHandWidth, true, tail);
+        DrawHand(g, cx, cy, KxClockDialCore.MinuteAngle(_minute),
+            (float)m.MinuteHandLength, (float)KxClockDialCore.MinuteHandWidth, false, tail);
 
-        // 尖端圆泡：直径 30（能放下两位数粗体）
-        float bubble = (float)KxClockDialCore.BubbleRadius;
-        using (var brush = new SolidBrush(_accent))
-        {
-            g.FillEllipse(brush, tx - bubble, ty - bubble, bubble * 2f, bubble * 2f);
-        }
-        using (var brush = new SolidBrush(Color.White))
-        {
-            g.DrawString(CurrentValue.ToString(), _fontTip, brush, tx, ty, _sfCenter);
-        }
-
-        // 中心小圆点（指针的转轴）
+        // 中心轴：主色圆点 + 表盘底色小点，做出"轴心"层次
         float dot = (float)KxClockDialCore.CenterDotRadius;
         using (var brush = new SolidBrush(_accent))
         {
             g.FillEllipse(brush, cx - dot, cy - dot, dot * 2f, dot * 2f);
         }
-    }
-
-    // =====================================================================
-    // 状态同步 / 动画
-    // =====================================================================
-
-    /// <summary>当前模式对应的值（时 or 分）。</summary>
-    private int CurrentValue
-    {
-        get { return _mode == KxDialMode.Hour ? _hour : _minute; }
-    }
-
-    /// <summary>把目标角同步到当前值；<paramref name="animate"/> 决定是否平滑过渡。</summary>
-    private void SyncTargetAngle(bool animate)
-    {
-        _targetAngle = KxClockDialCore.ValueToAngle(CurrentValue, _mode);
-        if (!animate)
+        float pin = (float)KxClockDialCore.CenterPinRadius;
+        using (var brush = new SolidBrush(_faceCenter))
         {
-            _displayAngle = _targetAngle;
-            return;
+            g.FillEllipse(brush, cx - pin, cy - pin, pin * 2f, pin * 2f);
         }
-        EnsureAnimating();
     }
 
-    /// <summary>确保动画定时器在跑（只在需要过渡时启动，空闲时不占 CPU）。</summary>
-    private void EnsureAnimating()
+    /// <summary>画一根指针（含反向短尾）；拖动中的那根在针尖加高亮圆点。</summary>
+    private void DrawHand(Graphics g, float cx, float cy, double angle,
+        float length, float width, bool isHour, float tail)
     {
-        if (_animTimer.Enabled) return;
-        _lastTick = Environment.TickCount;
-        _animTimer.Start();
-    }
+        float rad = (float)KxClockDialCore.AngleToRadians(angle);
+        float cos = (float)Math.Cos(rad);
+        float sin = (float)Math.Sin(rad);
 
-    /// <summary>每帧把显示角向目标角靠拢（指数缓动，算法在共享内核）。</summary>
-    private void OnAnimTick(object? sender, EventArgs e)
-    {
-        if (IsDisposed || !Visible)
+        using (var pen = new Pen(_accent, width))
         {
-            _animTimer.Stop();
-            return;
+            pen.StartCap = LineCap.Round;
+            pen.EndCap = LineCap.Round;
+            g.DrawLine(pen, cx - tail * cos, cy - tail * sin,
+                cx + length * cos, cy + length * sin);
         }
 
-        int now = Environment.TickCount;
-        double dt = Math.Min(0.1, (now - _lastTick) / 1000.0);
-        _lastTick = now;
-        if (dt <= 0) return;
-
-        if (KxClockDialCore.IsAngleSettled(_displayAngle, _targetAngle))
+        if (_dragging && ((_dragHand == KxHand.Hour) == isHour))
         {
-            _displayAngle = _targetAngle;
-            _animTimer.Stop();
-            Invalidate();
-            return;
+            float tipX = cx + length * cos;
+            float tipY = cy + length * sin;
+            float d = (float)KxClockDialCore.DragTipDotRadius;
+            using (var brush = new SolidBrush(_accent))
+            {
+                g.FillEllipse(brush, tipX - d, tipY - d, d * 2f, d * 2f);
+            }
         }
-
-        _displayAngle = KxClockDialCore.StepAngle(_displayAngle, _targetAngle, dt);
-        Invalidate();
     }
 
     private void RaiseValueChanged()
     {
+        if (_suppressValueChanged) return;
         EventHandler? h = ValueChanged;
         if (h == null) return;
         try { h(this, EventArgs.Empty); }
@@ -567,19 +421,44 @@ public sealed class KxClockDial : Control
     {
         Focus();
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left || _dragging) return;
 
+        KxDialMetrics m = KxClockDialCore.Metrics(Width, Height);
+        float cx = (float)KxDialMetrics.CenterX(Width);
+        float cy = (float)KxDialMetrics.CenterY(Height);
+        float dx = e.X - cx;
+        float dy = e.Y - cy;
+        float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+        float ratio = m.Radius <= 0 ? 0f : (float)(dist / m.Radius);
+
+        // 先选针，再开始累计（按下本身不改值 → 防止误点改时间）
+        double angle = KxClockDialCore.AngleOf(dx, dy);
+        _dragHand = KxClockDialCore.PickHand(angle,
+            KxClockDialCore.HourAngle(_hour, _minute),
+            KxClockDialCore.MinuteAngle(_minute),
+            ratio);
+        _dragStartHour = _hour;
+        _dragStartMinute = _minute;
+        _lastAngle = angle;
+        _accumDegrees = 0;
         _dragging = true;
         Capture = true;
-        _animTimer.Stop();      // 拖动时直接跟手，不要动画抢角度
-        ApplyPoint(e.Location);
+        Invalidate();   // 让"正在拖的那根针"立刻出现针尖高亮
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         if (!_dragging) return;
-        ApplyPoint(e.Location);
+
+        float cx = (float)KxDialMetrics.CenterX(Width);
+        float cy = (float)KxDialMetrics.CenterY(Height);
+        double angle = KxClockDialCore.AngleOf(e.X - cx, e.Y - cy);
+
+        // 逐帧累计（归一化后的增量），这样才能连续转多圈
+        _accumDegrees += KxClockDialCore.NormalizeDelta(angle - _lastAngle);
+        _lastAngle = angle;
+        ApplyDrag();
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -588,44 +467,32 @@ public sealed class KxClockDial : Control
         if (!_dragging) return;
         _dragging = false;
         Capture = false;
-        // 松手后把指针平滑吸到"吸附后的值"上（值本身在 ApplyPoint 里已就近取整）
-        SyncTargetAngle(true);
+        Invalidate();
+        HandDragCompleted?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>把鼠标位置换算成值并写回（拖动/单击共用）。</summary>
-    private void ApplyPoint(Point p)
+    /// <summary>按累计角度把值写回（时针只改时，分针转圈会带着小时走）。</summary>
+    private void ApplyDrag()
     {
-        KxDialMetrics m = KxClockDialCore.Metrics(Width, Height);
-        float cx = (float)KxDialMetrics.CenterX(Width);
-        float cy = (float)KxDialMetrics.CenterY(Height);
-        float dx = p.X - cx;
-        float dy = p.Y - cy;
-        float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-
-        int v = KxClockDialCore.HitTestValue(dx, dy, dist, m.RingMid, _mode);
-
-        if (_mode == KxDialMode.Hour)
+        _suppressValueChanged = true;
+        try
         {
-            if (v == _hour)
+            if (_dragHand == KxHand.Hour)
             {
-                _displayAngle = KxClockDialCore.ValueToAngle(v, _mode);
-                Invalidate();
-                return;
+                _hour = KxClockDialCore.HourFromDrag(_dragStartHour, _accumDegrees);
             }
-            _hour = v;
+            else
+            {
+                KxClockDialCore.TimeFromMinuteDrag(_dragStartHour, _dragStartMinute,
+                    _accumDegrees, out int h, out int mn);
+                _hour = h;
+                _minute = mn;
+            }
         }
-        else
+        finally
         {
-            if (v == _minute)
-            {
-                _displayAngle = KxClockDialCore.ValueToAngle(v, _mode);
-                Invalidate();
-                return;
-            }
-            _minute = v;
+            _suppressValueChanged = false;
         }
-
-        _displayAngle = KxClockDialCore.ValueToAngle(v, _mode);   // 拖动时指针精确跟手
         Invalidate();
         RaiseValueChanged();
     }
@@ -647,23 +514,24 @@ public sealed class KxClockDial : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        int dir = 0;
         switch (e.KeyCode)
         {
-            case Keys.Left:
+            case Keys.Up:
+                Hour = KxClockDialCore.Mod(_hour + 1, 24);
+                break;
             case Keys.Down:
-                dir = -1;
+                Hour = KxClockDialCore.Mod(_hour - 1, 24);
                 break;
             case Keys.Right:
-            case Keys.Up:
-                dir = 1;
+                Minute = KxClockDialCore.WrapMinute(_minute + 1);
                 break;
+            case Keys.Left:
+                Minute = KxClockDialCore.WrapMinute(_minute - 1);
+                break;
+            default:
+                return;
         }
-        if (dir == 0) return;
-
         e.Handled = true;
-        if (_mode == KxDialMode.Hour) Hour = KxClockDialCore.StepValue(_hour, dir, _mode);
-        else Minute = KxClockDialCore.StepValue(_minute, dir, _mode);
     }
 
     protected override void Dispose(bool disposing)
@@ -675,14 +543,11 @@ public sealed class KxClockDial : Control
                 _themeHooked = false;
                 try { KxThemeTokens.Changed -= OnThemeTokensChanged; } catch { }
             }
-            try { _animTimer.Stop(); _animTimer.Dispose(); } catch { }
             try { _fontNum?.Dispose(); } catch { }
-            try { _fontNumDim?.Dispose(); } catch { }
-            try { _fontTip?.Dispose(); } catch { }
+            try { _fontNumActive?.Dispose(); } catch { }
             try { _sfCenter.Dispose(); } catch { }
             _fontNum = null;
-            _fontNumDim = null;
-            _fontTip = null;
+            _fontNumActive = null;
         }
         base.Dispose(disposing);
     }

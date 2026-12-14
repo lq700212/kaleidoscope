@@ -49,6 +49,35 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxCaptureGuard` | **截图捕获排除守卫**（V1.8.1：`WDA_EXCLUDEFROMCAPTURE` + `DwmFlush`；V1.8.2 起只在**补帧截屏的那一瞬间**生效，默认不周期刷新，不会让弹窗长时间对截图工具不可见） | `KxFrostForm` 内部用；自定义截屏也可用 |
 | `KxFrostForm` | **全屏毛玻璃弹窗基类**（V1.8.0：截屏/模糊/淡入淡出/关闭动画内置；V1.8.1 真·实时刷新；**V1.8.2 默认改按需刷新**：打开截首帧 + 最小化恢复/宿主 `RefreshLiveFrameNow()` 补帧，`LiveRefresh` 默认 false；显式开启才 300ms 周期） | 新弹窗从零写时继承；子类只管内容区 |
 | `KxFrostDialog` | **存量弹窗一行包装**（V1.8.0：垫一个全屏毛玻璃 owner，弹窗本身零改动；V1.8.2：按需补帧——最小化移出屏幕暂停、恢复时补一帧，`dialog.Shown` 注册弹窗句柄避免自糊） | 设计器窗体/`FixedDialog` 不想改继承 |
+| `KxClockDial` | **真实双针时钟表盘**（V1.12.0：单环 1~12 + 60 刻度 + 时针/分针，拖动选针、可转多圈跨日） | `KxDateTimePicker` 内部用；也可单独嵌在自定义弹层里 |
+| `KxDateTimePicker` | **日期 + 时间一体选择器**（V1.12.0：自带 190×40 输入框 + 下拉卡片，日历 + 双针时钟） | 查询区间、计划时间等需要精确到分钟的表单 |
+
+## KxDateTimePicker 用法（V1.12.0，最省心版）
+
+```csharp
+var start = new KxDateTimePicker
+{
+    Location = new Point(24, 24),
+    Value = DateTime.Now,          // 唯一必填
+};
+Controls.Add(start);
+
+// 取值 / 监听（日期与时分即时写回，不用等"确定"）
+DateTime? picked = start.Value;
+start.ValueChanged += (s, e) => DoQuery(start.Value);
+```
+
+- **输入框尺寸已内建**（`Width=190`、`Height=40`，来自 `Shared/KxDateTimePickerLayout.cs`），
+  宿主不要写尺寸；确实要改就显式赋 `Width` / `Height` 覆盖。
+- 点整个输入框弹出卡片：左日历右时钟，底部「今天 / 现在」两键（**无「完成」键**：
+  选择即生效），`Esc` 或点卡片外部收起。两键是 `KxPillButton` 自绘圆角
+  （半径取 `KxDateTimePickerLayout.BottomButtonCornerRadius`，1px `InputBorder` 描边），
+  悬停底色 `ButtonSecondaryHoverBg` 且描边转主色。
+- 表盘只有一组 1~12 与长短双针：按下后拖哪根由距离决定（两针重合时内圈时针、外圈分针），
+  时针转过 12 点自动翻转上午/下午，再转一圈到次日同一时刻；点顶部「上午 / 下午」标签平移 12 小时。
+- 可选 `MinValue` / `MaxValue` / `DisplayFormat` / `PlaceholderText`，事件 `PopupOpened` / `PopupClosed`。
+- 颜色全走 `KxThemeTokens`，需要跟宿主换肤时调 `KxThemeTokens.SetToken(...)`；控件不自带主题键。
+- 两栈算法唯一事实来源是 `../Shared/KxClockDialCore.cs`，本栈只负责 GDI+ 绘制与鼠标事件。
 
 ## 【核心铁律】Region 与绘制路径必须完全一致（V1.3.0 定稿）
 

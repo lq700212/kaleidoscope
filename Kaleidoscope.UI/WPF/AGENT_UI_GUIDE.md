@@ -155,6 +155,7 @@ xmlns:conv="clr-namespace:Kaleidoscope.UI.Converters;assembly=Kaleidoscope.UI"
 | 高频帧呈现 | `KxFrameSurface` | **不是 UIElement，不能进 XAML**；code-behind 持有，`SurfaceChanged` 挂 `Image.Source` |
 | 圆角裁剪 | `KxRoundedClip.Radius` | 卡片里放 DataGrid/图片等方角子元素时用 |
 | 文本框 / 密码 / 日期 / 下拉 | `KxTextBox` / `KxPasswordBox` / `KxDatePicker` / `KxComboBox` | 垂直 Padding 禁设非零 |
+| 日期 + 时间选择器 | `KxDateTimePicker`（控件） | 自带 190×40 输入框 + 下拉卡片（日历 + 真实双针时钟）；宿主只给 `Value` 与配色，弹卡/表盘/三键全内建 |
 | 开关 / 勾选 / 单选 | `KxSwitch`（ToggleButton）/ `KxCheckBox` / `KxRadioButton` | 注意 KxSwitch 的 TargetType 是 ToggleButton |
 | 数字微调 / 密码带眼睛 | `NumericUpDownLite` / `PasswordInput` | 控件，不是样式 |
 | 表单行 | `FormField` | `Label` / `LabelWidth` / `Required` / `EditorHeight` |
@@ -437,6 +438,39 @@ private void OnWaterClick(object sender, MouseButtonEventArgs e)
 int bad = KxRadiusAudit.Scan(root, msg => logger.Warn(msg));
 // 测试里可直接 Assert.Equal(0, bad)
 ```
+
+### 4.15 日期时间选择器（日历 + 真实双针时钟）
+
+```xml
+<ui:KxDateTimePicker Value="{Binding StartTime, Mode=TwoWay}"
+                     AccentBrush="{DynamicResource PrimaryBrush}"
+                     ForeBrush="{DynamicResource FgBrush}"
+                     MutedBrush="{DynamicResource MutedBrush}"
+                     InputBackgroundBrush="{DynamicResource PanelBrush}"
+                     InputBorderBrush="{DynamicResource BorderBrush}"
+                     PanelBrush="{DynamicResource PanelBrush}"
+                     CardBorderBrush="{DynamicResource BorderBrush}"
+                     ButtonSecondaryBackgroundBrush="{DynamicResource PanelBrush}"
+                     DialFaceBrush="{DynamicResource PanelBrush}"
+                     DialFaceEdgeBrush="{DynamicResource BorderBrush}"
+                     DialTrackBrush="{DynamicResource BorderBrush}" />
+```
+
+- **输入框自带默认尺寸 190×40**（`KxDateTimePickerLayout.FieldDefaultWidth`），
+  宿主**不要再写 `Width`**；确实要改宽/高时显式赋 `Width` / `Height` 覆盖默认值。
+- 点整个输入框弹出卡片（左日历右时钟）；`Esc` 与点卡片外部都能收起；
+  日期与时分**即时写回** `Value` 并触发 `ValueChanged`，宿主不写弹层代码。
+- 表盘 = 一组 1~12 + 60 刻度 + 长短双针：按下后拖哪根由距离决定（两针重合时内圈时针、
+  外圈分针），按下本身不改值；时针转过 12 点自动翻转上午/下午，转两圈到次日同一时刻。
+  点顶部「上午 / 下午」标签可直接平移 12 小时。
+- 底部两键：今天（只改日期）/ 现在（日期 + 时分取当前，分钟截断）。**没有「完成」键**：
+  选择即生效，收起靠点卡片外部或 `Esc`。
+- 底部两键是自绘圆角按钮（半径 `KxDateTimePickerLayout.BottomButtonCornerRadius` = 8，
+  1px `InputBorderBrush` 描边，悬停描边转 `AccentBrush`）；宿主不用传按钮专用色。
+- 可选 `MinValue` / `MaxValue`（超界自动夹紧并把界面同步回真实值）、`DisplayFormat`、
+  `PlaceholderText`；事件 `PopupOpened` / `PopupClosed`。
+- 几何与交互算法唯一事实来源是 `Shared/KxClockDialCore.cs`，平台层只负责画与收事件；
+  改行为先改 Shared，禁止在某一栈单独改算法。WinForms 用法见 `WinForms/README.md`。
 
 ---
 

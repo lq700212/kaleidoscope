@@ -1,32 +1,35 @@
 // =========================================================================
-// KxDateTimePicker：WinForms 日期 + 时钟 一体选择框（V1.11.0 新增）
+// KxDateTimePicker：WinForms 日期 + 时钟 一体选择框（V1.11.0 新增 / V1.12.0 表盘改真实钟表）
 //
 // 【用户需求（2026-12-14，原话）】
 //   "把这两个日期选择框加宽；点击整个输入框弹出一个下拉选择框，里面既有日历
 //    也有时钟，可以选具体时间。" —— 这就是本控件。
+//   后续反馈：表盘要像真钟表——只有一组 1~12、长短两根针，上午/下午靠转圈区分。
 //
 // 【长什么样】
-//   输入框（高 40，圆角 8，右侧日历图标）：
+//   输入框（默认宽 190、高 40，圆角 8，右侧日历图标；宿主可显式改 Width）：
 //   ┌──────────────────────────────────┐
 //   │ 2026/12/11 14:30             [▦] │  ← 点框内任意位置都打开
 //   └──────────────────────────────────┘
-//   下拉卡片（440×309，日历 + 时钟表盘，见 Shared/KxDateTimePickerLayout.cs）：
-//   左日历、右表盘；顶部"14 : 30"两个大字可点（切换正在编辑时还是分）；
-//   底部「今天」「现在」「完成」。
+//   下拉卡片（464×333，日历 + 时钟表盘，见 Shared/KxDateTimePickerLayout.cs）：
+//   左日历、右表盘；顶部"02 : 30"12 小时制大字 + 「上午 / 下午」可点标签；
+//   底部「今天」「现在」两个辅助键（无「完成」键：选择即生效，收起靠点外部/Esc）。
 //
 // 【交互口径（与 WPF 版完全一致）】
 //   · **即时生效**：点日期/拖表盘/点今天现在，值立刻写回并触发 ValueChanged，
 //     不搞"确定才提交"——筛选条件改一半点外部收起，用户会以为改了其实没改；
+//   · 表盘按住时针或分针直接拖：时针跨 12 点翻转上午/下午、转两圈到次日（日期跟着变）；
+//     分针转一圈小时 +1，与真实钟表一致；
 //   · 「今天」只改日期，「现在」日期与时分一起取当前时间；
-//   · Esc / 点外部收起；「完成」只是收起。
+//   · Esc / 点外部收起——**没有「完成」按钮**：选择即生效，不需要再点一次提交。
 //
 // 【为什么弹层是独立 Form 而不是 Panel】
 //   下拉要盖住宿主的其它控件（尤其 Grid/DataGrid 边缘），WinForms 里只有独立
 //   顶层窗口能稳定盖住；与项目里下拉菜单同一套范式（无边框 + Region 圆角 +
 //   CS_DROPSHADOW 系统投影 + Deactivate 关闭）。
 //
-// 【怎么接】
-//     var picker = new KxDateTimePicker { Width = 190, Value = DateTime.Today };
+// 【怎么接】宽度有默认值，通常只给 Value 即可（想更宽再显式写 Width）：
+//     var picker = new KxDateTimePicker { Value = DateTime.Today };
 //     picker.ValueChanged += (s, e) => { DateTime? v = picker.Value; };
 //
 // 【线程】UI 线程构造与使用。
@@ -127,7 +130,7 @@ public class KxDateTimePicker : Control
         TabStop = true;
         Cursor = Cursors.Hand;
         Height = KxDateTimePickerLayout.FieldHeight;
-        Width = 190;
+        Width = KxDateTimePickerLayout.FieldDefaultWidth;
         BackColor = KxThemeTokens.Get(KxToken.InputBg);
         AccessibleRole = AccessibleRole.Text;
     }
@@ -381,12 +384,17 @@ public class KxDateTimePicker : Control
         private readonly KxClockDial _dial;
         private readonly Label _lblHourBig;
         private readonly Label _lblMinuteBig;
-        private readonly Label _lblHourTag;
-        private readonly Label _lblMinuteTag;
+        private readonly Label _lblAmPm;
         private readonly Label _lblColon;
         private readonly Label _lblFooter;
 
-        private bool _editingHour = true;
+        /// <summary>
+        /// 本次拖动已经加到日历上的天数偏移。
+        /// <para>表盘 Hour 拖动跨日时会临时越界（25 = 明天 1 点），本类按
+        /// 总偏移 = Hour / 24（向下取整）、增量 = 总偏移 − 已加偏移换算；
+        /// 一次拖动里连续转两圈只加 1 天，不会每帧重复加。</para>
+        /// </summary>
+        private int _appliedDayOffset;
         private bool _syncing;
         private bool _closing;
 
@@ -450,22 +458,23 @@ public class KxDateTimePicker : Control
             _cal.SelectedDateChanged += (s, e) => OnCalendarChanged();
             Controls.Add(_cal);
 
-            // ── 右：时分大字（点哪个编辑哪个） ──
+            // ── 右：12 小时制大字 + 上午/下午标签（同一行，整体居中） ──
             int dialX = KxDateTimePickerLayout.DialX;
             int colW = KxDateTimePickerLayout.DialSize;
             const int bigW = 46;
             const int colonW = 14;
+            const int amPmW = 44;
+            const int amPmGap = 6;
             const int bigNumH = 30;
-            const int bigTagH = 16;
-            int bigTotal = bigW * 2 + colonW;
+            int bigTotal = bigW * 2 + colonW + amPmGap + amPmW;
             int bigLeft = dialX + (colW - bigTotal) / 2;
-            int headY = KxDateTimePickerLayout.CardPad;
+            int headY = KxDateTimePickerLayout.CardPad
+                + (KxDateTimePickerLayout.HeadHeight - bigNumH) / 2;
 
             _fontBig = new Font(Font.FontFamily, Math.Max(16f, Font.SizeInPoints + 8f), FontStyle.Bold);
             _fontHint = new Font(Font.FontFamily, Math.Max(7.5f, Font.SizeInPoints - 1f), FontStyle.Regular);
 
             _lblHourBig = MakeBigLabel("00", bigLeft, headY, bigW, bigNumH);
-            _lblHourBig.Click += (s, e) => SetEditing(true);
             Controls.Add(_lblHourBig);
 
             _lblColon = new Label
@@ -481,16 +490,12 @@ public class KxDateTimePicker : Control
             Controls.Add(_lblColon);
 
             _lblMinuteBig = MakeBigLabel("00", bigLeft + bigW + colonW, headY, bigW, bigNumH);
-            _lblMinuteBig.Click += (s, e) => SetEditing(false);
             Controls.Add(_lblMinuteBig);
 
-            _lblHourTag = MakeTagLabel("时", bigLeft, headY + bigNumH, bigW, bigTagH);
-            _lblHourTag.Click += (s, e) => SetEditing(true);
-            Controls.Add(_lblHourTag);
-
-            _lblMinuteTag = MakeTagLabel("分", bigLeft + bigW + colonW, headY + bigNumH, bigW, bigTagH);
-            _lblMinuteTag.Click += (s, e) => SetEditing(false);
-            Controls.Add(_lblMinuteTag);
+            _lblAmPm = MakeAmPmLabel("上午",
+                bigLeft + bigW * 2 + colonW + amPmGap, headY, amPmW, bigNumH);
+            _lblAmPm.Click += (s, e) => ToggleAmPm();
+            Controls.Add(_lblAmPm);
 
             // ── 右：时钟表盘 ──
             _dial = new KxClockDial
@@ -502,12 +507,15 @@ public class KxDateTimePicker : Control
                     KxDateTimePickerLayout.DialSize),
                 Hour = v.Hour,
                 Minute = v.Minute,
-                Mode = KxDialMode.Hour,
             };
             _dial.ValueChanged += (s, e) => OnDialChanged();
+            // 松手：把拖动中积累的"越界小时"归一化，并把偏移量归零（见 OnDragFinished）
+            _dial.HandDragCompleted += (s, e) => OnDragFinished();
             Controls.Add(_dial);
 
-            // ── 底部：当前值预览 + 今天 / 现在 / 完成 ──
+            // ── 底部：当前值预览 + 今天 / 现在 ──
+            // 【为什么没有「完成」键】选择即生效，再放一个"完成"只是收起弹层，
+            // 与点外部/Esc 等价，反而让人误以为"要点它才算数"（2026-12-14 用户反馈）。
             int bottomY = KxDateTimePickerLayout.BottomY;
             _lblFooter = new Label
             {
@@ -527,25 +535,17 @@ public class KxDateTimePicker : Control
             const int gap = 8;
             const int btnTodayW = 56;
             const int btnNowW = 56;
-            const int btnDoneW = 74;
             const int btnY = 0;   // 相对 bottomY
-            Button btnToday = MakeButton("今天", false,
+            Button btnToday = MakeButton("今天",
                 new Rectangle(btnX, bottomY + btnY, btnTodayW, KxDateTimePickerLayout.BottomHeight));
             btnToday.Click += (s, e) => OnTodayClicked();
             Controls.Add(btnToday);
 
-            Button btnNow = MakeButton("现在", false,
+            Button btnNow = MakeButton("现在",
                 new Rectangle(btnX + btnTodayW + gap, bottomY + btnY, btnNowW, KxDateTimePickerLayout.BottomHeight));
             btnNow.Click += (s, e) => OnNowClicked();
             Controls.Add(btnNow);
 
-            Button btnDone = MakeButton("完成", true,
-                new Rectangle(btnX + btnTodayW + gap + btnNowW + gap, bottomY + btnY,
-                    btnDoneW, KxDateTimePickerLayout.BottomHeight));
-            btnDone.Click += (s, e) => CloseSafely();
-            Controls.Add(btnDone);
-
-            SetEditing(true);
             RefreshBigText();
             RefreshFooter();
 
@@ -592,11 +592,11 @@ public class KxDateTimePicker : Control
                 BackColor = KxThemeTokens.Get(KxToken.PanelBg),
                 ForeColor = KxThemeTokens.Get(KxToken.Accent),
                 Font = _fontBig,
-                Cursor = Cursors.Hand,
             };
         }
 
-        private Label MakeTagLabel(string text, int x, int y, int w, int h)
+        /// <summary>造「上午 / 下午」标签（可点击翻转 12 小时）。</summary>
+        private Label MakeAmPmLabel(string text, int x, int y, int w, int h)
         {
             return new Label
             {
@@ -611,48 +611,113 @@ public class KxDateTimePicker : Control
             };
         }
 
-        private Button MakeButton(string text, bool primary, Rectangle bounds)
+        /// <summary>
+        /// 底部辅助键：圆角自绘按钮，与 WPF 侧 Border 同口径。
+        /// <para>【为什么不用系统 Button】系统 Button 即使 FlatStyle.Flat 也是直角，
+        /// 悬停走系统灰、焦点虚线由系统画，和卡片里其它圆角元素不是一套语言（用户实拍指出）。
+        /// 改用库内 <see cref="KxPillButton"/> 的 Rounded 档：圆角半径与 WPF 共用同一个常量，
+        /// 悬停提亮 6%、按下压暗 10% 全部自绘，Region 负责裁掉四角。</para>
+        /// </summary>
+        private Button MakeButton(string text, Rectangle bounds)
         {
-            var btn = new Button
+            var btn = new KxPillButton
             {
                 Text = text,
                 Bounds = bounds,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = primary
-                    ? KxThemeTokens.Get(KxToken.ButtonPrimaryBg)
-                    : KxThemeTokens.Get(KxToken.ButtonSecondaryBg),
-                ForeColor = primary ? Color.White : KxThemeTokens.Get(KxToken.Fore),
+                PillShape = KxPillShape.Rounded,
+                PillRadius = KxDateTimePickerLayout.BottomButtonCornerRadius,
+                // 常态底色直接取 BackColor（不走 Accent）；悬停/按下由控件在这个底色上派生
+                UseBackColorAsAccent = true,
+                BackColor = KxThemeTokens.Get(KxToken.ButtonSecondaryBg),
+                // 悬停底色再深一档：库默认只提亮 6%，浅灰底上几乎看不出，
+                // 用专门的悬停 token（浅色 236→226）才看得出"鼠标在上面"。
+                HoverBackColor = KxThemeTokens.Get(KxToken.ButtonSecondaryHoverBg),
+                ForeColor = KxThemeTokens.Get(KxToken.Fore),
+                BorderColor = KxThemeTokens.Get(KxToken.InputBorder),
+                BorderWidth = 1,
                 Cursor = Cursors.Hand,
                 TabStop = false,
             };
-            btn.FlatAppearance.BorderSize = primary ? 0 : 1;
-            btn.FlatAppearance.BorderColor = KxThemeTokens.Get(KxToken.InputBorder);
+            // 悬停描边换主色（与 WPF 侧同一反馈）；离开恢复输入框边框色。
+            btn.MouseEnter += (s, e) => btn.BorderColor = KxThemeTokens.Get(KxToken.Accent);
+            btn.MouseLeave += (s, e) => btn.BorderColor = KxThemeTokens.Get(KxToken.InputBorder);
             return btn;
         }
 
         // ---- 状态刷新 ----
 
-        /// <summary>切换"正在编辑时还是分"：大字与小标签高亮当前维度，表盘跟着换模式。</summary>
-        private void SetEditing(bool hour)
+        /// <summary>
+        /// 把表盘拖动产生的"越界小时"换算成日期：25 点 = 明天 1 点、-1 点 = 昨天 23 点。
+        /// <para>【为什么要按增量算】表盘每次鼠标移动都会用"起点 + 累计角度"重算 Hour，
+        /// 越界值会在 25、26… 上持续出现；若每帧都按 FloorDiv 加一次日期，
+        /// 转一圈反而加了 12 天。用"总偏移 − 已加偏移"求增量，一次拖动只加一次。</para>
+        /// <para>【为什么这里不归一化 Hour】拖动中 Hour 必须保持"连续越界值"（24、25…），
+        /// 它和累计角度一一对应；归一化成 0、1… 后下一帧用同一累计角度又回到 24、25，
+        /// 日期就会被反复加。归一化只在松手时做（<see cref="OnDragFinished"/>）。</para>
+        /// </summary>
+        private void ApplyDialHourWrap()
         {
-            _editingHour = hour;
-            _lblHourBig.ForeColor = hour ? KxThemeTokens.Get(KxToken.Accent) : KxThemeTokens.Get(KxToken.Muted);
-            _lblMinuteBig.ForeColor = hour ? KxThemeTokens.Get(KxToken.Muted) : KxThemeTokens.Get(KxToken.Accent);
-            _lblHourTag.ForeColor = hour ? KxThemeTokens.Get(KxToken.Accent) : KxThemeTokens.Get(KxToken.Muted);
-            _lblMinuteTag.ForeColor = hour ? KxThemeTokens.Get(KxToken.Muted) : KxThemeTokens.Get(KxToken.Accent);
-            _dial.Mode = hour ? KxDialMode.Hour : KxDialMode.Minute;
+            int totalOffset = KxClockDialCore.FloorDiv(_dial.Hour, 24);
+            int delta = totalOffset - _appliedDayOffset;
+            if (delta == 0) return;
+
+            _appliedDayOffset = totalOffset;
+            DateTime newDate = _cal.SelectedDate.AddDays(delta);
+
+            _syncing = true;
+            try
+            {
+                _cal.ViewMonth = KxCalendarGridCore.NormalizeMonth(newDate);
+                _cal.SelectedDate = newDate;
+            }
+            finally { _syncing = false; }
         }
 
+        /// <summary>
+        /// 松手：先把偏移归零，再把 Hour 归一化到 0~23。
+        /// <para>【顺序不能反】若先归一化 Hour，会带着旧偏移触发 <see cref="ApplyDialHourWrap"/>：
+        /// Hour 26 → 2 时 FloorDiv(2,24) − 1 = −1，日期反而退回一天。</para>
+        /// </summary>
+        private void OnDragFinished()
+        {
+            _appliedDayOffset = 0;
+
+            int h = KxClockDialCore.Mod(_dial.Hour, 24);
+            if (h != _dial.Hour)
+            {
+                _syncing = true;
+                try { _dial.Hour = h; }
+                finally { _syncing = false; }
+            }
+
+            RefreshBigText();
+            RefreshFooter();
+            PushToHost();
+        }
+
+        /// <summary>点「上午 / 下午」：12 小时制下平移 12 小时（10:30 ↔ 22:30）。</summary>
+        private void ToggleAmPm()
+        {
+            // 先归零偏移再归一化，避免"越界小时 +12"被重复计日（拖动中正常点不到，防御）
+            _appliedDayOffset = 0;
+            _dial.Hour = KxClockDialCore.Mod(_dial.Hour + 12, 24);
+            RefreshBigText();
+            RefreshFooter();
+            PushToHost();
+        }
+
+        /// <summary>刷新顶部大字（12 小时制）与上午/下午标签。</summary>
         private void RefreshBigText()
         {
-            _lblHourBig.Text = _dial.Hour.ToString("00");
+            _lblHourBig.Text = KxClockDialCore.FormatHour12(_dial.Hour);
             _lblMinuteBig.Text = _dial.Minute.ToString("00");
+            _lblAmPm.Text = KxClockDialCore.FormatAmPm(_dial.Hour);
         }
 
         private void RefreshFooter()
         {
             _lblFooter.Text = KxCalendarGridCore.FormatFooter(
-                _cal.SelectedDate, _dial.Hour, _dial.Minute);
+                _cal.SelectedDate, KxClockDialCore.Mod(_dial.Hour, 24), _dial.Minute);
         }
 
         /// <summary>用户点了日期（含跨月跳月）。</summary>
@@ -662,9 +727,10 @@ public class KxDateTimePicker : Control
             PushToHost();
         }
 
-        /// <summary>用户拖/点了表盘。</summary>
+        /// <summary>用户拖/点了表盘：先把跨日换算成日期，再刷新大字与预览。</summary>
         private void OnDialChanged()
         {
+            ApplyDialHourWrap();
             RefreshBigText();
             RefreshFooter();
             PushToHost();
@@ -674,7 +740,11 @@ public class KxDateTimePicker : Control
         private void OnTodayClicked()
         {
             _syncing = true;
-            try { _cal.GoTo(DateTime.Today); }
+            try
+            {
+                _appliedDayOffset = 0;
+                _cal.GoTo(DateTime.Today);
+            }
             finally { _syncing = false; }
             RefreshFooter();
             PushToHost();
@@ -687,6 +757,7 @@ public class KxDateTimePicker : Control
             _syncing = true;
             try
             {
+                _appliedDayOffset = 0;
                 _cal.GoTo(now);
                 _dial.Hour = now.Hour;
                 _dial.Minute = now.Minute;
@@ -701,15 +772,21 @@ public class KxDateTimePicker : Control
         private void PushToHost()
         {
             if (_syncing) return;
-            DateTime v = KxCalendarGridCore.Combine(_cal.SelectedDate, _dial.Hour, _dial.Minute);
+
+            // 拖动中 Hour 可能是越界值（24 = 明天 0 点，日期已由 ApplyDialHourWrap 加过），
+            // 合成 DateTime 与一致性比较都必须用归一化后的小时；
+            // 否则 DateTime 自动进位到次日，会被误判成"宿主夹紧了值"而重置拖动状态。
+            int hour = KxClockDialCore.Mod(_dial.Hour, 24);
+            DateTime v = KxCalendarGridCore.Combine(_cal.SelectedDate, hour, _dial.Minute);
             v = KxCalendarGridCore.Clamp(v, _host.MinValue, _host.MaxValue);
             _host.ApplyPopupValue(v);
             // 宿主可能夹紧了值（例如 MinValue 就是明天），把界面同步回夹紧后的真实值
-            if (v.Date != _cal.SelectedDate.Date || v.Hour != _dial.Hour || v.Minute != _dial.Minute)
+            if (v.Date != _cal.SelectedDate.Date || v.Hour != hour || v.Minute != _dial.Minute)
             {
                 _syncing = true;
                 try
                 {
+                    _appliedDayOffset = 0;
                     _cal.GoTo(v.Date);
                     _dial.Hour = v.Hour;
                     _dial.Minute = v.Minute;

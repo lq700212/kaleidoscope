@@ -79,7 +79,7 @@
           KxIconGlyph/KxIconPaths 24 网格线性图标库（User/Gear/Settle 等 12 个）+
           KxTitleBar 三处扩展（HostArea 宿主控件区右对齐 / 系统钮墨色可配 /
           MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）。 -->
-    <Version>1.11.0</Version>
+    <Version>1.12.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

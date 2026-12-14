@@ -1,5 +1,100 @@
 # 版本改动记录
 
+## V1.13.0（2026-12-14）KxDateTimePicker 表盘重做为真实双针时钟（两栈同口径）
+
+> 来源：V1.12.0 首版表盘是"内外双环 24 数字 + 单针 + 圆泡"，用户现场否决：
+> ① 要像真实时钟——只有一组 1~12 数字，时针短、分针长，两根同时显示、直接拖着走；
+> ② 上午/下午不用单独选，靠"把时针转一圈"表达（上午 → 下午 → 次日同一时刻）；
+> ③ 输入框要自带调好的默认宽度，宿主最多改颜色，样式与交互全部封在控件内。
+
+### 改动范围
+
+- **公共层 `Shared/KxClockDialCore.cs` 重写**（唯一几何/交互事实来源）：
+  - 去内外双环与 `KxDialMode`，改为单环 12 数字 + 60 刻度 + 长短双针；
+    时针 12 小时一圈（含分钟偏移，半点不跳），分针 60 分钟一圈；
+  - `PickHand`：按下先选针（角度差明显更小就选它；两针重合时内圈=时针、外圈=分针，
+    `HourPickRadiusRatio = 0.55`），按下本身不改值；
+  - `HourFromDrag` / `TimeFromMinuteDrag`：按累计角度换算，时针每 30° 一小时、
+    分针每 6° 一分钟；允许越界（25 = 明天 1 点、−1 = 昨天 23 点）；
+  - `FloorDiv` / `Mod`：负数安全的跨日换算；`NormalizeDelta` 逐帧增量归一，
+    支持连续转多圈；
+  - `FormatHour12` / `FormatAmPm`：12 小时制大字与上午/下午文案，两栈共用。
+- **公共层 `Shared/KxDateTimePickerLayout.cs`**：卡片 440×309 → **464×333**，
+  表盘 186 → **210**（双针 + 刻度需要更大盘面），分针长度比例 0.70 → 0.66
+  （原针尖戳穿"12"）、中心白点 1.8 → 1.2；新增 `FieldDefaultWidth = 190`，
+  两栈构造函数直接设为输入框默认 `Width`（宿主显式赋值可覆盖）；
+  新增 `BottomButtonCornerRadius = 8`（底部辅助键圆角，两栈同值）。
+- **WPF `Views/KxClockDial.cs`**：双针 + 60 刻度绘制，拖动脉络与 WinForms 逐项一致；
+  修"继承 `FontSize=12` 被当成宿主要求"（改看 `ReadLocalValue`）。
+- **WPF `Views/KxDateTimePicker.cs`**：顶部大字改 12 小时制 + 可点击「上午/下午」标签；
+  `_appliedDayOffset` 按"总偏移 − 已加偏移"增量加日期；松手先归零偏移再归一化 Hour；
+  `PushToHost` 用 `Mod(Hour,24)` 合成 DateTime 与做一致性比较。
+- **WinForms `KxClockDial.cs` / `KxDateTimePicker.cs`**：同一口径逐项落地（GDI+ 双针、
+  内嵌弹层的「上午/下午」标签与跨日换算、`OnDragFinished`）。
+- 两栈拖动入口加 `_dragging` 防御：重复按下不再重新选针。
+- **WPF 卡片文字垂直居中**：「上午 / 下午」标签与底部预览文字原先比同行的大字/按钮
+  高几个像素——`TextBlock` 显式设了 `Height` 后，文字仍从内容区顶部排，
+  `VerticalAlignment=Center` 管不到文字自身。改为统一走 `PlaceCenteredText`：
+  套一层同尺寸 `Grid`（`Background=Transparent` 保证整格可点）、`TextBlock` 保持自适应高度
+  真正居中。WinForms 侧本是 `Label` + `MiddleCenter`，无需改动（两栈像素复测一致）。
+- **删除底部「完成」键**（2026-12-14 用户反馈）：选择即生效，完成键只是收起弹层，
+  与点外部 / `Esc` 完全等价，留着反而让人以为"要点它才算数"。两栈底部只留
+  「今天」「现在」两键，按钮组宽 202 → 120（`BottomButtonsX` 由常量自动右移到 330）；
+  WPF 侧同步删掉只服务主按钮的 `OnAccentBrush` 依赖属性。
+- **底部辅助键改成自绘圆角按钮**（2026-12-14 用户截图反馈"这两个按钮最好也做成圆角的"）：
+  - WinForms 由系统 `Button`（`FlatStyle.Flat`，直角 + 系统悬停灰 + 系统焦点虚线）改为
+    库内 `KxPillButton`：`PillShape = Rounded`、`PillRadius = BottomButtonCornerRadius`，
+    底色 / 字色 / 描边取 `ButtonSecondaryBg` / `Fore` / `InputBorder`，悬停底色
+    `ButtonSecondaryHoverBg` 且描边转主色（离开恢复输入框边框色）；
+  - WPF 的 `Border` 补 1px `InputBorderBrush` 描边、圆角改用同一常量；
+    悬停描边转 `AccentBrush`（离开恢复绑定，换主题仍跟随），按下轻度透明；
+  - 两栈并排放大目检为同一形态：圆角 8 + 1px 描边，文字不受悬停影响。
+
+### 口径（宿主最少用法）
+
+```xml
+<!-- WPF：颜色按需覆盖，尺寸与弹卡全部内建。
+     示例只列最常用的；输入框/卡片底色另有 InputBackgroundBrush /
+     InputBorderBrush / PanelBrush / CardBorderBrush / ButtonSecondaryBackgroundBrush -->
+<ui:KxDateTimePicker Value="{Binding StartTime, Mode=TwoWay}"
+                     AccentBrush="{DynamicResource PrimaryBrush}"
+                     ForeBrush="{DynamicResource FgBrush}"
+                     MutedBrush="{DynamicResource MutedBrush}"
+                     DialFaceBrush="{DynamicResource PanelBrush}"
+                     DialFaceEdgeBrush="{DynamicResource BorderBrush}"
+                     DialTrackBrush="{DynamicResource BorderBrush}" />
+```
+
+```csharp
+// WinForms：只需给 Value（默认 Width 190、高 40）
+var picker = new KxDateTimePicker { Value = DateTime.Now, Location = new Point(24, 24) };
+Controls.Add(picker);
+```
+
+- 点输入框弹卡、日期/时分的即时写回、`Esc`/点外部收起、今天/现在两键全部在控件内
+  （没有「完成」键：选择即生效）；宿主不写弹层代码、不需要自己摆日历与表盘。
+- 上午/下午的操作口径：拖时针转过 12 点自动翻转；再转一圈到次日同一时刻。
+  也可直接点大字旁的「上午 / 下午」标签平移 12 小时。
+
+### 包版本
+
+- `Kaleidoscope.UI`（WPF）2.8.0 → **2.9.0**
+- `Kaleidoscope.UI.WinForms` 1.11.0 → **1.12.0**
+
+### 验证
+
+- 两栈各自构建 0 error；逻辑内核 16 项回归全 PASS（选针/越界拖动/跨日/格式化/增量归一）。
+- WPF 真机：拖时针 780°（26 小时）→ 次日 02:00、日期高亮次日；拖分针一圈 → 分钟归零、
+  小时 +1、日期不变；点「上午/下午」→ ±12 小时；「今天」「现在」正确。
+- WinForms 真机：同一组交互结果一致（26 小时 → 次日 02:00；分针一圈 → 01:00；
+  标签翻转 → 13:00）；深色/浅色渲染正常。
+- 关键回归修复：拖动时针时日期反复变动——拖动中 Hour 必须保持连续越界值（不许归一化），
+  松手才先归零偏移再归一化；`PushToHost` 合成与比较必须用 `Mod(Hour,24)`。
+- 底部按钮圆角复测：WPF 4 倍放大目检「圆角 8 + 1px 描边」；程序化触发 `MouseEnter`
+  读回边框 `#FFDCE6F0 → #FF9370DB`、`MouseLeave` 恢复 `#FFDCE6F0`。WinForms 像素扫描
+  描边 `218,225,235 → 163,167,240`、底色 `236,240,245 → 226,232,239`；两栈按钮组
+  宽度与位置一致（今天 56 + 8 + 现在 56，右缘距卡边 14）。
+
 ## V1.12.0（2026-12-14）新增 KxDateTimePicker 日期时间选择控件（WinForms + WPF 双栈）
 
 > 来源：RFIDPostPro 数据查询页的日期筛选——原来的普通 DatePicker 只能选日期、
