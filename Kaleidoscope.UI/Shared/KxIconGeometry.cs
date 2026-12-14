@@ -8,8 +8,7 @@
 //   改一处忘另一处就会慢慢走形（例如一边 8 齿、另一边 6 齿）。
 //
 //   本文件给出 24 网格坐标系下的图标几何参数与矢量 path 生成：
-//     · WinForms：KxIconGlyph.Build(Gear) 读本文件的半径/齿数常量构建 GraphicsPath；
-//     · WPF：KxSettingsButton 构造里 Geometry.Parse(KxIconGeometry.BuildGearPath())。
+//     · 描边齿轮（线性图标族）：KxIconGlyph.Gear / BuildGearPath()。
 //   两端数值同源，形状口径唯一。
 //
 // 【两条纪律（改本文件先读）】
@@ -45,26 +44,34 @@ public static class KxIconGeometry
     // =====================================================================
     // 2. 齿轮（设置按钮的图标）
     //
-    //    形状构成 = 外圈圆 + 中心轴圆 + 8 枚径向短齿。
-    //    齿不是"多边形齿"，而是从外圈外侧伸出的一小段直线——靠 2px 圆头描边
-    //    的视觉重量形成齿轮轮廓。这是小尺寸（20px 上下）下最清晰的画法：
-    //    多边形齿在 20px 里会糊成一圈实体圆。
+    //    形状构成 = 经典闭式齿轮轮廓 + 中心轴孔。
+    //    V1.14.1 重制：旧版是"外圈圆 + 中心圆 + 8 枚放射短齿"，齿与盘面断开，
+    //    在深色主题下与太阳/月亮形变按钮的太阳形态几乎同构，用户反馈分不清。
+    //    新版改成机械齿轮的标准画法：齿从盘面连体长出（齿根弧 → 齿侧径向线 →
+    //    齿顶弧 → 齿侧径向线，绕一圈闭合），一眼是"齿轮"而不是"太阳"。
+    //    所有半径/角度参数在下方常量里，两端控件只按常量画，不许另写数值。
     // =====================================================================
 
-    /// <summary>齿轮外圈半径（8.4：24 网格里左右各留 3.6）。</summary>
-    public const float GearOuterRadius = 8.4f;
+    /// <summary>齿尖半径（10.2）：24 网格边缘留 1.8，避开 2.2 圆头描边的外沿（10.2+1.1=11.3 &lt; 12）。</summary>
+    public const float GearTipRadius = 10.2f;
 
-    /// <summary>齿轮中心轴半径（3.0）：中间的"轴孔"，与外圈之间是齿轮盘面。</summary>
-    public const float GearHubRadius = 3f;
+    /// <summary>齿根半径（7.5）：齿之间的盘面外沿。</summary>
+    public const float GearRootRadius = 7.5f;
 
-    /// <summary>齿轮齿数（8 枚，每 45° 一枚）。</summary>
+    /// <summary>齿轮中心轴孔半径（2.8）。</summary>
+    public const float GearHubRadius = 2.8f;
+
+    /// <summary>齿轮齿数（8 枚，每 45° 一枚；360/8=45° 也正好是设置按钮悬停预转的角度）。</summary>
     public const int GearToothCount = 8;
 
-    /// <summary>齿根半径（8.6）：略大于外圈半径，让齿从圈外长出来。</summary>
-    public const float GearToothInnerRadius = 8.6f;
+    /// <summary>齿顶半角（度，7）：齿顶弧每齿占 14°。</summary>
+    public const float GearTipHalfAngle = 7f;
 
-    /// <summary>齿尖半径（10.9）：24 网格边缘留 1.1，避免圆头描边被视窗裁掉。</summary>
-    public const float GearToothOuterRadius = 10.9f;
+    /// <summary>齿侧半角（度，13）：齿根弧每齿占 45°−2×13°=19°，齿侧线两端角度差 13°−7°=6°。</summary>
+    public const float GearFlankHalfAngle = 13f;
+
+    /// <summary>齿的相位（度，−90）：让一枚齿正对正上方，与常见系统齿轮图标的朝向一致。</summary>
+    public const float GearPhaseDegrees = -90f;
 
     // =====================================================================
     // 3. 矢量 path 生成（WPF Geometry.Parse 用）
@@ -79,31 +86,78 @@ public static class KxIconGeometry
     /// </summary>
     public static string BuildGearPath()
     {
-        var sb = new StringBuilder(384);
+        var sb = new StringBuilder(1024);
 
-        // 外圈 + 中心轴：两段 180° 圆弧拼成整圆（A 命令 large-arc=1 / sweep=0）。
-        AppendCircle(sb, Center, GearOuterRadius);
+        // 中心轴孔：整圆子路径。fill-rule 用 EvenOdd 时孔是"空"的，
+        // stroke 模式下 WPF Path 默认不填色，只有描边，两种子路径都只是轮廓线。
         AppendCircle(sb, Center, GearHubRadius);
 
-        // 8 枚径向短齿：从齿根半径画到齿尖半径，起点逐个旋转 45°。
-        // 与 WinForms 侧同一个循环口径（i * 2π / GearToothCount），保证齿的方向一致。
+        // 齿轮本体：闭式轮廓绕一圈闭合。
+        // 每枚齿四段：齿根弧（盘面外沿）→ 齿侧径向线（升至齿尖）→ 齿顶弧 → 齿侧线（落回齿根）。
+        // 与 WinForms 侧同一个循环口径（相位 + i * 2π / GearToothCount），保证齿的方向一致。
+        double step = 2.0 * Math.PI / GearToothCount;
+        double phase = GearPhaseDegrees * Math.PI / 180.0;
+        double tipHalf = GearTipHalfAngle * Math.PI / 180.0;
+        double flankHalf = GearFlankHalfAngle * Math.PI / 180.0;
+
         for (int i = 0; i < GearToothCount; i++)
         {
-            double angle = i * 2.0 * Math.PI / GearToothCount;
-            float cos = (float)Math.Cos(angle);
-            float sin = (float)Math.Sin(angle);
-            sb.Append('M');
-            AppendNumber(sb, Center + GearToothInnerRadius * cos);
+            // 本枚齿的中心角；齿以它为对称轴向两侧展开。
+            // 齿根弧从"上一枚齿的齿侧落点"（mid-step+flankHalf）一路扫到本齿侧根部
+            // （mid-tipHalf），扫过 step−flankHalf−tipHalf = 25°——这样整圈首尾自然
+            // 闭合，不需要额外的收尾段（最后一齿的落点角度 = 第一齿齿根弧起点角度）。
+            double mid = phase + i * step;
+            double aRootStart = mid - step + flankHalf;  // 齿根弧起点 = 上一齿落点
+            double aFlankL = mid - tipHalf;              // 齿侧线在齿根处的角度
+            double aFlankR = mid + tipHalf;              // 齿侧线在齿尖处的角度（齿顶弧两端）
+            double aRootEnd = mid + flankHalf;           // 齿侧落点角度
+
+            double cosS = Math.Cos(aRootStart), sinS = Math.Sin(aRootStart);
+            double cosFL = Math.Cos(aFlankL), sinFL = Math.Sin(aFlankL);
+            double cosTL = Math.Cos(aFlankL), sinTL = Math.Sin(aFlankL);
+            double cosTR = Math.Cos(aFlankR), sinTR = Math.Sin(aFlankR);
+            double cosRE = Math.Cos(aRootEnd), sinRE = Math.Sin(aRootEnd);
+
+            // ① 齿根弧：上一齿落点 → 本齿侧根部（第一枚齿之前先落笔到弧起点）。
+            if (i == 0)
+            {
+                sb.Append('M');
+                AppendNumber(sb, Center + GearRootRadius * (float)cosS);
+                sb.Append(',');
+                AppendNumber(sb, Center + GearRootRadius * (float)sinS);
+            }
+            sb.Append(" A").Append(Format(GearRootRadius)).Append(',').Append(Format(GearRootRadius))
+              .Append(" 0 0 1 ");
+            AppendNumber(sb, Center + GearRootRadius * (float)cosFL);
             sb.Append(',');
-            AppendNumber(sb, Center + GearToothInnerRadius * sin);
-            sb.Append('L');
-            AppendNumber(sb, Center + GearToothOuterRadius * cos);
+            AppendNumber(sb, Center + GearRootRadius * (float)sinFL);
+
+            // ② 齿侧线（升）：齿根 → 齿尖。
+            sb.Append(" L");
+            AppendNumber(sb, Center + GearTipRadius * (float)cosTL);
             sb.Append(',');
-            AppendNumber(sb, Center + GearToothOuterRadius * sin);
+            AppendNumber(sb, Center + GearTipRadius * (float)sinTL);
+
+            // ③ 齿顶弧：齿尖之间的小弧（sweep=1 顺时针短弧）。
+            sb.Append(" A").Append(Format(GearTipRadius)).Append(',').Append(Format(GearTipRadius))
+              .Append(" 0 0 1 ");
+            AppendNumber(sb, Center + GearTipRadius * (float)cosTR);
+            sb.Append(',');
+            AppendNumber(sb, Center + GearTipRadius * (float)sinTR);
+
+            // ④ 齿侧线（落）：齿尖 → 齿根。
+            sb.Append(" L");
+            AppendNumber(sb, Center + GearRootRadius * (float)cosRE);
+            sb.Append(',');
+            AppendNumber(sb, Center + GearRootRadius * (float)sinRE);
             sb.Append(' ');
         }
 
-        return sb.ToString().TrimEnd();
+        // 闭合：最后一齿的落点角度（phase+(n−1)·step+flankHalf = phase−step+flankHalf）
+        // 与第一齿齿根弧起点重合，直接 Z 收口。
+        sb.Append(" Z");
+
+        return sb.ToString();
     }
 
     /// <summary>

@@ -142,6 +142,9 @@ public class KxIconButton : Button
     // ================= 可配属性 =================
 
     private KxIconGlyph _glyph = KxIconGlyph.None;
+    private string? _glyphText;
+    private string _glyphFontFamily = "Segoe UI Symbol";
+    private float _glyphFontSize;
     private KxIconMotion _clickMotion = KxIconMotion.None;
     private int _motionDurationMs = KxIconButtonCore.DefaultMotionDurationMs;
     private bool _showMotionArc;
@@ -180,9 +183,24 @@ public class KxIconButton : Button
     // ================= 运行时状态 =================
 
     private bool _hovered;
+
+    /// <summary>
+    /// 悬停预转角度（度，默认 0 = 关闭）。大于 0 时鼠标进入按钮会把图标从 0°
+    /// 平滑转到该角度、离开时转回——设置按钮用它做"齿轮预转一个齿距"的机械咬合手感。
+    /// 与点击动效（OnClick 一次性播放）分层：悬停期间点击 Spin 仍正常播放。
+    /// </summary>
+    public float HoverSpinDegrees { get; set; }
+
+    /// <summary>悬停预转当前目标（true=已转到 HoverSpinDegrees，false=回到 0）；-1 表示通道空闲。</summary>
+    private long _hoverSpinStart = -1;
+
+    /// <summary>悬停预转的起始角度（进入时通常为 0，点击动效复位后也能从当前角度续走）。</summary>
+    private float _hoverSpinFrom;
     private bool _pressed;
     private float _shellScale = 1f;          // 整壳缩放（按下/回弹）
     private float _iconAngle;               // 图标旋转（度）
+    private float _motionFrom;              // 点击转圈起点角（实时角，可能是悬停过渡的中间值）
+    private float _motionTo;                // 点击转圈终点角（= 落点齿位 + 360，保证走满一圈）
     private float _iconOffsetY;             // 图标纵向位移（px，Nod 用）
     private float _rippleProgress = -1f;    // 0..1；<0 = 不画
     private float _arcProgress = -1f;       // 0..1；<0 = 不画
@@ -265,6 +283,50 @@ public class KxIconButton : Button
             float v = Math.Max(KxIconButtonCore.MinGlyphRatio, Math.Min(KxIconButtonCore.MaxGlyphRatio, value));
             if (Math.Abs(_glyphRatio - v) < 0.001f) return;
             _glyphRatio = v;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 字体字形图标（默认 null = 用 <see cref="Glyph"/> 的矢量路径）。
+    /// <para>非空时改为在图标中心绘制这个字符（例如设置按钮的 <c>"⚙"</c>），
+    /// 字号/字体见 <see cref="GlyphFontSize"/> / <see cref="GlyphFontFamily"/>。
+    /// 字体字形由系统 hinting 渲染，小尺寸下的齿形/笔画比手工矢量更自然——
+    /// 这是宿主旧版顶栏"字体 ⚙"的观感，设置按钮按它沉淀。</para>
+    /// <para>设置本属性后 <see cref="Glyph"/> 不参与绘制（两者互斥，字体优先）。</para>
+    /// </summary>
+    public string? GlyphText
+    {
+        get { return _glyphText; }
+        set { if (_glyphText == value) return; _glyphText = value; Invalidate(); }
+    }
+
+    /// <summary>字体字形用的字体族（默认 <c>Segoe UI Symbol</c>：Win10+ 自带，含 ⚙ U+2699 字形）。</summary>
+    public string GlyphFontFamily
+    {
+        get { return _glyphFontFamily; }
+        set
+        {
+            string v = string.IsNullOrWhiteSpace(value) ? "Segoe UI Symbol" : value;
+            if (_glyphFontFamily == v) return;
+            _glyphFontFamily = v;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// 字体字形的字号（像素，默认 0 = 按图标边长自动换算）。
+    /// <para>自动换算口径：em ≈ 边长 × 1.15，让字形墨迹高度接近边长（字体 em 含上下留白，
+    /// 墨迹通常只占 0.7~0.8 em）。设置按钮用显式 15px，与宿主旧版 32px 壳 + FontSize 15 一致。</para>
+    /// </summary>
+    public float GlyphFontSize
+    {
+        get { return _glyphFontSize; }
+        set
+        {
+            float v = Math.Max(0f, value);
+            if (Math.Abs(_glyphFontSize - v) < 0.01f) return;
+            _glyphFontSize = v;
             Invalidate();
         }
     }
@@ -707,12 +769,13 @@ public class KxIconButton : Button
     }
 
     /// <summary>
-    /// 画图标本体：24 网格路径等比缩放到控件内方框，按 <see cref="_iconAngle"/> 旋转、
-    /// 按 <see cref="_iconOffsetY"/> 位移。描边宽度随尺寸换算（小图标也不会糊成实心）。
+    /// 画图标本体：字体字形优先（<see cref="GlyphText"/>），否则把 24 网格路径等比缩放到
+    /// 控件内方框；两者都按 <see cref="_iconAngle"/> 旋转、按 <see cref="_iconOffsetY"/> 位移。
+    /// 描边宽度随尺寸换算（小图标也不会糊成实心）。
     /// </summary>
     private void DrawGlyph(Graphics g, float cx, float cy, Color ink)
     {
-        if (_glyph == KxIconGlyph.None) return;
+        if (_glyph == KxIconGlyph.None && string.IsNullOrEmpty(_glyphText)) return;
 
         float side = Math.Max(KxIconButtonCore.MinGlyphSidePx, Math.Min(ClientSize.Width, ClientSize.Height) * _glyphRatio);
         RectangleF box = new RectangleF(cx - side / 2f, cy - side / 2f, side, side);
@@ -727,15 +790,75 @@ public class KxIconButton : Button
             g.TranslateTransform(-cx, -cy);
         }
 
-        using (GraphicsPath path = KxIconPaths.CreateScaled(_glyph, box))
-        using (Pen pen = new Pen(ink, KxIconPaths.StrokeWidthFor(side)))
+        if (!string.IsNullOrEmpty(_glyphText))
         {
-            pen.StartCap = LineCap.Round;
-            pen.EndCap = LineCap.Round;
-            pen.LineJoin = LineJoin.Round;
-            g.DrawPath(pen, path);
+            DrawTextGlyph(g, box, ink);
+        }
+        else
+        {
+            using (GraphicsPath path = KxIconPaths.CreateScaled(_glyph, box))
+            using (Pen pen = new Pen(ink, KxIconPaths.StrokeWidthFor(side)))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                g.DrawPath(pen, path);
+            }
         }
         g.Restore(state);
+    }
+
+    /// <summary>
+    /// 在图标方框内居中绘制字体字形（如设置按钮的 ⚙）。
+    /// <para><b>为什么用 <see cref="GraphicsPath.AddString(string, FontFamily, int, float, PointF, StringFormat)"/>
+    /// 而不是 <see cref="Graphics.DrawString(string, Font, Brush, RectangleF, StringFormat)"/></b>：
+    /// GDI+ 的 DrawString 在 <b>非恒等世界变换下不绘制</b>（GDI 文本输出不支持变换；实测
+    /// 旋转 30°/45°/90°/180° 时字形整枚消失，0°/360° 正常）。图标动效正是绕中心旋转，
+    /// 必须先把字形转成矢量轮廓（AddString），再 FillPath——轮廓填充天然支持变换，
+    /// 旋转平滑且没有 ClearType 子像素彩边。</para>
+    /// <para>居中：AddString 只接受原点，先生成轮廓再量 <see cref="GraphicsPath.GetBounds"/>
+    /// 墨迹包围盒，平移到方框中心（字体 em 含上下留白，不能直接按 em 对齐）。</para>
+    /// <para>字号：<see cref="GlyphFontSize"/> &gt; 0 时用它（像素），否则按边长自动换算
+    /// （em ≈ 边长 × 1.15，墨迹通常只占 0.7~0.8 em）。</para>
+    /// </summary>
+    private void DrawTextGlyph(Graphics g, RectangleF box, Color ink)
+    {
+        string? text = _glyphText;
+        if (string.IsNullOrEmpty(text)) return;
+
+        float em = _glyphFontSize > 0f ? _glyphFontSize : box.Height * 1.15f;
+
+        FontFamily family;
+        try
+        {
+            family = new FontFamily(_glyphFontFamily);
+        }
+        catch (ArgumentException)
+        {
+            // 宿主写了本机不存在的字体：退回系统无衬线，至少字形还在（不会整枚消失）。
+            family = FontFamily.GenericSansSerif;
+        }
+
+        using (family)
+        using (GraphicsPath path = new GraphicsPath())
+        using (StringFormat format = new StringFormat(StringFormat.GenericTypographic))
+        using (SolidBrush brush = new SolidBrush(ink))
+        {
+            path.AddString(text, family, (int)FontStyle.Regular, em, PointF.Empty, format);
+
+            // 按墨迹包围盒居中（不是按 em 行高）：字体上下留白不对称，
+            // 按行高居中会让字形看起来偏上/偏下。
+            RectangleF bounds = path.GetBounds();
+            using (Matrix matrix = new Matrix())
+            {
+                matrix.Translate(
+                    box.X + (box.Width - bounds.Width) / 2f - bounds.Left,
+                    box.Y + (box.Height - bounds.Height) / 2f - bounds.Top);
+                path.Transform(matrix);
+            }
+
+            g.FillPath(brush, path);
+        }
     }
 
     /// <summary>OnPaintBackground 置空：背景统一在 OnPaint 开头铺（Button 的 WndProc 走不到这里）。</summary>
@@ -748,23 +871,45 @@ public class KxIconButton : Button
     // 鼠标 / 键盘交互
     // =====================================================================
 
-    /// <summary>鼠标进入：悬停柔光（图标颜色在 OnPaint 里按 _hovered 取）。</summary>
+    /// <summary>鼠标进入：悬停柔光 + 悬停预转（图标颜色在 OnPaint 里按 _hovered 取）。</summary>
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
         if (_hovered) return;
         _hovered = true;
+        BeginHoverSpin(HoverSpinDegrees);
         Invalidate();
     }
 
-    /// <summary>鼠标离开：清悬停；若正在按下（拖出按钮），同样走回弹复位。</summary>
+    /// <summary>鼠标离开：清悬停并转回 0°；若正在按下（拖出按钮），同样走回弹复位。</summary>
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
         _hovered = false;
+        BeginHoverSpin(0f);
         if (_pressed) BeginRelease();
         Invalidate();
     }
+
+    /// <summary>
+    /// 启动一段悬停预转：把图标从当前角度在 HoverSpinDurationMs 内缓动到 target。
+    /// 用与点击动效同一套动画时钟（EnsureAnimTimer + OnAnimTick），不另起线程/定时器。
+    /// </summary>
+    private void BeginHoverSpin(float target)
+    {
+        if (HoverSpinDegrees <= 0f && target > 0f) return;   // 未启用该功能的实例不受影响
+        // 点击转圈期间不插队：让 360° 完整走完（中途被打断会显得"卡一下"），
+        // 结束时 ResetIconMotion 会按 _hovered 把角度落到正确齿位。
+        if (_motionStart >= 0) return;
+        if (Math.Abs(_iconAngle - target) < 0.01f) { _hoverSpinStart = -1; return; }
+        _hoverSpinFrom = _iconAngle;
+        _hoverSpinTarget = target;
+        _hoverSpinStart = s_clock.ElapsedMilliseconds;
+        EnsureAnimTimer().Start();
+    }
+
+    /// <summary>悬停预转的目标角度（BeginHoverSpin 的落点）。</summary>
+    private float _hoverSpinTarget;
 
     /// <summary>按下：整壳立即缩到 PressScale（不给过渡，按下去要"跟手"）。</summary>
     protected override void OnMouseDown(MouseEventArgs mevent)
@@ -811,9 +956,10 @@ public class KxIconButton : Button
         base.OnEnabledChanged(e);
         if (!Enabled)
         {
+            // 先清悬停态再复位：ResetIconMotion 会按 _hovered 决定落点（禁用时应归 0）。
+            _hovered = false;
             ResetIconMotion();
             StopRipple();
-            _hovered = false;
             _pressed = false;
             _shellScale = 1f;
             _releaseStart = -1;
@@ -832,6 +978,16 @@ public class KxIconButton : Button
     {
         StopRipple();   // 连续点击时重新从 0 扩散，每一下都有反馈
         _rippleStart = s_clock.ElapsedMilliseconds;
+
+        // 点击转圈的起点/终点：从当前实时角出发，走满一圈后落到"齿位"
+        // （鼠标悬停=HoverSpinDegrees 45°，否则 0°）。
+        // 为什么终点是 base+360 而不是固定 360：悬停过渡可能只走到一半就点击，
+        // 从实时角续转到 base+360 既保证至少一整圈，落点又正好是齿位
+        // （8 齿 45° 对称，视觉与 0° 等价），ResetIconMotion 归位时不会跳。
+        float baseAngle = _hovered ? HoverSpinDegrees : 0f;
+        _motionFrom = _iconAngle;
+        _motionTo = baseAngle + 360f;
+        _hoverSpinStart = -1;   // 悬停通道让位，避免和点击转圈抢同一个角度
 
         _runningMotion = _clickMotion;
         _motionStart = s_clock.ElapsedMilliseconds;
@@ -858,6 +1014,25 @@ public class KxIconButton : Button
             double t = (now - _motionStart) / (double)Math.Max(KxIconButtonCore.MinMotionDurationMs, _motionDurationMs);
             if (t >= 1.0) ResetIconMotion();
             else { ApplyMotion(_runningMotion, (float)t); active = true; }
+        }
+
+        // ---- 悬停预转 ----
+        // 与点击动效共用 _iconAngle：点击动效播放期间（_motionStart >= 0）让位，
+        // 点击结束后从复位角 0 重新向悬停目标走（OnAnimTick 下一拍自然续上）。
+        if (_hoverSpinStart >= 0 && _motionStart < 0)
+        {
+            double t = (now - _hoverSpinStart) / (double)KxIconButtonCore.HoverSpinDurationMs;
+            if (t >= 1.0)
+            {
+                _iconAngle = _hoverSpinTarget;
+                _hoverSpinStart = -1;
+            }
+            else
+            {
+                _iconAngle = _hoverSpinFrom +
+                    (_hoverSpinTarget - _hoverSpinFrom) * KxIconButtonCore.EaseInOutQuad((float)t);
+                active = true;
+            }
         }
 
         // ---- 涟漪 ----
@@ -907,7 +1082,8 @@ public class KxIconButton : Button
         switch (motion)
         {
             case KxIconMotion.Spin:
-                _iconAngle = KxIconButtonCore.SpinDegrees * KxIconButtonCore.EaseInOutQuad(t);
+                // 从点击瞬间的实时角转到"落点齿位 + 360"：起点连续、终点在齿位。
+                _iconAngle = _motionFrom + (_motionTo - _motionFrom) * KxIconButtonCore.EaseInOutQuad(t);
                 break;
             case KxIconMotion.Flip:
                 _iconAngle = KxIconButtonCore.FlipDegrees * KxIconButtonCore.EaseInOutQuad(t);
@@ -923,13 +1099,21 @@ public class KxIconButton : Button
         }
     }
 
-    /// <summary>复位图标几何（旋转 0、位移 0）。</summary>
+    /// <summary>
+    /// 复位图标几何：旋转角落到"齿位"（悬停=HoverSpinDegrees，否则 0°），位移归零。
+    /// <para><b>为什么落点不是写死 0°</b>：齿轮 8 齿、45° 对称，0°/45°/90°… 视觉完全等价。
+    /// 点击转圈结束时若一律归 0，而鼠标还停在按钮上（悬停预转本应是 45°），
+    /// 下一次移开鼠标又会从 0 补一个齿距（多一次可见转动）；按 _hovered 归位后，
+    /// 悬停/点击两条通道共用同一角度基准，动作永远连续。
+    /// 普通按钮 HoverSpinDegrees=0，行为与旧版完全一致。</para>
+    /// </summary>
     private void ResetIconMotion()
     {
-        _iconAngle = 0f;
+        _iconAngle = _hovered ? HoverSpinDegrees : 0f;
         _iconOffsetY = 0f;
         _runningMotion = KxIconMotion.None;
         _motionStart = -1;
+        _hoverSpinStart = -1;   // 点击接管期间挂起的悬停过渡作废（落点已按 _hovered 归位）
     }
 
     /// <summary>停止涟漪。</summary>

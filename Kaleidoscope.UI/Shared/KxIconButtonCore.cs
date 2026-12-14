@@ -118,6 +118,12 @@ public static class KxIconButtonCore
     /// <summary>点击动效最短时长（毫秒）：再短的话逐帧定时器（15ms）只能采到两三帧，看着像闪一下。</summary>
     public const int MinMotionDurationMs = 80;
 
+    /// <summary>
+    /// 悬停预转（HoverSpin）时长（毫秒，220）：齿轮转到 45° 的节奏。
+    /// 比点击动效（600ms）短得多——悬停反馈要"跟手"，慢了就像卡顿。
+    /// </summary>
+    public const int HoverSpinDurationMs = 220;
+
     /// <summary>点击动效默认时长（秒），WPF 依赖属性口径（与 <see cref="DefaultMotionDurationMs"/> 同值）。</summary>
     public const double DefaultMotionDurationSeconds = 0.6;
 
@@ -419,27 +425,38 @@ public static class KxIconButtonCore
     // =====================================================================
 
     /// <summary>
-    /// 设置按钮的壳边长（px，标题栏档）：34px，与 <c>KxTitleBar</c> 的 44px 栏高配套
-    /// （上下各留 5px 呼吸空间，圆钮不贴栏边）。
-    /// <para>宿主若把它放进普通工具栏，可以自行改小（例如 26px），布局逻辑不受影响。</para>
+    /// 设置按钮的壳边长（px，标题栏档）：32px，与宿主旧版顶栏图标按钮同尺寸。
+    /// 宿主放进普通工具栏可自行改小，布局逻辑不受影响。
     /// </summary>
-    public const float SettingsButtonSide = 34f;
+    public const float SettingsButtonSide = 32f;
 
     /// <summary>
-    /// 设置按钮的图标占比（0.6）：34px 壳 → 20.4px 图标框。
-    /// <para><b>为什么比默认 0.75 小一档</b>：齿轮的齿尖画到 24 网格的 10.9/12 ≈ 91%，
-    /// 按 0.75 会算出 25.5px 图标框（齿尖实际 ~23px），在 34px 圆壳里几乎贴边，
-    /// 看起来像"图标溢出了"；0.6 留出约 7px 的呼吸空间，才是用户实拍认可的观感
-    /// （IrisVision V2.18.65 的标题栏定稿值，原样沉淀）。</para>
+    /// 设置按钮的图标绘制占比（0.6）：32px 壳 → 19.2px 绘制框。
+    /// <para>字体字形按 <see cref="SettingsGlyphFontSize"/> 显式绘制，绘制框只负责
+    /// 居中与旋转中心；0.6 让字体墨迹在圆壳里留出与旧版相同的呼吸空间。
+    /// WPF 侧用 Content 模式直接放 TextBlock，不经过这个比例。</para>
     /// </summary>
     public const float SettingsButtonGlyphRatio = 0.6f;
 
     /// <summary>
-    /// 设置按钮的图标框边长（px）：壳 34 × 占比 0.6 = 20.4。
-    /// <para>WinForms 侧直接用 <see cref="SettingsButtonGlyphRatio"/> 按比例绘制，
-    /// 用不到本常量；WPF 侧 <c>IconSize</c> 是绝对像素（不是比例），需要这个换算结果，
-    /// 两栈由此得到同一个图标尺寸。用常量而不是运行期相乘，避免 float 误差让
-    /// 两个平台的图标差零点几像素。</para>
+    /// 设置按钮的字形码位：U+E713（<c>Segoe MDL2 Assets</c> 的 "Setting"，
+    /// Windows 系统设置同款齿轮——粗环 + 8 枚宽方齿 + 中心点）。
+    /// <para>2026-12-14 宿主定稿：早期用的 U+2699（⚙，Segoe UI Symbol）齿细、环薄，
+    /// 32px 下像太阳、与主题切换按钮撞形态；用户指定要 Windows 设置那种宽方齿齿轮，
+    /// 改用 E713。</para>
     /// </summary>
-    public const float SettingsButtonIconSize = SettingsButtonSide * SettingsButtonGlyphRatio;
+    public const string SettingsGlyphChar = "\uE713";
+
+    /// <summary>
+    /// 设置按钮的字形字体：<c>Segoe MDL2 Assets</c>（Win10+ 自带图标字）。
+    /// 显式指定，不依赖宿主全局字体回退（私有区码位不能靠回退，回退不到就显示方框）。
+    /// </summary>
+    public const string SettingsGlyphFontFamily = "Segoe MDL2 Assets";
+
+    /// <summary>
+    /// 设置按钮的字号（px，16）：MDL2 图标字形的墨迹约为字号的 0.87，
+    /// 16px → 约 14px 齿轮，在 32px 圆壳里与旧版顶栏观感一致
+    /// （比 U+2699 的 15px 字形更大、齿更宽，正是用户指定样式）。
+    /// </summary>
+    public const float SettingsGlyphFontSize = 16f;
 }

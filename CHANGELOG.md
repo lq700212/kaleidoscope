@@ -1,5 +1,79 @@
 # 版本改动记录
 
+## V1.14.1（2026-12-14）设置按钮齿轮改为字体字形（MDL2 E713）+ 悬停/点击动效连续化（双栈）
+
+> 来源：RFIDPostPro 宿主把顶栏设置按钮换成 `KxSettingsButton` 后，用户连续两轮反馈：
+> ① 线性齿轮（无论"外圈短齿"还是"闭式轮廓"）在深色主题下都与旁边的
+> `KxThemeSwitchButton` 太阳形态相近，分不清哪个是设置；② 换成字体 ⚙（U+2699，
+> Segoe UI Symbol）后仍不满意——齿细、环薄，32px 下还是像太阳；最后用户给了一张
+> **Windows 系统设置齿轮**的样式图，明确要求"用这个样式"。
+> 结论：设置按钮字形定稿为 **`Segoe MDL2 Assets` 的 U+E713**（Windows 设置同款：
+> 粗环 + 8 枚宽方齿 + 中心点），32px 壳 + 16px 字；并给图标族补一条"字体字形"绘制通道；
+> 动效保留点击 Spin 一圈 + 悬停预转一齿距（45°），两条通道共用同一角度基准，交接不跳。
+> （定稿前还试过按字形比例矢量复刻实心齿轮与 U+2699 两版，均被否决，相关代码已全部撤除。）
+
+### 改动范围
+
+- **公共库 `Shared/KxIconButtonCore.cs`（字形单一事实来源）**：
+  - 新增 `SettingsGlyphChar`（`"\uE713"`）/ `SettingsGlyphFontFamily`
+    （`"Segoe MDL2 Assets"`）/ `SettingsGlyphFontSize`（16）三个常量，两栈
+    `KxSettingsButton` 都从这里取值，不再各写一份字形/字体/字号；
+  - 新增 `HoverSpinDurationMs=220`（悬停预转时长；比点击 600ms 短得多，悬停反馈要"跟手"）；
+  - `SettingsButtonSide` 34 → 32（与宿主旧版图标按钮同尺寸）、
+    `SettingsButtonGlyphRatio=0.6`（WinForms 字体绘制框占壳 0.6，留出圆壳呼吸空间）；
+    删除只为矢量 `IconSize` 换算存在的 `SettingsButtonIconSize`（字体字形不需要）。
+- **WPF `Views/KxSettingsButton.cs`（重写为字体字形）**：
+  - 图标由 `Icon`（24 网格矢量路径）改为 `Content`（`TextBlock` 显示 U+E713），字体与字号
+    取共享常量（`Segoe MDL2 Assets`、16px）——E713 在私有区，不能靠字体回退，
+    回退不到就显示方框，必须显式指定；
+  - 壳 32px（`KxIconButtonCore.SettingsButtonSide`）、`IconSize=32`：Content 模式需要完整
+    壳宽做布局与旋转中心；图标旋转发生在模板的 `PART_Glyph` 层，`TextBlock` 天然跟随；
+  - 点击动效 `ClickMotion=Spin`，悬停预转 `HoverSpinDegrees=45°`（8 齿字形 45° 对称，
+    转一格视觉等价）；
+  - 按 WPF 自定义控件继承链的固定套路重设 `DefaultStyleKeyProperty`。
+- **WPF `Views/KxIconButton.cs`（动效连续化）**：
+  - 新增 `HoverSpinDegrees` 依赖属性（默认 0 = 关闭）：鼠标进入把图标从当前角度缓动到该
+    角度、离开转回齿位（0°）；
+  - 新增 `_clickSpinActive` 标记：点击转圈期间悬停预转不插队，避免两条动画抢同一个
+    `RotateTransform.Angle` 把整圈打断；
+  - `PlayRotation` 重写：从**当前实时角**起转（悬停停在 45° 时不再瞬跳回 0），终点 =
+    落点齿位（悬停 45°/否则 0°）+ 360°，`Completed` 里按 `IsMouseOver` 把角度归一到齿位 ——
+    落点与行进方向视觉连续，不会"点完跳一下"。
+- **WinForms `KxIconButton.cs`（补字体字形通道 + 动效连续化）**：
+  - 新增 `GlyphText` 属性（默认 null = 走原 24 网格路径）：非空时用
+    `GraphicsPath.AddString` 生成字形轮廓、`FillPath` 填充到图标方框中心，字体由
+    `GlyphFontFamily`（通用默认 `Segoe UI Symbol`；设置按钮显式传 `Segoe MDL2 Assets`）
+    与 `GlyphFontSize`（0 = 按边长自动换算）决定；字体绘制与矢量路径共用同一个
+    `_iconAngle` 旋转 / `_iconOffsetY` 位移通道，点击与悬停动效对字形同样生效；
+  - **为什么不用 `Graphics.DrawString`**：GDI+ 文本输出在非恒等世界变换下不绘制
+    （实测旋转 30°/45°/90°/180° 时字形整枚消失），图标动效必须旋转，所以走矢量轮廓；
+    顺带没有 ClearType 子像素彩边；
+  - 新增 `HoverSpinDegrees` 属性 + 悬停预转动画通道（复用 OnAnimTick 同一个动画时钟）；
+  - 新增 `_motionFrom` / `_motionTo`：点击 Spin 从当前实时角转到"落点齿位 + 360°"；
+  - `BeginHoverSpin` 在点击转圈期间直接返回（让整圈走完）；`ResetIconMotion` 按 `_hovered`
+    落到 45°/0°（不再一律归 0），`OnEnabledChanged(false)` 先清悬停再复位。
+- **WinForms `KxSettingsButton.cs`（重写为字体字形）**：`GlyphText` / `GlyphFontFamily` /
+  `GlyphFontSize` 三个属性取共享常量（U+E713 / `Segoe MDL2 Assets` / 16）、
+  `ClickMotion=Spin`、`HoverSpinDegrees=45°`、壳 32px（`DefaultSize` 同步）；无障碍名"设置"。
+- **公共库 `Shared/KxIconGeometry.cs`**：文件恢复为只有描边齿轮 `Gear` 一套口径；
+  本轮中途加入的实心齿轮参数组（`SolidGear*`）与 `BuildSolidGearPath()` 已全部撤除。
+
+### 兼容性
+
+- `HoverSpinDegrees` 默认 0：不设该属性的既有实例仍无悬停预转；
+- WinForms `GlyphText` 默认 null：既有 `KxIconButton` 实例行为零变化；
+- `KxIconGlyph.Gear`（描边齿轮）保留，供线性图标族使用；
+- 设置按钮的观感变化（改回字体齿轮字形）正是本次目的，不留旧口径。
+
+### 验证
+
+- `Kaleidoscope.UI`（net472 + net8.0-windows）与 `Kaleidoscope.UI.WinForms`
+  （net472 + net8.0-windows）双栈四目标构建 0 error（仅既有 nullable 警告）；
+- RFIDPostPro 宿主构建 0 error + 真机截图目检（浅色主题）：静态态为 E713 齿轮、
+  悬停态图标点亮并预转、点击中途处于旋转中、结束回到齿位，设置菜单正常弹出；
+- WinForms 侧字回读断言（U+E713 / `Segoe MDL2 Assets` / 16px）与离屏截图目检
+  （32px 与 40px 两种壳）。
+
 ## V1.14.0（2026-12-14）设置按钮预设 `KxSettingsButton`（双栈）+ 图标几何跨栈单源
 
 > 来源：IrisVision 主界面标题栏的【设置】按钮（齿轮图标、点击后齿轮顺时针转一圈）是现场

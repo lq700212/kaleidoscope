@@ -81,7 +81,7 @@
           MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）；
           V1.13.0 = KxSettingsButton 设置按钮预设（齿轮 + Spin，34px 壳 / 图标占比 0.6，
           与 WPF 版同源；齿轮几何抽到 Shared/KxIconGeometry.cs 供两栈共用）。 -->
-    <Version>1.13.0</Version>
+    <Version>1.13.1</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>

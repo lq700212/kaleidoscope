@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace Kaleidoscope.UI.Views
@@ -8,21 +9,25 @@ namespace Kaleidoscope.UI.Views
     /// KxSettingsButton —— "打开设置"齿轮图标按钮（开箱即用）【V2.10.0】。
     ///
     /// 【干什么】
-    ///   一个语义固定的设置按钮：34px 圆形图标钮（外壳与悬停/按压/涟漪动效继承
-    ///   <see cref="KxIconButton"/>），图标是齿轮，点击时齿轮顺时针转一圈
-    ///   （<see cref="KxIconMotion.Spin"/> = "打开设置面板"的语义）。
+    ///   一个语义固定的设置按钮：32px 圆形图标钮（外壳与悬停/按压/涟漪动效继承
+    ///   <see cref="KxIconButton"/>），图标是**字体齿轮字形**（Segoe MDL2 Assets 的
+    ///   E713，Windows 系统设置同款：粗环 + 8 枚宽方齿 + 中心点，16px），点击时
+    ///   齿轮顺时针转一圈（<see cref="KxIconMotion.Spin"/> = "打开设置面板"的语义），
+    ///   鼠标悬停时齿轮预转一个齿距（45°）、离开转回（"机械咬合"手感，V1.14.1 新增）。
     ///
-    /// 【为什么需要它（IrisVision 主界面实拍定稿后沉淀）】
-    ///   【设置】是每个宿主都有的按钮，但每个项目都要手抄一遍：
-    ///   24 网格齿轮路径 + ClickMotion="Spin" + 34px 壳 + 图标占比 0.6 + 无障碍名。
-    ///   抄错一个就出现"点下去什么也没发生"（动效没设）或"图标快贴到圆边了"
-    ///   （图标用了默认尺寸）。IrisVision V2.18.65 实拍反馈"太小、不醒目"之后，
-    ///   把 34px 壳 + 0.6 占比定为标题栏档的观感，本控件原样沉淀该口径。
+    /// 【为什么用字体字形而不是矢量路径（2026-12-14 宿主定稿）】
+    ///   26~34px 的小图标里，手工矢量齿轮的齿形/环厚很难做得自然；用户给了一张
+    ///   Windows 设置齿轮的样式图，明确要求"用这个样式"——即 MDL2 的 E713 字形
+    ///   （宽方齿、粗环），此前用 U+2699（Segoe UI Symbol）的齿太细、环太薄，
+    ///   小尺寸下像太阳。本控件按该字形沉淀：32px 壳、16px 字、Segoe MDL2 Assets
+    ///   （显式指定，私有区码位不能靠字体回退）。
+    ///   早先"字体没法绕中心旋转"的结论只适用于与线性图标族混用；本控件走 Content
+    ///   模式，TextBlock 就在模板的 PART_Glyph 层内，旋转由同一套动效引擎驱动。
     ///
     /// 【与 WinForms 版同源】
-    ///   壳尺寸、图标占比、齿轮几何数值全部来自 <see cref="KxIconButtonCore"/> 与
-    ///   <see cref="KxIconGeometry"/>（与 WinForms 侧链接同一份源文件），
-    ///   宿主换栈后观感不漂移。WinForms 对等物 = <c>Kaleidoscope.UI.WinForms.KxSettingsButton</c>。
+    ///   壳尺寸、字形码位、字体与字号全部取 <see cref="KxIconButtonCore"/> 的预设常量
+    ///   （与 WinForms 侧链接同一份源文件），宿主换栈后观感不漂移。
+    ///   WinForms 对等物 = <c>Kaleidoscope.UI.WinForms.KxSettingsButton</c>。
     ///
     /// 【用法】
     ///   <code>
@@ -44,15 +49,20 @@ namespace Kaleidoscope.UI.Views
     /// </summary>
     public class KxSettingsButton : KxIconButton
     {
+        /// <summary>齿轮字形（MDL2 E713，两栈共享常量）。</summary>
+        private const string GearGlyph = KxIconButtonCore.SettingsGlyphChar;
+
         /// <summary>
-        /// 齿轮图标（24×24 网格矢量路径）。
-        /// <para>由跨栈的 <see cref="KxIconGeometry.BuildGearPath"/> 生成——与 WinForms
-        /// <c>KxIconGlyph.Gear</c> 读同一份半径/齿数常量，两栈形状一致。</para>
-        /// <para>静态只读 + <c>Freeze()</c>：Geometry 是不可变 Freezable，冻结后可以安全地
-        /// 被同类型所有实例共享（WPF 会把它标记为"可跨线程/跨模板复用"，不再逐实例复制），
-        /// 比每个按钮各 Parse 一次省内存，也不会被某处误改。</para>
+        /// 字形字体：Segoe MDL2 Assets（Win10+ 自带图标字，E713 = Windows 系统设置同款齿轮）。
+        /// 显式指定而不靠宿主字体回退——私有区码位回退不到就显示方框。
         /// </summary>
-        private static readonly Geometry GearIcon = CreateGearIcon();
+        private const string GearFontFamily = KxIconButtonCore.SettingsGlyphFontFamily;
+
+        /// <summary>
+        /// 齿轮字号（DIP，16）：MDL2 字形墨迹约为字号的 0.87（约 14px 齿轮），
+        /// 在 32px 壳里与旧版顶栏观感一致，齿宽、环厚，正是用户指定样式。
+        /// </summary>
+        private const double GearFontSize = KxIconButtonCore.SettingsGlyphFontSize;
 
         /// <summary>
         /// 静态构造：把默认样式键指向自己的类型。
@@ -72,34 +82,35 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 构造：固定壳尺寸、图标、旋转动效、图标显示尺寸、提示与无障碍名。
-        /// <para>尺寸与图标占比取 <see cref="KxIconButtonCore"/> 的预设常量，
-        /// 与 WinForms 版 <c>KxSettingsButton</c> 同值（34px 壳 → 20.4px 图标）。</para>
+        /// 构造：固定壳尺寸、字体字形、旋转动效与无障碍名。
+        /// <para>壳尺寸取 <see cref="KxIconButtonCore.SettingsButtonSide"/>（32px），
+        /// 与 WinForms 版 <c>KxSettingsButton</c> 同值。</para>
         /// </summary>
         public KxSettingsButton()
         {
             Width = KxIconButtonCore.SettingsButtonSide;
             Height = KxIconButtonCore.SettingsButtonSide;
-            Icon = GearIcon;
-            // 取整到 0.1：预设常量是 float，直接赋给 double 会带 20.4000015… 的浮点尾数
-            // （WPF 的 IconSize 是 double），UI 探针/设计器里显示一串尾数既难看也不好断言。
-            IconSize = Math.Round((double)KxIconButtonCore.SettingsButtonIconSize, 1);
+
+            // 字体字形走模板的 Content 模式：TextBlock 在 PART_Glyph 层里，
+            // 点击转圈/悬停预转/悬停放大全部由同一套动效引擎驱动。
+            // 不设 Foreground：TextBlock 的 Foreground 是继承属性，会跟随控件
+            // Foreground（宿主主题与悬停/菜单展开触发器改按钮前景，字形自动变色）。
+            Content = new TextBlock
+            {
+                Text = GearGlyph,
+                FontFamily = new FontFamily(GearFontFamily),
+                FontSize = GearFontSize
+            };
+
+            // 图标框与壳同宽：Content 模式需要完整壳宽做布局与旋转中心，
+            // 字号已由 TextBlock.FontSize 控制，不再经过"图标占比"换算。
+            IconSize = KxIconButtonCore.SettingsButtonSide;
+
             ClickMotion = KxIconMotion.Spin;
+            // 悬停预转一个齿距（45°）：该齿轮是 8 齿、45° 对称，转一格视觉等价。
+            HoverSpinDegrees = 45.0;
             ToolTip = "设置";
             AutomationProperties.SetName(this, "设置");
-        }
-
-        /// <summary>
-        /// 创建并冻结齿轮几何。
-        /// <para><b>坐标口径</b>：24×24 网格、只描边不填充，StrokeThickness 由模板决定（2.2），
-        /// 与 WinForms 侧 2.0 基准描边的视觉重量对齐——两栈的"形状坐标"同源，"线宽"各按
-        /// 自身渲染器的最佳观感微调，这是 V2.6.1 图标族就定下的分工。</para>
-        /// </summary>
-        private static Geometry CreateGearIcon()
-        {
-            Geometry geometry = Geometry.Parse(KxIconGeometry.BuildGearPath());
-            geometry.Freeze();
-            return geometry;
         }
     }
 }

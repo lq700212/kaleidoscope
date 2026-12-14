@@ -142,6 +142,23 @@ public class KxIconButton : Button
         new PropertyMetadata(null, OnBrushChanged));
 
     /// <summary>
+    /// 悬停预转角度（度，默认 0 = 关闭）。大于 0 时鼠标进入按钮会把图标从当前角度
+    /// 平滑转到该角度、离开时转回——设置按钮用它做"齿轮预转一个齿距"的机械咬合手感。
+    /// 与点击动效（OnClick 一次性播放）分层：悬停期间点击 Spin 仍正常播放，
+    /// 动画都打在同一个 <see cref="_motionRotate"/> 上，后启动的动画自然覆盖前一个。
+    /// </summary>
+    public static readonly DependencyProperty HoverSpinDegreesProperty = DependencyProperty.Register(
+        nameof(HoverSpinDegrees), typeof(double), typeof(KxIconButton),
+        new PropertyMetadata(0.0));
+
+    /// <summary>悬停预转角度（度，默认 0 = 关闭，见 <see cref="HoverSpinDegreesProperty"/>）。</summary>
+    public double HoverSpinDegrees
+    {
+        get => (double)GetValue(HoverSpinDegreesProperty);
+        set => SetValue(HoverSpinDegreesProperty, value);
+    }
+
+    /// <summary>
     /// 是否循环播放点击动效（默认 false）。
     /// 置 true 后按 <see cref="ClickMotion"/> 的节奏反复播放"点击时的那一套"
     /// （图标动效 + 涟漪），用于气泡/未读提示出现时把用户视线引到该按钮；
@@ -172,6 +189,12 @@ public class KxIconButton : Button
 
     /// <summary>图标自身的旋转变换（Spin / Wobble / Flip 共用）。</summary>
     private RotateTransform? _motionRotate;
+
+    /// <summary>
+    /// 点击转圈（Spin/Flip）是否正在播放。播放期间悬停预转不插队，
+    /// 避免两条动画抢同一个 Angle 把整圈打断（表现为"转一半停住"）。
+    /// </summary>
+    private bool _clickSpinActive;
 
     /// <summary>图标自身的平移变换（Nod 用；与缩放/旋转分层，互不覆盖）。</summary>
     private TranslateTransform? _motionTranslate;
@@ -405,6 +428,7 @@ public class KxIconButton : Button
     protected override void OnMouseEnter(MouseEventArgs e)
     {
         base.OnMouseEnter(e);
+        PlayHoverSpin(HoverSpinDegrees);
         if (HoverForeground == null || _hoverForegroundBound)
             return;
 
@@ -416,11 +440,41 @@ public class KxIconButton : Button
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
+        PlayHoverSpin(0);
         if (!_hoverForegroundBound)
             return;
 
         BindingOperations.ClearBinding(this, ForegroundProperty);
         _hoverForegroundBound = false;
+    }
+
+    /// <summary>
+    /// 悬停预转：鼠标进入时把图标转到 <see cref="HoverSpinDegrees"/>，离开转回。
+    /// FillBehavior.HoldEnd 让角度停在目标值（悬停期间保持）；离开的动画结束时
+    /// 恰好回到 0，与基值一致，不会跳变。未启用（0）或模板未就绪时是纯空操作。
+    /// </summary>
+    private void PlayHoverSpin(double target)
+    {
+        if (HoverSpinDegrees <= 0 || _motionRotate == null)
+            return;
+
+        // 点击转圈期间不插队：让整圈完整走完（中途覆盖会看起来"卡一下"），
+        // 动画结束的 Completed 会按鼠标是否仍悬停统一归位。
+        if (_clickSpinActive)
+            return;
+
+        var duration = TimeSpan.FromMilliseconds(KxIconButtonCore.HoverSpinDurationMs);
+        double from = _motionRotate.Angle is double a ? a : 0;
+        if (Math.Abs(from - target) < 0.01)
+            return;
+
+        _motionRotate.BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(from, target, duration)
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.HoldEnd
+            });
     }
 
     /// <summary>
@@ -470,22 +524,45 @@ public class KxIconButton : Button
     }
 
     /// <summary>
-    /// 图标旋转一圈；FillBehavior.Stop 让角度回到 0，下一次点击才能重新转。
-    /// 缓动用 EaseInOut：起手和收尾都留一点加速/减速，中段匀速通过——
-    /// 之前用 EaseOut（瞬间甩出半圈再黏住），Sinan 2026-11-30 实机反馈"看着不像转了一圈"。
+    /// 图标旋转一圈，并从"当前实时角"起转、落到"齿位"（0° 或悬停预转角）。
+    /// <para><b>为什么起点不是写死 0°</b>：悬停预转可能正停在 45°，写死 0 会先瞬跳回 0
+    /// 再转（齿轮"闪一下"）。从当前角连续起转，观感是同一枚齿轮被继续拧动。</para>
+    /// <para><b>为什么终点是 齿位+360°</b>：齿轮 8 齿、45° 对称，齿位之间视觉等价。
+    /// 走满一圈后落回齿位，动画结束时把 Angle 归一到齿位不会产生可见跳变；
+    /// 若鼠标已离开则归 0°，悬停移开再转回预转角也是一个完整齿距。</para>
+    /// <para>缓动用 EaseInOut：起手和收尾都留一点加速/减速，中段匀速通过——
+    /// 之前用 EaseOut（瞬间甩出半圈再黏住），Sinan 2026-11-30 实机反馈"看着不像转了一圈"。</para>
     /// </summary>
     private void PlayRotation(double angle, TimeSpan duration)
     {
         if (_motionRotate == null)
             return;
 
-        _motionRotate.BeginAnimation(
-            RotateTransform.AngleProperty,
-            new DoubleAnimation(0, angle, duration)
-            {
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
-                FillBehavior = FillBehavior.Stop
-            });
+        // 落点齿位：鼠标悬停 = HoverSpinDegrees（设置按钮 45°），否则 0°。
+        // 普通按钮 HoverSpinDegrees=0，终点仍是整圈，与旧版行为一致。
+        double baseAngle = IsMouseOver ? HoverSpinDegrees : 0.0;
+        double from = _motionRotate.Angle;
+        double to = baseAngle + angle;
+
+        _clickSpinActive = true;
+        var animation = new DoubleAnimation(from, to, duration)
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        animation.Completed += (_, __) =>
+        {
+            _clickSpinActive = false;
+            if (_motionRotate == null)
+                return;
+
+            // FillBehavior.Stop 会把角度退回基值 0；这里按鼠标当前状态落到齿位。
+            // 0° 与 45° 对 8 齿齿轮视觉等价，不会看到跳变。
+            _motionRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            _motionRotate.Angle = IsMouseOver ? HoverSpinDegrees : 0.0;
+        };
+
+        _motionRotate.BeginAnimation(RotateTransform.AngleProperty, animation);
     }
 
     /// <summary>

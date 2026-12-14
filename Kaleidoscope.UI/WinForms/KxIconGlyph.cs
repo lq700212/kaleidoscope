@@ -43,7 +43,7 @@ public enum KxIconGlyph
     /// <summary>账号：头像圆 + 肩弧（登录 / 用户管理）。</summary>
     User = 1,
 
-    /// <summary>设置：外圆 + 中心圆 + 八枚短齿（齿轮）。</summary>
+    /// <summary>设置（描边）：闭式齿轮轮廓 + 中心轴孔（线性图标族）。</summary>
     Gear = 2,
 
     /// <summary>结算/确认：圆 + 对勾。</summary>
@@ -159,30 +159,68 @@ public static class KxIconPaths
                 break;
 
             case KxIconGlyph.Gear:
-                // 外圈 + 中心轴 + 八枚径向短齿（齿画成短线，靠圆头描边形成齿轮轮廓）。
-                // V1.14.0：数值改读跨栈共享的 KxIconGeometry——与 WPF 版 Geometry 同一份口径，
-                // 不再在本文件写死 8.4 / 3 / 8.6 / 10.9（改形状只改 Shared 一处）。
-                p.AddEllipse(
-                    KxIconGeometry.Center - KxIconGeometry.GearOuterRadius,
-                    KxIconGeometry.Center - KxIconGeometry.GearOuterRadius,
-                    KxIconGeometry.GearOuterRadius * 2f,
-                    KxIconGeometry.GearOuterRadius * 2f);
-                p.AddEllipse(
-                    KxIconGeometry.Center - KxIconGeometry.GearHubRadius,
-                    KxIconGeometry.Center - KxIconGeometry.GearHubRadius,
-                    KxIconGeometry.GearHubRadius * 2f,
-                    KxIconGeometry.GearHubRadius * 2f);
-                for (int i = 0; i < KxIconGeometry.GearToothCount; i++)
+                // 经典闭式齿轮轮廓 + 中心轴孔（V1.14.1 重制：旧"外圈圆 + 8 枚放射短齿"
+                // 与太阳图标同构，深色主题下分不清）。齿从盘面连体长出：
+                // 每枚齿 = 齿根弧（盘面外沿）→ 齿侧线（升至齿尖）→ 齿顶弧 → 齿侧线（落回），
+                // 绕一圈闭合。数值全部读跨栈共享的 KxIconGeometry（改形状只改 Shared 一处），
+                // 角度口径与 WPF 版 BuildGearPath() 完全一致（GDI+ AddArc 的角度同为
+                // "y 向下、顺时针为正"，两栈逐点同形）。
                 {
-                    double a = i * 2.0 * Math.PI / KxIconGeometry.GearToothCount;
-                    float c = (float)Math.Cos(a);
-                    float s = (float)Math.Sin(a);
+                    float rootR = KxIconGeometry.GearRootRadius;
+                    float tipR = KxIconGeometry.GearTipRadius;
+                    float hubR = KxIconGeometry.GearHubRadius;
+                    double step = 2.0 * Math.PI / KxIconGeometry.GearToothCount;
+                    double phase = KxIconGeometry.GearPhaseDegrees * Math.PI / 180.0;
+                    double tipHalf = KxIconGeometry.GearTipHalfAngle * Math.PI / 180.0;
+                    double flankHalf = KxIconGeometry.GearFlankHalfAngle * Math.PI / 180.0;
+                    const float RadToDeg = 180f / (float)Math.PI;
+
+                    // 中心轴孔：独立子路径（整圆）。
                     p.StartFigure();
-                    p.AddLine(
-                        KxIconGeometry.Center + KxIconGeometry.GearToothInnerRadius * c,
-                        KxIconGeometry.Center + KxIconGeometry.GearToothInnerRadius * s,
-                        KxIconGeometry.Center + KxIconGeometry.GearToothOuterRadius * c,
-                        KxIconGeometry.Center + KxIconGeometry.GearToothOuterRadius * s);
+                    p.AddEllipse(
+                        KxIconGeometry.Center - hubR,
+                        KxIconGeometry.Center - hubR,
+                        hubR * 2f,
+                        hubR * 2f);
+
+                    // 齿轮本体：闭式轮廓。
+                    p.StartFigure();
+                    for (int i = 0; i < KxIconGeometry.GearToothCount; i++)
+                    {
+                        double mid = phase + i * step;
+                        // 齿根弧从"上一枚齿的齿侧落点"（mid-step+flankHalf）扫到本齿侧根部
+                        // （mid-tipHalf），整圈首尾自然闭合，不需要收尾段。
+                        double rootStart = mid - step + flankHalf;  // 齿根弧起点 = 上一齿落点
+                        double flankL = mid - tipHalf;              // 齿侧线在齿根处的角度
+                        double tipEnd = mid + tipHalf;              // 齿顶弧终点角度
+                        double rootEnd = mid + flankHalf;           // 齿侧落点角度
+
+                        // ① 齿根弧：上一齿落点 → 本齿侧根部（25°）。
+                        p.AddArc(
+                            KxIconGeometry.Center - rootR, KxIconGeometry.Center - rootR,
+                            rootR * 2f, rootR * 2f,
+                            (float)(rootStart * RadToDeg), (float)((flankL - rootStart) * RadToDeg));
+                        // ② 齿侧线（升）：齿根 → 齿尖。
+                        p.AddLine(
+                            KxIconGeometry.Center + rootR * (float)Math.Cos(flankL),
+                            KxIconGeometry.Center + rootR * (float)Math.Sin(flankL),
+                            KxIconGeometry.Center + tipR * (float)Math.Cos(flankL),
+                            KxIconGeometry.Center + tipR * (float)Math.Sin(flankL));
+                        // ③ 齿顶弧：齿尖之间（14°）。
+                        p.AddArc(
+                            KxIconGeometry.Center - tipR, KxIconGeometry.Center - tipR,
+                            tipR * 2f, tipR * 2f,
+                            (float)(flankL * RadToDeg), (float)((tipEnd - flankL) * RadToDeg));
+                        // ④ 齿侧线（落）：齿尖 → 齿根。
+                        p.AddLine(
+                            KxIconGeometry.Center + tipR * (float)Math.Cos(tipEnd),
+                            KxIconGeometry.Center + tipR * (float)Math.Sin(tipEnd),
+                            KxIconGeometry.Center + rootR * (float)Math.Cos(rootEnd),
+                            KxIconGeometry.Center + rootR * (float)Math.Sin(rootEnd));
+                    }
+
+                    // 闭合：最后一齿落点角度与第一齿齿根弧起点重合，直接收口。
+                    p.CloseFigure();
                 }
                 break;
 

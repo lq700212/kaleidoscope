@@ -135,7 +135,8 @@
                   </TransformGroup>
                 </Grid.RenderTransform>
 
-                <!-- Icon 模式：24 网格矢量路径；Icon 为空时 Path 不渲染 -->
+                <!-- Icon 模式：24 网格矢量路径；Icon 为空时 Path 不渲染。
+                     线宽随图标缩放（2.2 网格单位），描边端点圆头，与线性图标族一致。 -->
                 <Viewbox Stretch="Uniform">
                   <Canvas Width="24" Height="24">
                     <Path Data="{TemplateBinding Icon}"
