@@ -1,5 +1,44 @@
 # 版本改动记录
 
+## V1.12.0（2026-12-14）新增 KxDateTimePicker 日期时间选择控件（WinForms + WPF 双栈）
+
+> 来源：RFIDPostPro 数据查询页的日期筛选——原来的普通 DatePicker 只能选日期、
+> 时间要另外敲，输入框还窄得显示不全 `yyyy/MM/dd HH:mm`。用户要求"点整个输入框
+> 弹出日历 + 时钟表盘"（认可 IrisVision 的 WinForms 形态），并沉淀进库：
+> 共用的逻辑放公共层、两栈不要写两遍，WPF 外观对齐 WinForms。
+
+### 新增
+
+- **公共层 `Shared/`（纯 C#，零 UI 框架依赖，两栈 csproj 链接同一份源文件）**：
+  - `KxClockDialCore.cs`：表盘几何（外环/内环半径、圆泡、刻度长度、数字字号比例）、
+    值↔角度换算、内外环归属、命中测试、缓动常量；
+  - `KxCalendarGridCore.cs`：42 格日历计算（含前后月补格）、月份归一、全部文案模板；
+  - `KxDateTimePickerLayout.cs`：卡片与输入框全部尺寸常量（卡片 440×309、阴影留白 14、
+    表盘 186、日历列宽 210），两栈唯一事实来源。
+- **WinForms 线**：`WinForms/KxClockDial.cs`（GDI+ 自绘，`KxThemeTokens` 取色）、
+  `WinForms/KxCalendarGrid.cs`、`WinForms/KxDateTimePicker.cs`（内嵌无边框弹层 Form，
+  Region 圆角 + `CS_DROPSHADOW` + 失焦关闭）。
+- **WPF 线**：`WPF/Views/KxClockDial.cs`、`KxCalendarGrid.cs`、`KxDateTimePicker.cs`——
+  自绘 `FrameworkElement` + `Popup`；颜色全走依赖属性由宿主传入（库内零主题键），
+  自绘控件重写 `OnCreateAutomationPeer` 暴露 `IInvokeProvider`，UIA 可按无障碍名定位。
+
+### 口径
+
+- 输入框：点击整框弹出，`yyyy/MM/dd HH:mm` 单行完整显示（190px 起）；
+- 下拉卡片：左日历右时钟表盘，顶部大号时分可点击切换"时/分"模式；
+  当前环画数字、另一环只画弱化圆点；已选弧 + 指针 + 尖端圆泡；
+- 底部三键：今天（只改日期）/ 现在（日期+时分取当前时间）/ 完成（收起）；
+  `Esc` 与点击外部均可收起；日期与时分**即时写回** `Value` 并触发 `ValueChanged`。
+
+### 包版本
+
+- `Kaleidoscope.UI`（WPF）2.7.4 → **2.8.0**
+- `Kaleidoscope.UI.WinForms` 1.10.4 → **1.11.0**
+
+### 验证
+
+- 两栈各自构建 0 error；RFIDPostPro 真机深色 / 浅色各跑一遍全部交互。
+
 ## V1.11.2（2026-12-12）KxIconButton 默认图标尺寸调大（双栈同口径）
 
 > 来源：HJVision（WinForms）与 HJVision-WPF 双宿主顶栏账号徽标实机反馈——

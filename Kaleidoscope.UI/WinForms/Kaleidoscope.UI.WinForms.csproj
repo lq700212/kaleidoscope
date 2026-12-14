@@ -79,7 +79,7 @@
           KxIconGlyph/KxIconPaths 24 网格线性图标库（User/Gear/Settle 等 12 个）+
           KxTitleBar 三处扩展（HostArea 宿主控件区右对齐 / 系统钮墨色可配 /
           MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）。 -->
-    <Version>1.10.4</Version>
+    <Version>1.11.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
@@ -93,5 +93,10 @@
           毛玻璃覆盖矩形 / 最小化离场矩形，全部纯几何零 UI 框架依赖）。
           与 WPF 侧链接同一份源文件，两栈口径只维护一处。 -->
     <Compile Include="..\Shared\KxDialogWindowPolicy.cs" Link="Shared\KxDialogWindowPolicy.cs" />
+    <!-- V1.11.0：日期时间选择控件的跨栈内核（时钟表盘几何 + 42 格日历 + 文案模板），
+         与 WPF 侧链接同一份源文件——两栈的点选/显示口径只维护一处。 -->
+    <Compile Include="..\Shared\KxClockDialCore.cs" Link="Shared\KxClockDialCore.cs" />
+    <Compile Include="..\Shared\KxCalendarGridCore.cs" Link="Shared\KxCalendarGridCore.cs" />
+    <Compile Include="..\Shared\KxDateTimePickerLayout.cs" Link="Shared\KxDateTimePickerLayout.cs" />
   </ItemGroup>
 </Project>
