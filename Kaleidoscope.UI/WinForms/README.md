@@ -51,6 +51,8 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxFrostDialog` | **存量弹窗一行包装**（V1.8.0：垫一个全屏毛玻璃 owner，弹窗本身零改动；V1.8.2：按需补帧——最小化移出屏幕暂停、恢复时补一帧，`dialog.Shown` 注册弹窗句柄避免自糊） | 设计器窗体/`FixedDialog` 不想改继承 |
 | `KxClockDial` | **真实双针时钟表盘**（V1.12.0：单环 1~12 + 60 刻度 + 时针/分针，拖动选针、可转多圈跨日） | `KxDateTimePicker` 内部用；也可单独嵌在自定义弹层里 |
 | `KxDateTimePicker` | **日期 + 时间一体选择器**（V1.12.0：自带 190×40 输入框 + 下拉卡片，日历 + 双针时钟） | 查询区间、计划时间等需要精确到分钟的表单 |
+| `KxIconButton` | **圆形图标按钮**（V1.9.0：Spin/Wobble/Flip/Nod 语义动效 + 涟漪 + 按压回弹 + 悬停柔光/描边 + Badge 状态点 + IsNudging 提醒循环；V1.10.0 加角色等级文字） | 标题栏【登录】【设置】、工具栏图标入口 |
+| `KxSettingsButton` | **设置按钮预设**（V1.13.0：齿轮 + Spin，34px 壳 / 图标占比 0.6，与 WPF `Views.KxSettingsButton` 同源同参） | 标题栏【设置】、任意"打开设置"入口 |
 
 ## KxDateTimePicker 用法（V1.12.0，最省心版）
 

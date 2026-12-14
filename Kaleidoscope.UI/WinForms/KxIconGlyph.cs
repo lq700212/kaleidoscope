@@ -160,15 +160,29 @@ public static class KxIconPaths
 
             case KxIconGlyph.Gear:
                 // 外圈 + 中心轴 + 八枚径向短齿（齿画成短线，靠圆头描边形成齿轮轮廓）。
-                p.AddEllipse(3.6f, 3.6f, 16.8f, 16.8f);
-                p.AddEllipse(9f, 9f, 6f, 6f);
-                for (int i = 0; i < 8; i++)
+                // V1.14.0：数值改读跨栈共享的 KxIconGeometry——与 WPF 版 Geometry 同一份口径，
+                // 不再在本文件写死 8.4 / 3 / 8.6 / 10.9（改形状只改 Shared 一处）。
+                p.AddEllipse(
+                    KxIconGeometry.Center - KxIconGeometry.GearOuterRadius,
+                    KxIconGeometry.Center - KxIconGeometry.GearOuterRadius,
+                    KxIconGeometry.GearOuterRadius * 2f,
+                    KxIconGeometry.GearOuterRadius * 2f);
+                p.AddEllipse(
+                    KxIconGeometry.Center - KxIconGeometry.GearHubRadius,
+                    KxIconGeometry.Center - KxIconGeometry.GearHubRadius,
+                    KxIconGeometry.GearHubRadius * 2f,
+                    KxIconGeometry.GearHubRadius * 2f);
+                for (int i = 0; i < KxIconGeometry.GearToothCount; i++)
                 {
-                    double a = i * Math.PI / 4.0;
+                    double a = i * 2.0 * Math.PI / KxIconGeometry.GearToothCount;
                     float c = (float)Math.Cos(a);
                     float s = (float)Math.Sin(a);
                     p.StartFigure();
-                    p.AddLine(12f + 8.6f * c, 12f + 8.6f * s, 12f + 10.9f * c, 12f + 10.9f * s);
+                    p.AddLine(
+                        KxIconGeometry.Center + KxIconGeometry.GearToothInnerRadius * c,
+                        KxIconGeometry.Center + KxIconGeometry.GearToothInnerRadius * s,
+                        KxIconGeometry.Center + KxIconGeometry.GearToothOuterRadius * c,
+                        KxIconGeometry.Center + KxIconGeometry.GearToothOuterRadius * s);
                 }
                 break;
 

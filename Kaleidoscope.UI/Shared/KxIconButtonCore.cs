@@ -408,4 +408,38 @@ public static class KxIconButtonCore
     {
         return shellCenterX + radius + RoleTextGap;
     }
+
+    // =====================================================================
+    // 8. 语义预设：设置按钮（齿轮 + Spin，V1.14.0 / V2.10.0）
+    //
+    //    为什么把预设参数也收进内核：两栈各有一个 KxSettingsButton 薄控件
+    //    （继承各自平台的 KxIconButton），"壳多大、图标占多少、什么动效"
+    //    必须两栈一模一样，否则宿主换栈后观感漂移。平台控件只负责把这里
+    //    的数字赋给自己的属性，不再各写一份。
+    // =====================================================================
+
+    /// <summary>
+    /// 设置按钮的壳边长（px，标题栏档）：34px，与 <c>KxTitleBar</c> 的 44px 栏高配套
+    /// （上下各留 5px 呼吸空间，圆钮不贴栏边）。
+    /// <para>宿主若把它放进普通工具栏，可以自行改小（例如 26px），布局逻辑不受影响。</para>
+    /// </summary>
+    public const float SettingsButtonSide = 34f;
+
+    /// <summary>
+    /// 设置按钮的图标占比（0.6）：34px 壳 → 20.4px 图标框。
+    /// <para><b>为什么比默认 0.75 小一档</b>：齿轮的齿尖画到 24 网格的 10.9/12 ≈ 91%，
+    /// 按 0.75 会算出 25.5px 图标框（齿尖实际 ~23px），在 34px 圆壳里几乎贴边，
+    /// 看起来像"图标溢出了"；0.6 留出约 7px 的呼吸空间，才是用户实拍认可的观感
+    /// （IrisVision V2.18.65 的标题栏定稿值，原样沉淀）。</para>
+    /// </summary>
+    public const float SettingsButtonGlyphRatio = 0.6f;
+
+    /// <summary>
+    /// 设置按钮的图标框边长（px）：壳 34 × 占比 0.6 = 20.4。
+    /// <para>WinForms 侧直接用 <see cref="SettingsButtonGlyphRatio"/> 按比例绘制，
+    /// 用不到本常量；WPF 侧 <c>IconSize</c> 是绝对像素（不是比例），需要这个换算结果，
+    /// 两栈由此得到同一个图标尺寸。用常量而不是运行期相乘，避免 float 误差让
+    /// 两个平台的图标差零点几像素。</para>
+    /// </summary>
+    public const float SettingsButtonIconSize = SettingsButtonSide * SettingsButtonGlyphRatio;
 }

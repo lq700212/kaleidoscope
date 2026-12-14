@@ -1,5 +1,45 @@
 # 版本改动记录
 
+## V1.14.0（2026-12-14）设置按钮预设 `KxSettingsButton`（双栈）+ 图标几何跨栈单源
+
+> 来源：IrisVision 主界面标题栏的【设置】按钮（齿轮图标、点击后齿轮顺时针转一圈）是现场
+> 认可的效果，但此前只活在该宿主的 `MainForm` 里——`Glyph=Gear` + `ClickMotion=Spin` +
+> 34px 壳 + `GlyphRatio=0.6` 四个参数靠手工赋值。其它项目想用就得再抄一遍，抄漏任何一项
+> 就会退化成"点下去什么也没发生"（动效没设）或"图标快贴到圆边"（占比用了默认 0.75）。
+
+### 改动范围
+
+- **公共层 `Shared/KxIconGeometry.cs`（新）**：24×24 网格图标几何的唯一事实来源。零 UI 框架
+  依赖，只输出数值与矢量 path 文本：
+  - 齿轮形状参数：外圈 `GearOuterRadius=8.4`、轴孔 `GearHubRadius=3`、齿数 `GearToothCount=8`、
+    齿根 8.6 / 齿尖 10.9（从外圈外侧伸出 8 枚径向短齿，靠圆头描边形成齿轮轮廓——
+    小尺寸下多边形齿会糊成一圈实体圆，这是 20px 图标最清晰的画法）；
+  - `BuildGearPath()`：按上述参数生成 SVG path 文本（外圈 + 轴孔两段 180° 圆弧 + 8 段齿线），
+    供 WPF `Geometry.Parse` 使用。**数值格式化必须用 `InvariantCulture`**——德语/法语区域会
+    把小数点写成逗号，而 path 用逗号分隔坐标，跟着系统区域直接解析失败（静默不显示）。
+- **公共层 `Shared/KxIconButtonCore.cs`**：新增设置按钮预设常量——
+  `SettingsButtonSide=34`（与 `KxTitleBar` 44px 栏高配套，上下各留 5px）、
+  `SettingsButtonGlyphRatio=0.6`（34px 壳 → 20.4px 图标框；0.75 会让齿尖几乎贴边）、
+  `SettingsButtonIconSize=20.4`（WPF 的 `IconSize` 是绝对像素，两栈由此得到同一图标尺寸）。
+- **WinForms `KxSettingsButton`（新，1.13.0）**：继承 `KxIconButton`，构造固定
+  `Glyph=Gear` / `ClickMotion=Spin` / `GlyphRatio=0.6` / 壳 34px / `AccessibleName="设置"`；
+  覆盖 `DefaultSize` 为 34×34（设计器拖控件时也画对尺寸）。配色不写死，由宿主按主题赋
+  `GlyphColor` / `HoverGlyphColor`。
+- **WPF `Views/KxSettingsButton.cs`（新，2.10.0）**：同一套参数（壳 34 / 图标 20.4 / Spin）；
+  静态构造 `DefaultStyleKeyProperty.OverrideMetadata` 指向自身（下沉子类必写，否则
+  Generic.xaml 的样式永远不生效）；齿轮 Geometry 静态只读 + `Freeze()`，全类型共享一份。
+- **WPF `Themes/Generic.xaml`**：新增 `KxSettingsButton` 隐式样式（`BasedOn` `KxIconButton`，
+  五个 Setter 与主题/刷新/配对三个语义按钮完全同口径）。
+- **WinForms `KxIconGlyph.Gear`**：几何数值改读 `KxIconGeometry`（形状逐点零变化：
+  外圈半径 8.4 / 轴孔 3 / 8 齿 8.6→10.9），此后改齿轮只改 `Shared` 一处。
+
+### 验证
+
+- 两栈实测（临时 STA 探针）：壳 34×34、`ClickMotion=Spin`、图标几何包围盒均为
+  `(1.1, 1.1, 21.8, 21.8)`——跨栈形状同源坐实；WPF 侧 `IconSize=20.4`、`Icon.IsFrozen=True`。
+- `Kaleidoscope.UI.WinForms`（net472 + net8.0-windows）与 `Kaleidoscope.UI`
+  （net472 + net8.0-windows）双目标构建零 error（仅既有 nullable 警告）。
+
 ## V1.13.0（2026-12-14）KxDateTimePicker 表盘重做为真实双针时钟（两栈同口径）
 
 > 来源：V1.12.0 首版表盘是"内外双环 24 数字 + 单针 + 圆泡"，用户现场否决：

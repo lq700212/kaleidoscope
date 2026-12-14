@@ -78,7 +78,7 @@
     <RootNamespace>Kaleidoscope.UI</RootNamespace>
     <AssemblyName>Kaleidoscope.UI</AssemblyName>
     <!-- 与主库 Kaleidoscope（net472）同仓独立版本线：UI 库按自身演进记 CHANGELOG -->
-    <Version>2.9.0</Version>
+    <Version>2.10.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
@@ -97,5 +97,9 @@
     <Compile Include="..\Shared\KxClockDialCore.cs" Link="Shared\KxClockDialCore.cs" />
     <Compile Include="..\Shared\KxCalendarGridCore.cs" Link="Shared\KxCalendarGridCore.cs" />
     <Compile Include="..\Shared\KxDateTimePickerLayout.cs" Link="Shared\KxDateTimePickerLayout.cs" />
+    <!-- V2.10.0：图标几何的跨栈唯一事实来源（24 网格坐标 + 矢量 path 文本生成）。
+         KxSettingsButton 用 Geometry.Parse 解析同一份齿轮数值；WinForms 侧
+         KxIconGlyph.Gear 读同样的常量构建 GraphicsPath，两栈形状不再各写一套。 -->
+    <Compile Include="..\Shared\KxIconGeometry.cs" Link="Shared\KxIconGeometry.cs" />
   </ItemGroup>
 </Project>

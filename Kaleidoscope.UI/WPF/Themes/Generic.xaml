@@ -245,11 +245,12 @@
   <!-- =====================================================================
        语义图标按钮子类族（V2.6.1）：开箱即用
 
-       【干什么】把宿主反复手抄的"固定语义图标钮"收成三个子类，宿主只给 Command：
+       【干什么】把宿主反复手抄的"固定语义图标钮"收成四个子类，宿主只给 Command：
          · KxThemeSwitchButton  深色/浅色主题切换（月亮↔太阳形变，IsDarkTheme 双向绑定）
          · KxRefreshButton      刷新当前页（图标顺时针转一圈）
          · KxPairPhoneButton    手机扫码配对（图标左右摇摆）
-       三个子类的尺寸、图标、动效、ToolTip、无障碍名都在控件构造函数里固定，
+         · KxSettingsButton     打开设置（齿轮顺时针转一圈，V2.10.0 新增）
+       四个子类的尺寸、图标、动效、ToolTip、无障碍名都在控件构造函数里固定，
        这里只负责默认配色。
 
        【为什么每个子类都要一条隐式样式】WPF 按 DefaultStyleKey 查隐式样式，
@@ -280,6 +281,17 @@
   </Style>
 
   <Style TargetType="{x:Type views:KxPairPhoneButton}"
+         BasedOn="{StaticResource {x:Type views:KxIconButton}}">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Shell.FgDim}"/>
+    <Setter Property="HoverForeground" Value="{DynamicResource Brush.Shell.Primary}"/>
+    <Setter Property="GlowBrush" Value="{DynamicResource Brush.Shell.DimPriBg}"/>
+    <Setter Property="RingBrush" Value="{DynamicResource Brush.Shell.PrimaryRing}"/>
+    <Setter Property="RippleBrush" Value="{DynamicResource Brush.Shell.Primary}"/>
+  </Style>
+
+  <!-- V2.10.0：设置按钮（齿轮 + Spin）。尺寸/图标/动效在控件构造里固定，
+       这里只给默认配色，口径与上面三个语义按钮完全相同。 -->
+  <Style TargetType="{x:Type views:KxSettingsButton}"
          BasedOn="{StaticResource {x:Type views:KxIconButton}}">
     <Setter Property="Foreground" Value="{DynamicResource Brush.Shell.FgDim}"/>
     <Setter Property="HoverForeground" Value="{DynamicResource Brush.Shell.Primary}"/>

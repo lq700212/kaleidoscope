@@ -78,8 +78,10 @@
           涟漪 + 按压回弹 + 悬停柔光/描边 + Badge 状态点 + IsNudging 提醒循环）+
           KxIconGlyph/KxIconPaths 24 网格线性图标库（User/Gear/Settle 等 12 个）+
           KxTitleBar 三处扩展（HostArea 宿主控件区右对齐 / 系统钮墨色可配 /
-          MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）。 -->
-    <Version>1.12.0</Version>
+          MaximizeToggle+IsMaximizedProvider 宿主接管最大化，无边框主窗体用）；
+          V1.13.0 = KxSettingsButton 设置按钮预设（齿轮 + Spin，34px 壳 / 图标占比 0.6，
+          与 WPF 版同源；齿轮几何抽到 Shared/KxIconGeometry.cs 供两栈共用）。 -->
+    <Version>1.13.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
@@ -98,5 +100,9 @@
     <Compile Include="..\Shared\KxClockDialCore.cs" Link="Shared\KxClockDialCore.cs" />
     <Compile Include="..\Shared\KxCalendarGridCore.cs" Link="Shared\KxCalendarGridCore.cs" />
     <Compile Include="..\Shared\KxDateTimePickerLayout.cs" Link="Shared\KxDateTimePickerLayout.cs" />
+    <!-- V1.13.0：图标几何的跨栈唯一事实来源（24 网格坐标 + 矢量 path 文本生成）。
+         齿轮的形状参数（外圈/轴孔/齿数/齿根齿尖半径）只在这里维护；WinForms 用
+         KxIconGlyph.Gear 读它构建 GraphicsPath，WPF 用 Geometry.Parse 解析同一份数值。 -->
+    <Compile Include="..\Shared\KxIconGeometry.cs" Link="Shared\KxIconGeometry.cs" />
   </ItemGroup>
 </Project>
