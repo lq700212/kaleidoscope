@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- =========================================================================
+    KxGallery：控件画廊截图生成器（离屏渲染 → PNG）
+
+    【干什么】把库里的控件/样式键按"场景分组"渲染成 PNG，供 README / GALLERY.md
+      图文并茂展示。纯离屏（RenderTargetBitmap），不开窗口、不抢焦点、不进任务栏。
+
+    【为什么单建一个 net472 exe】库被 9 个宿主共用，截图工具必须跟库同仓；
+      放宿主里会导致"库改版但要等某个宿主工程才能出图"。net472 是库的最低保真
+      目标（net8 目标视觉一致），一张 exe 同时服务两栈宿主的最常见场景。
+
+    【怎么改】新增一组图 = 在 Program.cs 的 Section() 里加一段；输出目录由命令行
+      参数给（默认 <exe>/out）。生成后把 PNG 复制到 Kaleidoscope.UI/docs/gallery/。
+
+    【为什么不入 csproj 的主编译】本工程在 WPF/tools/ 下，不进 sln，不被宿主引用；
+      只在需要更新画廊图时手动构建运行，产物 bin/obj 已在 .gitignore 内。
+    ========================================================================= -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>KxGallery</AssemblyName>
+    <RootNamespace>KxGallery</RootNamespace>
+    <!-- 只构建库的 net472 目标，避免工厂离线机缺 net8 targeting pack -->
+    <KaleidoscopeUITargetFrameworks>net472</KaleidoscopeUITargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 引用库本体（同一份源码，不是 DLL 拷贝）；tools/ 在库根、不在 WPF 工程目录内，
+         所以库的 **/*.cs 通配不会把本工具编进去。 -->
+    <ProjectReference Include="..\..\WPF\Kaleidoscope.UI.csproj"
+                      AdditionalProperties="KaleidoscopeUITargetFrameworks=net472" />
+  </ItemGroup>
+
+</Project>

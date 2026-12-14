@@ -1,5 +1,70 @@
 # 版本改动记录
 
+## V1.14.3 / V2.10.3（2026-12-14）控件画廊 GALLERY.md + 两个离屏截图工具（文档与工具链，无二进制变化）
+
+> 来源：库已有 62 个控件、9 个宿主在用，但**没有任何一张图**——新宿主/新同事/Agent 只能读
+> 表格描述去想象"胶囊状态标签"和"药丸状态标签"差在哪。README 里最该被看的东西是"长什么样"，
+> 却是唯一缺失的东西。
+
+### 改动范围
+
+- **新增 `Kaleidoscope.UI/GALLERY.md`**：17 张实拍图的画廊页（弹窗、按钮、状态、输入、卡片、表格、
+  标签体系、页签、图标按钮、导航、环形图、日期时间、取像舞台、胶囊、WinForms 三张），
+  每张图配"件 / 一句话 / 什么时候用"三列表；末尾单列「没上图的件及原因」，不假装全覆盖。
+- **新增 `Kaleidoscope.UI/tools/KxGallery`**（WPF，net472）：离屏渲染生成 WPF 图。
+  12 组用 `Measure/Arrange + RenderTargetBitmap`（不开窗、不抢焦点）；弹窗组真 Show 一次
+  （标题条在 Window 模板里，Content 里没有），用 `VisualBrush` 先铺画布色，避免分层窗的
+  透明阴影留白在 GitHub 深色主题下变成黑框。
+- **新增 `Kaleidoscope.UI/tools/KxGalleryWin`**（WinForms，net472）：真窗体 + `PrintWindow` 抓图。
+  **不用 `DrawToBitmap`**：它按 `Controls` 索引顺序画，`KxGroupCard` 跨在卡片边框上的标题胶囊
+  会被卡片盖住（实测三次都切掉半截）；`PrintWindow` 走 DWM 合成，Z 序正确。
+  窗体也不能移出屏幕（-20000 时 PrintWindow 返回纯黑图）。
+- **新增 `Kaleidoscope.UI/docs/gallery/*.png`**（17 张，2× 像素，共约 660 KB）。
+- **`Kaleidoscope.UI/README.md` 重写为总入口**：一行定位 + 三个数字 + "我要做什么 → 去哪"导航表
+  + 两张预览图 + 30 秒接入（WPF/WinForms 各一段）+ 画廊怎么生成 + 改库后要做什么。
+- **`WPF/README.md` 重排**：场景索引提到第一节（宿主最需要它）；原来一张表里塞几百字的
+  「内容清单」拆成"短表 + 逐件细节"（GitHub 上终于可读）；新增 `KxDateTimePicker`/`KxCapsuleBorder`/
+  `KxFrameSurface` 等后来新增件的条目；下沉纪律补一条"改完外观要重跑画廊"。
+
+### 兼容性
+
+- 纯文档 + 工具链：不改任何控件/样式键的 API 与视觉，不产生二进制差异，宿主引用方式不变。
+- 两个工具工程在 `Kaleidoscope.UI/tools/`（**不在任何工程的源码 glob 内**，不会被宿主或库编译）；
+  `bin/obj` 已被根 `.gitignore` 的 `bin/`/`obj/` 规则忽略。
+
+## V1.14.2 / V2.10.2（2026-12-14）控件语义索引 agent-index（工具链，无二进制变化）
+
+> 来源：库已沉淀 62 个控件类 + 75 个可复用样式键，9 个宿主在复用；但库内标识符是英文
+> （`KxStatusDot` / `BrandGridHeader`），宿主需求是中文（"状态灯""表格列头"），中间缺一张别名表。
+> 实际后果：Agent 要么通读 532 行 `AGENT_UI_GUIDE.md`，要么多轮 grep 英文名，且分不清
+> "库里有"与"库里没有"（把 `KxChip` 当成任意标签、把 `KxLangButton` 当成"控件"）。
+> 每次新项目/新页面都要重新付一遍这个成本。
+
+### 改动范围
+
+- **新增 `WPF/tools/kx_ui_index.py`**（零第三方依赖）：`--build` 生成索引、`--find` 中文需求检索、
+  `--check` 防腐烂门禁（别名覆盖 / overrides 悬空条目 / 源码路径失效 / 注释命名空间过时）。
+  控件与样式键清单直接复用 `kx_ui_audit.collect_library_classes/styles`，不另写解析器。
+- **新增 `agent-index/`**（生成物入库，Agent 可直接读，不必先跑脚本）：
+  `UI_INDEX.md`（199 行单页速查，含中文别名）、`ui-index.json`（机器数据）、
+  `cards/wpf|winforms/*.md`（62 张详情卡，含最小用法与"不要用于"）、
+  `overrides.json`（**唯一手工文件**：中文别名 + 一句话意图 + 否定项）。
+- **`WPF/tools/kx_ui_audit.py`**：`collect_library_classes()` 增补 `line` 字段（索引定位用，
+  `--list-controls` 输出不变）；末尾提示改指向语义索引。
+- **`WPF/AGENT_UI_GUIDE.md`**：顶部加"先跑 `--find`"入口与索引维护说明。
+- **说明路标同步**：`Kaleidoscope.UI/README.md`（新增「Agent 语义索引」小节）、
+  `WPF/README.md` 与 `WinForms/README.md`（顶部加检索入口）、仓库根 `README.md`
+  （宿主接入必读节加一条命令）；`AGENTS.md` 顶部注明"本文件是 HJVision 指南、随子模块带入，
+  不是库自身约定"（消除在库内改动时的误导）。
+- **`WPF/Views/KxDonutChart.cs`**：注释里的 `clr-namespace` 由 `Kaleidoscope.UI.Controls`
+  更正为 `Kaleidoscope.UI.Views`（`--check` 扫出来的过时注释，照抄会编译失败）。
+
+### 兼容性
+
+- 纯增量工具链：不改任何控件/样式键的 API 与视觉，不产生二进制差异，宿主引用方式不变。
+- 宿主侧只需在 `AGENTS.md` 加一条"UI 开工第 0 步：先查索引"（RFIDPostPro / HJVision 已加）。
+- 版本号随下一次功能发布统一推进；本节只记录工具链落地。
+
 ## V1.14.1（2026-12-14）设置按钮齿轮改为字体字形（MDL2 E713）+ 悬停/点击动效连续化（双栈）
 
 > 来源：RFIDPostPro 宿主把顶栏设置按钮换成 `KxSettingsButton` 后，用户连续两轮反馈：

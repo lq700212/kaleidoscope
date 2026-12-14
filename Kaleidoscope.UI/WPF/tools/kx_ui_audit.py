@@ -167,9 +167,12 @@ def collect_library_styles() -> List[Dict[str, str]]:
 CLASS_RE = re.compile(r"^\s*public\s+(?:sealed\s+|abstract\s+|static\s+|partial\s+)*class\s+(\w+)", re.M)
 
 
-def collect_library_classes() -> List[Dict[str, str]]:
-    """从 Views/*.cs 提取公开类与基类（控件清单）。"""
-    rows: List[Dict[str, str]] = []
+def collect_library_classes() -> List[Dict[str, object]]:
+    """从 Views/*.cs 提取公开类与基类（控件清单）。
+
+    附带行号：语义索引（kx_ui_index.py）要用它生成"源码定位"，避免卡片指向漂移。
+    """
+    rows: List[Dict[str, object]] = []
     if not VIEWS_DIR.is_dir():
         return rows
     for cs in sorted(VIEWS_DIR.glob("*.cs")):
@@ -181,7 +184,8 @@ def collect_library_classes() -> List[Dict[str, str]]:
             bm = re.search(r":\s*([\w.<>]+)", tail)
             if bm:
                 base = bm.group(1)
-            rows.append({"name": name, "base": base, "file": cs.name})
+            rows.append({"name": name, "base": base, "file": cs.name,
+                         "line": line_of(text, m.start())})
     return rows
 
 
@@ -208,7 +212,8 @@ def print_library_controls(as_json: bool) -> int:
         print("\n  %s" % fname)
         for s in by_file[fname]:
             print("    %-26s -> %s" % (s["key"], s["target"]))
-    print("\n提示：新建控件前先对照 AGENT_UI_GUIDE.md 第 3 节场景表；确无对应物才自绘。")
+    print("\n提示：新建控件前先跑 `python tools/kx_ui_index.py --find \"<中文需求>\"`（含中文别名的语义索引）；"
+          "确无对应物才自绘。场景表见 AGENT_UI_GUIDE.md 第 3 节。")
     return 0
 
 

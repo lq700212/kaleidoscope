@@ -1,5 +1,12 @@
 # AGENTS.md — HuaJiVision 华际视觉检测系统 项目指南
 
+> **注意：本文件是 HuaJiVision（HJVision）项目的指南，随 kaleidoscope 子模块一并带入，不是库自身约定。**
+> 在 kaleidoscope 仓库里做**库**的改动时，先读：
+> `Kaleidoscope.UI/README.md`（跨栈总入口 + Agent 语义索引 agent-index）、
+> `Kaleidoscope.UI/WPF/AGENT_UI_GUIDE.md`（场景决策树）、`Kaleidoscope.UI/WinForms/README.md`；
+> 找控件先跑 `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --find "<中文需求>"`。
+> 在宿主项目（HJVision）内改动仍按本文件的红线与提交流程执行。
+
 > 本文件是 AI 助手在操作本项目前的**强制前置阅读**。开工前先读本文件，明确角色、约定与红线。
 > 优先级：本文档 > 项目已有代码风格 > 通用最佳实践。
 >

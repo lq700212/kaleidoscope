@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- =========================================================================
+    KxGalleryWin：WinForms 侧控件画廊截图（与 WPF 侧 tools/KxGallery 平行）
+
+    【干什么】把 Kaleidoscope.UI.WinForms 的圆角/胶囊控件族渲染成 PNG，
+      供 GALLERY.md 的「WinForms」段展示。
+
+    【为什么用真窗体 + DrawToBitmap】WinForms 自绘控件（KxPillButton / KxStatusPill /
+      KxGroupCard）的重绘走 OnPaint + WM_PRINT，必须有真实句柄才能画出来；
+      纯 new 一个控件不建句柄，DrawToBitmap 得到的是空图。
+      所以这里把窗体移到屏幕外（-20000,-20000）显示一次，抓完立即关闭。
+
+    【怎么改】在 Program.cs 里加一次 Shot(...)；输出目录由命令行给。
+    ========================================================================= -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>KxGalleryWin</AssemblyName>
+    <RootNamespace>KxGalleryWin</RootNamespace>
+    <KaleidoscopeWinFormsTargetFrameworks>net472</KaleidoscopeWinFormsTargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\WinForms\Kaleidoscope.UI.WinForms.csproj"
+                      AdditionalProperties="KaleidoscopeWinFormsTargetFrameworks=net472" />
+  </ItemGroup>
+
+</Project>

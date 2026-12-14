@@ -3,6 +3,10 @@
 > WinForms 侧的圆角/胶囊控件族（与 `Kaleidoscope.UI`（WPF 版）平行）。
 > **给宿主一句话**：想让 WinForms 界面的按钮/输入框/下拉框变成胶囊、弹窗变成圆角，
 > 引本工程 + 调两个入口即可，**不用自己写 Region 裁剪**。
+>
+> **找控件先查索引**：`python ../WPF/tools/kx_ui_index.py --find "<中文需求>"`
+> （中文别名 → 控件名；命中读 `../agent-index/cards/winforms/<名字>.md`）。
+> **看效果**：[`../GALLERY.md`](../GALLERY.md) 的「WinForms 侧」段（胶囊按钮 / 圆角输入 / 分组卡片实拍）。
 
 ## 为什么有这个库
 

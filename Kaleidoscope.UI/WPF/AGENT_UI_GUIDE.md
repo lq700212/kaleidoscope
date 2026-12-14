@@ -3,11 +3,17 @@
 > **给 AI Agent 的开工必读。**
 > 目标只有一个：**先查库、再动手；库里有，就别自绘。**
 >
+> - **先跑一条命令**：`python WPF/tools/kx_ui_index.py --find "<中文需求>"`
+>   —— 返回控件名 + 分数 + 卡片路径（命中后读 `agent-index/cards/<栈>/<名字>.md`）；
+>   返回「无命中」才是真的库里没有，才能自绘。
+> - [`agent-index/UI_INDEX.md`](../agent-index/UI_INDEX.md)：全部控件与样式键的单页速查（含中文别名）
 > - 本文件：决策入口 + 最小可用代码（3 分钟能选对）
 > - [`README.md`](README.md)：完整口径、版本演进、键契约细节（需要深读时再看）
 > - `Themes/*.xaml`：样式键的真实定义
 > - `Views/*.cs`：控件的公开 API
-> - 审计脚本：[`tools/kx_ui_audit.py`](tools/kx_ui_audit.py)
+> - 审计脚本：[`tools/kx_ui_audit.py`](tools/kx_ui_audit.py)（查重复造轮子）
+> - 索引维护：[`tools/kx_ui_index.py`](tools/kx_ui_index.py)（`--build` 重建 / `--check` 防腐烂，
+>   人工只改 `agent-index/overrides.json`）
 >
 > 适用版本：Kaleidoscope.UI **V2.6.5**（2026-12-07，以 `Kaleidoscope.UI.csproj` 的 `<Version>` 为准）。
 > 库更新后先同步本文件，再让宿主升级；控件/键清单可用 `--list-controls` 现查，不依赖本文抄写。

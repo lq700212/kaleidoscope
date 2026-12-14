@@ -1,0 +1,5548 @@
+{
+  "classes": [
+    {
+      "name": "ChromeBorderlessWindow",
+      "base": "Window",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/ChromeBorderlessWindow.cs",
+      "line": 76,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [
+        "CaptionHeight",
+        "ResizeBorderThickness",
+        "CornerRadius",
+        "FixMaximizedToWorkArea"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。",
+      "aliases": [
+        "无边框主窗",
+        "主窗口",
+        "自绘标题栏",
+        "borderless",
+        "定制窗体"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "ChromeDialogWindow",
+      "base": "Window",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/ChromeDialogWindow.cs",
+      "line": 89,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [
+        "CaptionHeight",
+        "ShowTitleBar",
+        "Resizeable",
+        "ResizeBorderThickness",
+        "ShowMinButton",
+        "ShowMaxButton",
+        "IsMaxButtonEnabled",
+        "CloseCommand",
+        "Subtitle",
+        "TitleIconChar",
+        "TitleIcon",
+        "TitleBackground",
+        "CancelCommand",
+        "UseLayeredTransparency",
+        "FixMaximizedToWorkArea"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "WPF 圆角弹窗基类：标题栏+三系统钮+阴影留白+内容圆角裁剪，XAML 根换标签即可。",
+      "aliases": [
+        "弹窗",
+        "对话框",
+        "模态窗",
+        "圆角弹窗",
+        "dialog",
+        "modal"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "EyeIconView",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/EyeIconView.cs",
+      "line": 23,
+      "purpose": "密码框内嵌\"眼睛\"矢量图标（V2.1.0 自宿主 HJVision-WPF 迁入；对标原版 mFormLicenseView.EyeIcon 自绘控件的两态语言）",
+      "why": "原版实测 + 宿主目检： ①emoji 字形随系统字体 fallback 波动，小尺寸按钮里常被裁/显示不全； ②宿主铁律禁 emoji 当图标。矢量线条在任意 DPI/字体环境都有保障。",
+      "example": "",
+      "props": [
+        "Shown",
+        "GlyphBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "密码框内嵌的眼睛矢量图标（显示/隐藏两态）。",
+      "aliases": [
+        "眼睛图标",
+        "密码可见",
+        "eye icon"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "FormField",
+      "base": "ContentControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/FormField.cs",
+      "line": 22,
+      "purpose": "表单字段行（标签 + 右侧输入控件容器）——全局复用控件（V2.1.0 自宿主 HJVision-WPF 迁入，语义零改动；隐式模板在 Themes/ShellStyles.xaml）",
+      "why": "49 个窗体里有两百多处「86px 右对齐标签 + 输入控件」的栅格块， 写法完全同构，每处都把同一套样板抄一遍：栅格两列 + FormLabel86 标签 + 输入控件 Height=30 + 同一个 ToolTip 抄两份。样板重复 = 外观不统一 + 维护 成本线性增长，所以收进控件：一行一个字段。",
+      "example": "&lt;ui:FormField Label=\"工作模式：\" ToolTip=\"IO经PLC=…\"&gt;\n&lt;ComboBox ItemsSource=\"{Binding ModeOptions}\" Style=\"{StaticResource KxComboBox}\"/&gt;\n&lt;/ui:FormField&gt;\n标签宽默认 86（与 FormLabel86 同口径）；需要 118 的窗体设 LabelWidth=\"118\"；\n必填项加 Required=\"True\"，星标由控件自己画（不用再手摆 RequiredMark TextBlock）。\n</summary>",
+      "props": [
+        "Label",
+        "LabelWidth",
+        "EditorHeight",
+        "Required",
+        "LabelMuted"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "表单字段行：标签+必填标记+右侧输入控件容器+错误提示。",
+      "aliases": [
+        "表单项",
+        "字段行",
+        "标签输入",
+        "必填",
+        "form field"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxCalendarGrid",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxCalendarGrid.cs",
+      "line": 44,
+      "purpose": "日历网格（WPF 版）：月份标题 + 左右切月 + 星期表头 + 42 日格",
+      "why": "",
+      "example": "",
+      "props": [
+        "ViewMonth",
+        "SelectedDate",
+        "AccentBrush",
+        "ForeBrush",
+        "MutedBrush",
+        "SurfaceBrush",
+        "CellFontSize"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "日历网格（月份标题+切月+星期表头+42 日格），日期选择器内部件，也可单独用。",
+      "aliases": [
+        "日历",
+        "月历",
+        "日期网格",
+        "calendar"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxCapsuleBorder",
+      "base": "Border",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxCapsuleBorder.cs",
+      "line": 58,
+      "purpose": "把 <c>&lt;Border CornerRadius=\"...\"/&gt;</c> 换成 <c>&lt;ui:KxCapsuleBorder/&gt;</c>，它会在内部把 <c>CornerRadius</c> 绑定到自身 <c>ActualHeight / 2</c>（竖向胶囊改 <c>Axis=\"Width\"</c> 取宽度一半）， 布局尺寸变化时自动跟随，端头永远是正圆半圆，不需要宿主写任何 Binding。",
+      "why": "· WPF 的 <c>Border.CornerRadius</c> 在超出元素尺寸时，**横向/纵向半径各自独立钳制 到 宽/2、高/2；而 CSS 的 <c>border-radius:99px</c> 是统一缩到 min(宽,高)/2。 于是照抄设计稿的 99 在宽按钮上会变成\"横 99 / 纵 半高\"的橄榄球，端头收弧过急， 肉眼就是\"太尖/发扁\"。HJVision 2026-10-30、AIris V0.1.12、Sinan 2026-11-24 三次实机返工，全部是同一个写法。 · 库内 <see cref=\"CapsuleRadiusConverter\"/> 早已提供正确换算，但用法是一长串 <c>CornerRadius=\"{Binding ActualHeight, RelativeSource={RelativeSource Self}, ...}\"</c>； 新项目/新模板作者查不到、想不到，就退回手写 99。本控件把这条 Binding 封进构造器，XAML 层面只剩标签名，属于\"默认正确\"而不是\"记得写对\"。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ui:KxCapsuleBorder Background=\"...\" BorderBrush=\"...\" BorderThickness=\"1\"&gt;\n&lt;ContentPresenter/&gt;\n&lt;/ui:KxCapsuleBorder&gt;\n竖向胶囊：&lt;ui:KxCapsuleBorder Axis=\"Width\" ... /&gt;",
+      "props": [
+        "Axis"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "两端半圆的胶囊容器，任何宽度都保持真半圆，禁止手写 CornerRadius=99。",
+      "aliases": [
+        "胶囊",
+        "半圆",
+        "药丸",
+        "圆角条",
+        "capsule",
+        "pill",
+        "标签底"
+      ],
+      "not_for": "普通圆角矩形（用 Border + CornerRadius 资源键）",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxClockDial",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxClockDial.cs",
+      "line": 51,
+      "purpose": "时钟表盘（WPF 版）：单环 1~12 + 60 刻度 + 长短双针，直接拖动选时间",
+      "why": "",
+      "example": "",
+      "props": [
+        "Hour",
+        "Minute",
+        "AccentBrush",
+        "FaceBrush",
+        "FaceEdgeBrush",
+        "TrackBrush",
+        "ForeBrush",
+        "MutedBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "时钟表盘：单环 1~12+60 刻度+长短双针，拖动改时间。",
+      "aliases": [
+        "表盘",
+        "时钟",
+        "时间盘",
+        "clock dial"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxDateTimePicker",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxDateTimePicker.cs",
+      "line": 63,
+      "purpose": "日期 + 时钟 一体选择框（WPF 版）",
+      "why": "",
+      "example": "",
+      "props": [
+        "Value",
+        "DisplayFormat",
+        "PlaceholderText",
+        "MinValue",
+        "MaxValue",
+        "AccentBrush",
+        "ForeBrush",
+        "MutedBrush",
+        "InputBackgroundBrush",
+        "InputBorderBrush",
+        "PanelBrush",
+        "CardBorderBrush",
+        "ButtonSecondaryBackgroundBrush",
+        "DialFaceBrush",
+        "DialFaceEdgeBrush",
+        "DialTrackBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "日期+时钟一体选择框：点整个输入框弹下拉卡片，左日历右表盘，选择即生效。",
+      "aliases": [
+        "日期选择",
+        "时间选择",
+        "日期时间",
+        "选时间",
+        "选择时间",
+        "时间输入框",
+        "日历",
+        "时钟",
+        "datetime",
+        "datepicker",
+        "筛选时间",
+        "时间范围"
+      ],
+      "not_for": "只要年份/月份（用下拉）；时间区间放两个实例",
+      "category": "输入"
+    },
+    {
+      "name": "KxDonutChart",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxDonutChart.cs",
+      "line": 69,
+      "purpose": "按值把一圈环切成若干段，段间留白；鼠标悬停某段时该段沿中角浮起、提亮， 其余段压暗，并在环外侧弹出跟随气泡（标题 + 明细 + 占比）；支持图例反向驱动 （<see cref=\"SetHoverAt\"/>），支持载入时从 12 点方向扫入。",
+      "why": "WPF 没有 CSS conic-gradient，也没有内置环形图；为一个 170px 的图引第三方图表库 要背一整套依赖。原实现写在 Sinan 项目里，颜色写死宿主主题键 （Brush.Primary / Brush.Panel / Brush.Fg…），换项目就得整段抄走再改键名。 沉淀到库后： · 段颜色由数据项直接给 Brush（或给 PaletteKey 让控件查宿主字典），库内零主题键； · 气泡底色/文字色/强调色全部是依赖属性，宿主传自己的主题 Brush； · 交互（浮起/压暗/气泡滑动/入场）原样保留，调用方只给数据与颜色。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<ui:KxDonutChart Width=\"170\" Height=\"170\"\nSegments=\"{Binding Distribution}\"\nThickness=\"21\"\nFallbackBrush=\"{DynamicResource Brush.Primary}\"\nEmptyTrackBrush=\"{DynamicResource Brush.CardWell}\"\nTooltipBackground=\"{DynamicResource Brush.Panel}\"\nTooltipBorderBrush=\"{DynamicResource Brush.Border}\"\nTooltipForeground=\"{DynamicResource Brush.Fg}\"\nTooltipMutedForeground=\"{DynamicResource Brush.Muted}\"\nTooltipAccentBrush=\"{DynamicResource Brush.Primary}\"\nHoverChanged=\"OnDistributionHoverChanged\"/>\n<!-- 数据项（弱类型反射，ViewModel 不必引用 WPF 类型） -->\nclass Row {\ndouble Value;          // 必需，段数值（0 不画、不参与命中）\nBrush? Brush;          // 推荐，段颜色\nstring? PaletteKey;    // 可选，Brush 为空时用它查宿主资源字典（如 \"Brush.Primary\"）\nstring? Label;         // 气泡标题\nstring? Detail;        // 气泡明细\nstring? PercentText;   // 气泡右下角大字（如 \"41.7%\"）\n}",
+      "props": [
+        "Segments",
+        "Thickness",
+        "GapDegrees",
+        "FallbackBrush",
+        "EmptyTrackBrush",
+        "TooltipBackground",
+        "TooltipBorderBrush",
+        "TooltipForeground",
+        "TooltipMutedForeground",
+        "TooltipAccentBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "交互式环形图：按值切段，悬停段浮起+提亮+环绕气泡，支持图例反向驱动。",
+      "aliases": [
+        "环形图",
+        "饼图",
+        "占比",
+        "donut",
+        "pie",
+        "统计图",
+        "分布图"
+      ],
+      "not_for": "折线/柱状/趋势图（库内无）；需要缩放平移的大数据量",
+      "category": "数据可视化"
+    },
+    {
+      "name": "KxFrameSurface",
+      "base": "IDisposable",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxFrameSurface.cs",
+      "line": 92,
+      "purpose": "把\"采集线程的高频帧\"安全、低开销地送到 WPF 画面： ① 复用同一个 <see cref=\"WriteableBitmap\"/>（分辨率/格式不变时零重建、零新对象）； ② 后台线程推帧时只做一次整块拷贝到内部缓冲，像素写入封送到 UI 线程； ③ 天然丢帧背压：UI 来不及渲染时新帧直接覆盖旧帧，Dispatcher 队列永不堆积 （这是\"越跑越卡、延迟越拖越大\"的根因——旧写法每帧 BeginInvoke 一个闭包， 渲染慢于采集时任务在队列里无限积压）； ④ 可选 <see cref=\"MaxFps\"/> 限流（相机 30fps、界面只想 15fps 的场景）。",
+      "why": "各宿主此前各自手写\"每帧 new BitmapSource\"或\"自管 WriteableBitmap\"， 踩的坑一模一样（AIris V0.1.x / YoloDetector v2.x 双份实现）： · <c>BitmapSource.Create</c> 每帧新建 → 1080P 每帧 ~8MB、5MP 相机每帧 ~20MB 大对象堆分配，GC 频繁 + LOH 碎片 → 画面周期性卡顿； · <c>Imaging.ToBitmapSource</c> 先用 LockBits 请求 32bppArgb 读 24bpp 源， GDI+ 内部做整帧格式转换（5MP 实测 20~40ms/帧），再拷一次进 BitmapSource； · 每帧新 BitmapSource 还会让 Image 重新上传纹理，软件渲染下叠加整窗重绘。 本类把这条链路收敛为\"源格式直拷 + 复用位图 + 丢帧\"：5MP 24bpp 帧实测约 1~3ms （一次 15MB 内存拷贝），分配量趋近于零。",
+      "example": "<code>\n// VM（UI 线程构造）：\nprivate readonly KxFrameSurface _surface = new KxFrameSurface();\npublic KxFrameSurface Surface => _surface;              // 可选：暴露给 View/诊断\npublic BitmapSource FrameImage { get; private set; }     // KxImageStage.FrameSource 绑定源\n// 构造里订阅\"位图重建\"（首帧/分辨率/格式变化时触发，UI 线程）：\n_surface.SurfaceChanged += bmp => FrameImage = bmp;      // bmp 为 null = Clear() 回空态\n// 帧线程（任意线程）：\n_surface.PushFrame(bmpData.Scan0, bmp.Width, bmp.Height, bmpData.Stride,\nKxFramePixelFormat.Bgr24);\n</code>\nXAML 侧仍是 <c>&lt;ui:KxImageStage FrameSource=\"{Binding FrameImage}\"/&gt;</c>——\n首帧后 FrameSource 指向复用的 WriteableBitmap，后续原地 WritePixels，WPF 自动刷新，\n宿主不要每帧重设 FrameSource（重设只会多触发一轮绑定/空态切换）。",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "高频帧呈现（复用 WriteableBitmap，低开销），适合相机/视频流。",
+      "aliases": [
+        "高频帧",
+        "视频帧",
+        "实时画面",
+        "frame",
+        "预览"
+      ],
+      "not_for": "",
+      "category": "图像"
+    },
+    {
+      "name": "KxIconButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxIconButton.cs",
+      "line": 84,
+      "purpose": "一个\"图标按钮\"的完整壳：透明圆底 + 悬停主色柔光 + 描边点亮 + 图标放大 + 按压缩小回弹 + 点击涟漪；再按 <see cref=\"ClickMotion\"/> 给图标加一层语义动效 （旋转 / 摇摆 / 反向旋转 / 轻点头），可选扫过一道 90° 光弧。",
+      "why": "顶栏的配对/刷新/主题三个按钮最初是三个手写 ControlTemplate： · 每个按钮复制一遍 26px 圆钮的模板（悬停/按压/涟漪/动效各写一次，改一处漏两处）； · 图标用字体字符（⟳ / ☾ / Segoe MDL2），不同机器渲染粗细不一致，也没法做旋转； · 刷新按钮点下去\"什么也没发生\"——动效和命令没有绑定关系，纯靠 EventTrigger 碰运气。 本控件把\"壳 + 动效\"收成一个类：调用方只给图标和语义，动效由控件在 OnClick 里统一播放， 不会出现\"加了命令忘了加动效\"。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<!-- 方式一：24 网格矢量路径（推荐，任意 DPI 线条一致） -->\n<ui:KxIconButton Icon=\"M7,2 H17 A2,2 0 0 1 19,4 V20 ...\"\nClickMotion=\"Wobble\" ToolTip=\"手机扫码配对\"\nForeground=\"{DynamicResource Brush.Muted}\"\nHoverForeground=\"{DynamicResource Brush.Primary}\"\nGlowBrush=\"{DynamicResource Brush.PrimaryDim}\"\nRingBrush=\"{DynamicResource Brush.PrimaryLine}\"\nRippleBrush=\"{DynamicResource Brush.Primary}\"/>\n<!-- 方式二：Content 放任意内容（例如太阳/月亮两个 Path 叠放） -->\n<ui:KxIconButton ClickMotion=\"Flip\">\n<Grid Width=\"14\" Height=\"14\"> ... </Grid>\n</ui:KxIconButton>",
+      "props": [
+        "Icon",
+        "IconSize",
+        "ClickMotion",
+        "MotionDuration",
+        "ShowMotionArc",
+        "HoverForeground",
+        "GlowBrush",
+        "RingBrush",
+        "RippleBrush",
+        "HoverSpinDegrees",
+        "IsNudging"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "圆形图标按钮（26px），自带悬停柔光/按压回弹/点击涟漪，ClickMotion 选动效。",
+      "aliases": [
+        "图标按钮",
+        "圆形按钮",
+        "小按钮",
+        "icon button",
+        "动效按钮",
+        "圆形入口"
+      ],
+      "not_for": "带文字的主/次按钮（用 KxPrimaryButton 等样式键）",
+      "category": "按钮"
+    },
+    {
+      "name": "KxImageStage",
+      "base": "Grid",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxImageStage.cs",
+      "line": 73,
+      "purpose": "宿主 AIris 反哺（docs/KxImageStage取像舞台控件方案.md）：取像区以前是无背景 Grid，深色模式下透出面板色、没有\"相机舞台\"观感；设计稿口径为舞台底 + 18px 双向 网格 + 整面扫描光带（4.2s linear infinite，上→下循环）。本控件把三件装饰收拢： [ZIndex=-2] 舞台底 Border（StageBackground）→ [ZIndex=-1] 网格 Rectangle （DrawingBrush Tile 平铺，GridLineBrush + GridStep）→ [默认 0] 宿主子内容 → [ZIndex=5] 叠加画布 Overlay（检测框等宿主自绘，画在画面上、扫描带下） → [ZIndex=10] 扫描光带 Rectangle（ScanBrush + TranslateTransform.Y 循环动画）。 层序全 SetZIndex 锁死，不依赖 Children 添加顺序。",
+      "why": "",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ui:KxImageStage FrameSource=\"{Binding FrameImage}\" IdleText=\"等待画面…\"/&gt;\n叠加：Stage.Overlay.Children.Add(...)（code-behind）。",
+      "props": [
+        "StageBackground",
+        "GridLineBrush",
+        "ScanBrush",
+        "ScanEnabled",
+        "GridStep",
+        "ScanDuration",
+        "FrameSource",
+        "IdleText",
+        "FrameStretch",
+        "FrameScalingMode",
+        "GridVisibleWhenFrame"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "相机画面舞台：网格背景+扫描线+占位态。",
+      "aliases": [
+        "取像区",
+        "相机画面",
+        "图像显示",
+        "扫描线",
+        "image stage"
+      ],
+      "not_for": "",
+      "category": "图像"
+    },
+    {
+      "name": "KxLiquidGlassBar",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxLiquidGlassBar.cs",
+      "line": 86,
+      "purpose": "底部/侧边导航条的\"一整块玻璃\"容器：半透明玻璃底 + 1px 亮边 + 顶缘内高光， 选中项下方一颗弹簧驱动的琥珀胶囊（颜色由宿主注入），胶囊在 tab 间滑动、 按压缩放抬升、松开回弹。搭配 <see cref=\"KxNavButton\"/> 使用（胶囊由本控件画， 导航按钮只负责 hover/文字状态）。",
+      "why": "原实现是 KxCapsuleBorder 里放 StackPanel + KxNavButton，选中胶囊是按钮自己的 背景色，切页时\"整块瞬间跳过去\"，没有 Apple Liquid Glass 的连续感。 glisse（Web 版 Apple Liquid Glass）的核心不是模糊，而是： ① 一块固定的玻璃底；② 一颗弹簧驱动的选中胶囊，移动时像液滴一样拖拽； ③ 按下时胶囊放大\"抬升成透镜\"，松开回弹。本控件把这三件事做成 WPF 版。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ItemsControl ItemsSource=\"{Binding NavItems}\"&gt;\n&lt;ItemsControl.ItemsPanel&gt;\n&lt;ItemsPanelTemplate&gt;\n&lt;ui:KxLiquidGlassBar ContentInset=\"9,7\" ItemSpacing=\"4\"\nGlassFill=\"{DynamicResource Brush.GlassBgStrong}\"\nGlassStroke=\"{DynamicResource Brush.GlassLine}\"\nActiveFill=\"{DynamicResource Brush.NavActive}\"\nActiveRim=\"{DynamicResource Brush.GlassHi}\"/&gt;\n&lt;/ItemsPanelTemplate&gt;\n&lt;/ItemsControl.ItemsPanel&gt;\n&lt;ItemsControl.ItemTemplate&gt;\n&lt;DataTemplate&gt;\n&lt;ui:KxNavButton IsActive=\"{Binding IsActive}\"\nui:KxLiquidGlassBar.IsActive=\"{Binding IsActive}\"\nActiveBackground=\"Transparent\"&gt;...&lt;/ui:KxNavButton&gt;\n&lt;/DataTemplate&gt;\n&lt;/ItemsControl.ItemTemplate&gt;\n&lt;/ItemsControl&gt;",
+      "props": [
+        "IsActive",
+        "GlassFill",
+        "GlassStroke",
+        "ActiveFill",
+        "ActiveRim",
+        "ContentInset",
+        "ItemSpacing",
+        "LiftScale",
+        "AnimationsEnabled",
+        "FrostSource",
+        "FrostSettings",
+        "FrostOpacity",
+        "RingBrush",
+        "ShadowBrush",
+        "FrostBackdrop"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊。",
+      "aliases": [
+        "玻璃导航条",
+        "底部导航",
+        "侧边导航",
+        "glass bar",
+        "dock"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "name": "KxNavButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxNavButton.cs",
+      "line": 54,
+      "purpose": "把\"导航项\"这件小事收成一个按钮：胶囊底（KxCapsuleBorder 自动半高）+ 悬停淡底 + 选中实底 + 选中加粗，内容由调用方放（图标 + 文字 + 角标）。 选中态不再靠 <c>Tag=\"True\"</c> 这种约定，而是明确的 <see cref=\"IsActive\"/>。",
+      "why": "底部悬浮 Dock 的导航项原来是宿主里一份手写 ControlTemplate： · 选中态用 <c>Tag=\"True\"</c> 传，语义靠约定，换个项目就忘； · 悬停/选中的颜色全写死宿主主题键（Brush.PrimaryDim / Brush.PrimaryGrad）， 别的项目想复用只能整段抄走再改键名； · 模板里塞了 Tag 触发器，选中态与悬停态同时命中时谁覆盖谁取决于触发器顺序， 想加\"当前页禁用悬停\"之类的规则无处下手。 本控件把状态收敛成 3 个依赖属性（IsActive / Hover* / Active*）， 颜色全部由调用方注入，库内零主题键依赖。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<!-- 最省事：只给 IsActive，颜色用 Foreground 自动派生（悬停 10% / 选中 16%） -->\n<ui:KxNavButton IsActive=\"{Binding IsActive}\" Command=\"{Binding NavigateCommand}\"\nCommandParameter=\"{Binding Key}\">\n<StackPanel Orientation=\"Horizontal\">\n<TextBlock Text=\"{Binding Icon}\" Margin=\"0,0,7,0\"/>\n<TextBlock Text=\"{Binding Label}\"/>\n</StackPanel>\n</ui:KxNavButton>\n<!-- 要品牌色：显式给四个 Brush（通常来自宿主主题键） -->\n<ui:KxNavButton IsActive=\"{Binding IsActive}\"\nHoverBackground=\"{DynamicResource Brush.PrimaryDim}\"\nHoverForeground=\"{DynamicResource Brush.Fg}\"\nActiveBackground=\"{DynamicResource Brush.PrimaryGrad}\"\nActiveForeground=\"{DynamicResource Brush.OnPrimary}\"/>",
+      "props": [
+        "IsActive",
+        "HoverBackground",
+        "HoverForeground",
+        "ActiveBackground",
+        "ActiveForeground",
+        "ActiveFontWeight"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "命令式导航按钮，IsActive 表达选中态（胶囊底自动半圆）。",
+      "aliases": [
+        "导航按钮",
+        "侧栏项",
+        "菜单项",
+        "nav",
+        "选中态导航"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "name": "KxPairPhoneButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxPairPhoneButton.cs",
+      "line": 31,
+      "purpose": "一个语义固定的手机配对按钮：26px 圆形图标钮（外壳与悬停/按压/涟漪动效继承 <see cref=\"KxIconButton\"/>），图标是手机轮廓，点击时左右摇摆（\"唤醒 / 呼叫\"语义）。",
+      "why": "这个按钮的几何是一段手写的手机轮廓路径（圆角机身 + Home 条）， 符号字体里没有完全一致的版本（📱 是彩色 emoji、MDL2 的手机线条比例不对）。 每个项目重画一次既费时又不一致，索性连路径一起下沉。 宿主只需要给 Command： <code> &lt;views:KxPairPhoneButton Command=\"{Binding ShowPairQrCommand}\"/&gt; </code>",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏手机配对按钮：图标摇摆提醒。",
+      "aliases": [
+        "手机配对",
+        "扫码配对",
+        "pair phone",
+        "二维码"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxRadiusAudit",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxRadiusAudit.cs",
+      "line": 52,
+      "purpose": "从指定根元素出发遍历**可视树（含 ControlTemplate 内部展开的元素）**， 对每个 <see cref=\"Border\"/> 检查它的 <c>CornerRadius</c> 是否超过 <c>min(ActualWidth, ActualHeight) / 2</c>。超了就意味着 WPF 会把横/纵半径分别钳制， 端头从\"正圆半圆\"退化成\"椭圆急收弧\"——正是用户嘴里\"圆角太尖/发扁\"的样子。 命中时输出一条可直接定位的报告（尺寸、四角值、上限、模板父类型、Name）， 返回命中数量；可选用 <c>failFast</c> 直接抛异常，接进宿主自检/单元测试。",
+      "why": "靠注释和口头纪律拦不住：HJVision（2026-10-30）、AIris（V0.1.12）、 Sinan（2026-11-24）三家宿主先后在同一处栽倒，全部是\"设计稿 CSS 写 99，XAML 照抄 99\"。 人眼在 1440×900 的 1x 截图上分辨不出 1–2px 的弧线差异，问题往往上线后才被用户看出。 把判据做成可执行代码，才能在开发期（甚至 CI）稳定拦住。",
+      "example": "① 开发期自检（推荐，Debug 构建）：\n<code>\n// 主窗 ContentRendered / Loaded 之后调用（此时布局已完成，ActualWidth/Height 有效）\n#if DEBUG\nKxRadiusAudit.Scan(Application.Current.MainWindow);\n#endif\n</code>\n默认输出到 <see cref=\"Debug.WriteLine(string)\"/>，用 DebugView / VS 输出窗口看。\n② CI / 单元测试断言零命中：\n<code>\nAssert.Equal(0, KxRadiusAudit.Scan(window, _ => { }, failFast: false));\n</code>",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "遍历可视树检查圆角是否超出容器（开发期自检工具）。",
+      "aliases": [
+        "圆角自检",
+        "圆角扫描",
+        "radius audit",
+        "检查圆角"
+      ],
+      "not_for": "",
+      "category": "底层"
+    },
+    {
+      "name": "KxRefreshButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxRefreshButton.cs",
+      "line": 35,
+      "purpose": "一个语义固定的刷新按钮：26px 圆形图标钮（外壳与悬停/按压/涟漪动效继承 <see cref=\"KxIconButton\"/>），图标是顺时针箭头，点击时图标干净地转一圈。",
+      "why": "刷新是每个宿主都有的按钮，但每个项目都要手抄一遍： 24 网格路径 + ClickMotion=\"Spin\" + ToolTip + 无障碍名。 抄错一个就出现\"点下去什么也没发生\"（图标没动效，用户以为没响应）。 本控件把这些固定成一个类，宿主只需要给 Command： <code> &lt;views:KxRefreshButton Command=\"{Binding RefreshCommand}\"/&gt; </code>",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏刷新按钮：图标转一圈，只绑 Command。",
+      "aliases": [
+        "刷新按钮",
+        "重新加载",
+        "refresh"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxRoundedClip",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxRoundedClip.cs",
+      "line": 26,
+      "purpose": "KxRoundedClip —— 给任意 FrameworkElement 挂\"圆角矩形裁剪\"的附加属性【V2.3.1】",
+      "why": "",
+      "example": "",
+      "props": [
+        "Radius"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "附加属性：给任意元素的子内容加圆角裁剪（Border 的 CornerRadius 不裁子元素）。",
+      "aliases": [
+        "圆角裁剪",
+        "裁剪",
+        "子元素圆角",
+        "clip",
+        "卡片内容圆角"
+      ],
+      "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxScreenFit",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxScreenFit.cs",
+      "line": 54,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "窗口按屏幕工作区等比缩放（小屏适配），内容 LayoutTransform、标题条不缩。",
+      "aliases": [
+        "屏幕适配",
+        "小屏适配",
+        "窗口缩放",
+        "DPI",
+        "分辨率适配"
+      ],
+      "not_for": "",
+      "category": "布局"
+    },
+    {
+      "name": "KxSettingsButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxSettingsButton.cs",
+      "line": 50,
+      "purpose": "一个语义固定的设置按钮：32px 圆形图标钮（外壳与悬停/按压/涟漪动效继承 <see cref=\"KxIconButton\"/>），图标是**字体齿轮字形**（Segoe MDL2 Assets 的 E713，Windows 系统设置同款：粗环 + 8 枚宽方齿 + 中心点，16px），点击时 齿轮顺时针转一圈（<see cref=\"KxIconMotion.Spin\"/> = \"打开设置面板\"的语义）， 鼠标悬停时齿轮预转一个齿距（45°）、离开转回（\"机械咬合\"手感，V1.14.1 新增）。",
+      "why": "26~34px 的小图标里，手工矢量齿轮的齿形/环厚很难做得自然；用户给了一张 Windows 设置齿轮的样式图，明确要求\"用这个样式\"——即 MDL2 的 E713 字形 （宽方齿、粗环），此前用 U+2699（Segoe UI Symbol）的齿太细、环太薄， 小尺寸下像太阳。本控件按该字形沉淀：32px 壳、16px 字、Segoe MDL2 Assets （显式指定，私有区码位不能靠字体回退）。 早先\"字体没法绕中心旋转\"的结论只适用于与线性图标族混用；本控件走 Content 模式，TextBlock 就在模板的 PART_Glyph 层内，旋转由同一套动效引擎驱动。",
+      "example": "<code>\n&lt;views:KxSettingsButton Click=\"OnSettingsClick\"/&gt;\n</code>\n配色由宿主主题决定（<see cref=\"KxIconButton.Foreground\"/>\n<see cref=\"KxIconButton.HoverForeground\"/> 等），库只给中性默认值。",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。",
+      "aliases": [
+        "设置按钮",
+        "齿轮按钮",
+        "配置入口",
+        "settings"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxShellDefaults",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShellDefaults.cs",
+      "line": 33,
+      "purpose": "承载\"随宿主走、不随主题变\"的壳参数缺省值——两个宿主的口径差异里， 有一类是\"视觉常量\"（投影留白宽度、要不要内容 Clip、隐式样式注入键表、默认字体）， 这类参数既不该写死在基类里（会绑死某一宿主口径），也不适合逐窗声明（51 窗重复）， 更不能放进主题键板（它们不随主题换值）——所以收进这个静态配置类： 宿主启动时（App.OnStartup 最前）设一次，之后所有弹窗自动生效。",
+      "why": "资源键放键板里要 Light/Dark 两套各抄一份，而这些参数 根本不随主题变；静态配置读一次落本地值，行为也更可测（单测直接断言配置）。 线程纪律：宿主 UI 线程启动期赋值一次，之后只读——不做并发防护（WPF App 常规）。 </summary>",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "随宿主走的壳参数缺省值（UseContentClip 弹窗四角全圆、ShadowMargin 投影留白）。",
+      "aliases": [
+        "壳参数",
+        "全局开关",
+        "内容圆角裁剪开关",
+        "shell defaults"
+      ],
+      "not_for": "",
+      "category": "底层"
+    },
+    {
+      "name": "KxShellInterop",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShellInterop.cs",
+      "line": 41,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。",
+      "aliases": [
+        "Win32 互操作",
+        "窗口句柄",
+        "shell interop"
+      ],
+      "not_for": "",
+      "category": "底层"
+    },
+    {
+      "name": "KxThemeSwitchButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxThemeSwitchButton.cs",
+      "line": 72,
+      "purpose": "一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref=\"KxIconButton\"/>）， 图标位做\"月亮 ↔ 太阳\"的单向链形变过渡： · 浅 → 深：线描月牙 →(注墨) 实心月牙 →(变圆) 满月 →(绽放) 太阳； · 深 → 浅：太阳 →(收光) 满月 →(变缺) 实心月牙 →(抽墨) 线描月牙。 两个方向都只走一条单向链，每一段的起点形状等于上一段终点，中途没有折返。",
+      "why": "主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先注墨还是先变圆、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是\"实心突然消失、只剩一根线\"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成\"月亮突然变太阳\"。 本控件把视觉、月相几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。",
+      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
+      "props": [
+        "IsDarkTheme"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。",
+      "aliases": [
+        "主题切换",
+        "深浅色切换",
+        "暗黑模式",
+        "换肤按钮",
+        "月亮太阳",
+        "theme toggle"
+      ],
+      "not_for": "普通 ToggleButton（用 KxSwitch）",
+      "category": "按钮"
+    },
+    {
+      "name": "KxToolGroup",
+      "base": "ItemsControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxToolGroup.cs",
+      "line": 38,
+      "purpose": "把一组小控件（典型是 2~5 个 <see cref=\"KxIconButton\"/>）装进一个玻璃胶囊： 统一背景、1px 边框、胶囊圆角、内边距和项间距，视觉上归成\"一个功能组\"， 而不是一排散落的圆钮。",
+      "why": "顶栏\"配对 / 刷新 / 主题\"三个按钮原本各自散放，右侧紧挨着窗口控制按钮（— ▢ ✕）， 用户会把它们误认成窗口按钮；三个按钮还要各自写 Margin 调间距。 本控件把\"边框 + 胶囊 + 间距\"收进一个 ItemsControl： · 只用其中一个按钮 → 直接 new <see cref=\"KxIconButton\"/>，不套组； · 三个一起用 → 把它们作为子项放进 KxToolGroup，外观由宿主给 Background/BorderBrush。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<ui:KxToolGroup Background=\"{DynamicResource Brush.PanelSoft}\"\nBorderBrush=\"{DynamicResource Brush.Border}\"\nBorderThickness=\"1\" Padding=\"2\" Spacing=\"1\">\n<ui:KxIconButton Icon=\"...\" ClickMotion=\"Wobble\"/>\n<ui:KxIconButton Icon=\"...\" ClickMotion=\"Spin\" ShowMotionArc=\"True\"/>\n<ui:KxIconButton ClickMotion=\"Flip\"> ... </ui:KxIconButton>\n</ui:KxToolGroup>",
+      "props": [
+        "Spacing"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "把 2~5 个小控件装进一个玻璃胶囊（统一底/边框/圆角）。",
+      "aliases": [
+        "工具组",
+        "图标组",
+        "玻璃胶囊",
+        "toolbar"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "name": "KxWaterRippleLayer",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxWaterRippleLayer.cs",
+      "line": 48,
+      "purpose": "全部由 <see cref=\"OnRender\"/> 自绘： ① 常驻水波：7 道波从 <see cref=\"OriginXRatio\"/>/<see cref=\"OriginYRatio\"/> 指定的原点 （默认右下角）持续向外扩散，半径从 0 长到覆盖全区域； ② 波光：每道波脊沿切线排一串细长反光条（18 条）+ 3 处柔光，连成断续游走的亮弧； ③ 水面反光：一条很淡的椭圆光带沿 Lissajous 轨迹缓慢漂移； ④ 点击浪花：水面部分（中心压痕 + 3 道衰减波列 + 沿脊光斑）在压扁空间里， 水花部分（主水锥 + 左右水翼 + 抛物线水珠）在屏幕空间立起来。",
+      "why": "· 等距纯色完整圆环 = 雷达/无线电波。真实水波的关键是**光**：波峰是一条柔和亮脊， 沿圆周明暗断续，越往外波长越长、能量越弱。 · 每道波用环形 <see cref=\"RadialGradientBrush\"/> 画横截面（透明→柔光→亮脊→余晖→透明）， 相对映射让环带宽度随半径等比放大。 · 亮脊不描边——描边出来的永远是\"线\"，实机上像指纹。改用\"光区 + 光斑簇\"打断完整圆环。",
+      "example": "放到背景 Grid 最底层，两个 Brush 由宿主用 DynamicResource 注入，\n主题切换自动重绘；控件 IsHitTestVisible=false，点击由父级有背景的元素转发：\n<code>\n&lt;Border Background=\"{DynamicResource Brush.BrandPanel}\"\nMouseLeftButtonDown=\"OnBrandAreaMouseDown\"&gt;\n&lt;Grid ClipToBounds=\"True\"&gt;\n&lt;ui:KxWaterRippleLayer x:Name=\"BrandRipples\"\nRingBrush=\"{DynamicResource Brush.PrimaryLine}\"\nSplashBrush=\"{DynamicResource Brush.Primary}\"/&gt;\n&lt;/Grid&gt;\n&lt;/Border&gt;\n...\nprivate void OnBrandAreaMouseDown(object sender, MouseButtonEventArgs e)\n=&gt; BrandRipples.Splash(e.GetPosition(BrandRipples));\n</code>",
+      "props": [
+        "RingBrush",
+        "SplashBrush",
+        "OriginXRatio",
+        "OriginYRatio",
+        "Perspective",
+        "Intensity"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "自绘水波背景装饰层（常驻波+点击波）。",
+      "aliases": [
+        "水波纹",
+        "背景动画",
+        "ripple",
+        "装饰动效"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "KxWpfFrost",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxWpfFrost.cs",
+      "line": 66,
+      "purpose": "WPF 侧毛玻璃背景工具（V2.6.0）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "WPF 侧毛玻璃背景工具。",
+      "aliases": [
+        "毛玻璃",
+        "模糊",
+        "亚克力",
+        "frost",
+        "blur"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "MoonPhaseGlyph",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/MoonPhaseGlyph.cs",
+      "line": 46,
+      "purpose": "在图标位按设计稿 24 单位坐标系画一个月牙： 外圆 R9（圆心 12,12）、咬洞圆 R7；Phase=1 时咬洞圆心错位到 (15.37,8.63)（右上 45°）， 与外圆做布尔差集得到月牙——轮廓与设计稿线描月亮 （<c>M21,12.79 A9,9 0 1 1 11.21,3 A7,7 0 0 0 21,12.79 Z</c>）逐点重合。 Phase=0 时咬洞圆完全移出，得到满月。",
+      "why": "原先静态线描月亮是 XAML 里的 Path、动画月相是另一个控件：两套月牙形状有细微差异， \"实心 ↔ 空心\"靠两个图形交叉淡入淡出，填充面积与描边面积差一个数量级，看起来就是 \"实心突然消失、只剩一根线\"。现在两者同源——同一几何同时绘制填充与描边， 空心化/注墨只是同一轮廓的墨量渐变（FillOpacity 与 StrokeOpacity 此消彼长）， 形状全程不动，不可能再跳。",
+      "example": "<code>\n&lt;views:MoonPhaseGlyph x:Name=\"MoonPhase\" Width=\"14\" Height=\"14\"\nFill=\"...\" Stroke=\"...\" StrokeThickness=\"2.2\"\nPhase=\"1\" FillOpacity=\"0\" StrokeOpacity=\"1\"/&gt;\n</code>\n静态 = Phase=1 + FillOpacity=0 + StrokeOpacity=1（线描月牙）；\n动画 = <see cref=\"PlayPhaseAsync\"/> 驱动\"圆 ↔ 缺\"，<see cref=\"PlayInkAsync\"/> 驱动\"实心 ↔ 空心\"。\n通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它。",
+      "props": [
+        "Phase",
+        "Fill",
+        "Stroke",
+        "StrokeThickness",
+        "FillOpacity",
+        "StrokeOpacity"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "设计稿 24 单位坐标系的月牙图形（主题按钮内部件，一般不当独立控件用）。",
+      "aliases": [
+        "月牙",
+        "月亮图形",
+        "月相",
+        "moon"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "NumericUpDownLite",
+      "base": "TextBox",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/NumericUpDownLite.cs",
+      "line": 28,
+      "purpose": "轻量数字微调框（WinForms NumericUpDown 的 WPF 替身；V2.1.0 自宿主 HJVision-WPF 迁入，语义零改动）",
+      "why": "WPF 内置没有 NumericUpDown；WindowsFormsHost 塞 WinForms 控件会引入空域限制（弹出层/主题跟随都会踩坑），一个 TextBox+两钮的小组合更轻。 范围钳制与 WinForms 同语义：键入越界=钳回边界，箭头/滚轮步进 1。",
+      "example": "",
+      "props": [
+        "Value",
+        "Min",
+        "Max"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "轻量数字微调框（WinForms NumericUpDown 的 WPF 替身）。",
+      "aliases": [
+        "数字微调",
+        "数字框",
+        "上下箭头",
+        "numeric",
+        "spinner",
+        "步进"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "PasswordInput",
+      "base": "UserControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/PasswordInput.cs",
+      "line": 28,
+      "purpose": "密码输入控件（内嵌眼睛控件；V2.1.0 自宿主 HJVision-WPF 迁入，语义零改动）",
+      "why": "设计稿里眼睛恒为 👁；且 🚫 是\"禁止\"符号、 语义并不等于\"隐藏密码\"，各平台字形还不一样。三保险： ①tooltip 说清动作（点击显示密码明文 / 点击隐藏密码明文）； ②眼睛图标形态随状态（隐藏=空心瞳孔+斜线，明文=实心瞳孔——对位原版 EyeIcon）； ③眼睛钮颜色随状态（隐藏=弱色 Brush.Shell.FgDim，明文=主色 Brush.Shell.Primary）； ④框内内容本身（圆点 vs 明文）就是最直观的状态反馈。",
+      "example": "",
+      "props": [
+        "Password",
+        "Placeholder",
+        "IsShown"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "密码输入控件，内嵌眼睛图标可切换明文。",
+      "aliases": [
+        "密码输入",
+        "密码框带眼睛",
+        "password",
+        "切换明文"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "TitleBar",
+      "base": "UserControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/TitleBar.cs",
+      "line": 53,
+      "purpose": "圆角自绘窗的标题条：品牌渐变底（Brush.HeaderGrad）+ 底边线 （Brush.TopbarBorder）+ 顶部圆角（Fn.ShellRadiusTop，最大化归零）+ 图标胶囊（可选）+ 标题文本（自动绑宿主 Window.Title）+ 副题（可选）+ —/▢/× 系统三钮（可配置显隐）。行为四件事收拢在本控件： 空白拖动 / — 最小化 / ▢ 最大化还原切换 / × 优先 CloseCommand 否则关窗。",
+      "why": "",
+      "example": "",
+      "props": [
+        "ShowMinButton",
+        "ShowMaxButton",
+        "IsMaxButtonEnabled",
+        "CloseCommand",
+        "TitleBackground",
+        "Subtitle",
+        "TitleIcon",
+        "TitleIconChar"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "圆角自绘窗的标题条：品牌渐变底+图标+主副标题+三系统钮。",
+      "aliases": [
+        "标题栏",
+        "标题条",
+        "title bar",
+        "拖拽区"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxCalendarGrid",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxCalendarGrid.cs",
+      "line": 44,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "日历网格（月份标题+切月+星期表头+42 日格），日期选择器内部件，也可单独用。",
+      "aliases": [
+        "日历",
+        "月历",
+        "日期网格",
+        "calendar"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxClockDial",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxClockDial.cs",
+      "line": 39,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "时钟表盘：单环 1~12+60 刻度+长短双针，拖动改时间。",
+      "aliases": [
+        "表盘",
+        "时钟",
+        "时间盘",
+        "clock dial"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxCloseButton",
+      "base": "Label",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxCloseButton.cs",
+      "line": 43,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "自绘关闭按钮（✕，悬停变红）。",
+      "aliases": [
+        "关闭按钮",
+        "叉号",
+        "close"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxDateTimePicker",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDateTimePicker.cs",
+      "line": 52,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "日期+时钟一体选择框：点整个输入框弹下拉卡片，左日历右表盘，选择即生效。",
+      "aliases": [
+        "日期选择",
+        "时间选择",
+        "日期时间",
+        "选时间",
+        "选择时间",
+        "时间输入框",
+        "日历",
+        "时钟",
+        "datetime",
+        "datepicker",
+        "筛选时间",
+        "时间范围"
+      ],
+      "not_for": "只要年份/月份（用下拉）；时间区间放两个实例",
+      "category": "输入"
+    },
+    {
+      "name": "KxDialogChrome",
+      "base": "IDisposable",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDialogChrome.cs",
+      "line": 64,
+      "purpose": "挂件式弹窗外壳：给任意   加圆角 + 渐变标题条 + 系统钮， 不改继承链",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "挂件式弹窗外壳：不改继承链，给任意窗体加圆角+渐变标题条+系统钮。",
+      "aliases": [
+        "弹窗外壳挂件",
+        "给现有窗体加圆角标题",
+        "dialog chrome"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxDropDownRound",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDropDownRound.cs",
+      "line": 55,
+      "purpose": "ToolStripDropDown 圆角外壳工具（窗口 Region 裁剪 + 内容面板 AA 描边）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "ToolStripDropDown 圆角外壳（Region 裁剪+内缩描边）。",
+      "aliases": [
+        "下拉圆角外壳",
+        "ToolStripDropDown 圆角",
+        "dropdown round"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxDropList",
+      "base": "IDisposable",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDropList.cs",
+      "line": 48,
+      "purpose": "自绘圆角下拉列表（圆角底 + 圆角描边 + 全自绘行）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "自绘圆角下拉列表（圆角底+描边+全自绘行）。",
+      "aliases": [
+        "下拉列表",
+        "选择列表",
+        "drop list",
+        "下拉菜单"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxFrostOptions",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrost.cs",
+      "line": 73,
+      "purpose": "WinForms 侧毛玻璃参数（V1.7.0）：在共享内核 之上保留   友好入口，方便 WinForms 宿主沿用原有写法",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 毛玻璃参数（模糊半径/着色等友好入口）。",
+      "aliases": [
+        "毛玻璃参数",
+        "模糊参数",
+        "frost options"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "KxFrost",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrost.cs",
+      "line": 173,
+      "purpose": "WinForms 侧毛玻璃背景工具（V1.7.0）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 侧毛玻璃参数与底层实现。",
+      "aliases": [
+        "毛玻璃参数",
+        "毛玻璃底层",
+        "frost"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "KxFrostDialog",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrostDialog.cs",
+      "line": 89,
+      "purpose": "给既有   弹窗套\"全屏毛玻璃背景遮罩\"的静态助手（V1.8.0）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "给既有弹窗套全屏毛玻璃背景遮罩的静态助手。",
+      "aliases": [
+        "弹窗毛玻璃遮罩",
+        "毛玻璃背景",
+        "frost dialog"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxFrostForm",
+      "base": "Form",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrostForm.cs",
+      "line": 144,
+      "purpose": "全屏毛玻璃遮罩弹窗基类（V1.8.0；V1.8.1 支持实时刷新；V1.8.2 默认按需刷新）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 全屏毛玻璃遮罩窗体（可实时刷新）。",
+      "aliases": [
+        "毛玻璃窗体",
+        "毛玻璃弹窗",
+        "frost form",
+        "模糊背景窗"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxGroupCard",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxGroupCard.cs",
+      "line": 45,
+      "purpose": "带悬浮胶囊标题的分组卡片",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "带悬浮胶囊标题的分组卡片，替代系统 GroupBox。",
+      "aliases": [
+        "分组卡片",
+        "组框",
+        "标题卡",
+        "group box",
+        "card"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "name": "KxIconButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxIconButton.cs",
+      "line": 123,
+      "purpose": "自绘圆形图标按钮（WinForms 侧，对标 WPF  KxIconButton ）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "圆形图标按钮（26px），自带悬停柔光/按压回弹/点击涟漪，ClickMotion 选动效。",
+      "aliases": [
+        "图标按钮",
+        "圆形按钮",
+        "小按钮",
+        "icon button",
+        "动效按钮",
+        "圆形入口"
+      ],
+      "not_for": "带文字的主/次按钮（用 KxPrimaryButton 等样式键）",
+      "category": "按钮"
+    },
+    {
+      "name": "KxIconPaths",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxIconGlyph.cs",
+      "line": 84,
+      "purpose": "图标路径工厂：把   转成可绘制的",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 内置线性图标（24×24 网格，描边风格），避免字体缺字变豆腐块。",
+      "aliases": [
+        "内置图标",
+        "线性图标",
+        "图标集",
+        "icon paths",
+        "24网格图标"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "KxPillApplierOptions",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillApplier.cs",
+      "line": 37,
+      "purpose": "圆角应用参数",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "圆角应用参数（配合 KxPillApplier）。",
+      "aliases": [
+        "圆角参数",
+        "批量圆角配置",
+        "pill options"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxPillApplier",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillApplier.cs",
+      "line": 88,
+      "purpose": "圆角/胶囊批量应用器（静态工具类）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 圆角/胶囊批量应用器（静态工具类，给已有控件套圆角）。",
+      "aliases": [
+        "批量圆角",
+        "给原生控件套圆角",
+        "圆角应用器",
+        "pill applier"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxPillButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillButton.cs",
+      "line": 123,
+      "purpose": "自绘胶囊按钮（WinForms 侧）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘胶囊/圆角按钮，Variant 语义档（Ok/Danger/Warn/Ghost），抗锯齿边缘。",
+      "aliases": [
+        "胶囊按钮",
+        "圆角按钮",
+        "自绘按钮",
+        "pill button",
+        "语义按钮"
+      ],
+      "not_for": "需要系统原生 Button 渲染的场景",
+      "category": "按钮"
+    },
+    {
+      "name": "KxPillComboBox",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillComboBox.cs",
+      "line": 57,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角下拉框（外壳自绘+内嵌隐藏 ComboBox 管数据与事件）。",
+      "aliases": [
+        "圆角下拉",
+        "下拉框",
+        "combo",
+        "选择框",
+        "枚举选择"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxPillDisplay",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillDisplay.cs",
+      "line": 40,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角/胶囊只读展示框（显示文本，不可编辑）。",
+      "aliases": [
+        "只读展示框",
+        "圆角只读框",
+        "display box"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxPillInput",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillInput.cs",
+      "line": 62,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角输入框（系统 TextBox 边框无法裁圆角）。",
+      "aliases": [
+        "圆角输入框",
+        "自绘输入框",
+        "pill input",
+        "文本框"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxPillInputConverter",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillInputConverter.cs",
+      "line": 62,
+      "purpose": "运行时输入框圆角化（给原生 TextBox 套自绘圆角外壳）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "运行时给原生 TextBox 套自绘圆角外壳。",
+      "aliases": [
+        "输入框圆角化",
+        "运行时套圆角",
+        "pill converter"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxPillLabel",
+      "base": "Label",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillLabel.cs",
+      "line": 34,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角/胶囊色块标签（继承 Label，属性与原生一致）。",
+      "aliases": [
+        "胶囊标签",
+        "色块标签",
+        "圆角标签",
+        "pill label"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "name": "KxPillPanel",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillPanel.cs",
+      "line": 48,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角/胶囊面板（纯色块+可选文字+可选描边）。",
+      "aliases": [
+        "圆角面板",
+        "色块面板",
+        "pill panel"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "name": "KxRoundForm",
+      "base": "Form",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxRoundForm.cs",
+      "line": 50,
+      "purpose": "圆角弹窗基类（FormBorderStyle=None + Region 圆角 + 自绘标题栏）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 圆角弹窗基类（Region 圆角 + 自绘标题栏）。",
+      "aliases": [
+        "圆角窗体",
+        "圆角弹窗基类",
+        "无边框窗",
+        "round form"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxRoundPath",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxRoundPath.cs",
+      "line": 57,
+      "purpose": "圆角/胶囊路径构建（WinForms 侧唯一事实源）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 圆角/胶囊路径构建（唯一事实源）。",
+      "aliases": [
+        "圆角路径",
+        "胶囊路径",
+        "GraphicsPath",
+        "round path"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxSettingsButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxSettingsButton.cs",
+      "line": 57,
+      "purpose": "\"打开设置\"齿轮图标按钮（开箱即用，WinForms 侧）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。",
+      "aliases": [
+        "设置按钮",
+        "齿轮按钮",
+        "配置入口",
+        "settings"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxStatusPill",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxStatusPill.cs",
+      "line": 45,
+      "purpose": "语义状态胶囊（圆点 + 文字，自动量宽）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 语义状态胶囊（圆点+文字，自动量宽）。",
+      "aliases": [
+        "状态胶囊",
+        "状态标签",
+        "status pill",
+        "徽标",
+        "运行状态"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "name": "KxThemeTokens",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxThemeTokens.cs",
+      "line": 147,
+      "purpose": "双栈语义色板 Token 层（静态类；线程纪律：UI 线程读写，Changed 事件在 SetIsDark 调用线程触发——WinForms 控件收到后自行 Invoke 到 UI 线程）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 语义色键枚举（与 WPF 键板语义一一对应）。",
+      "aliases": [
+        "语义色键",
+        "主题色枚举",
+        "theme tokens",
+        "配色键"
+      ],
+      "not_for": "",
+      "category": "主题"
+    },
+    {
+      "name": "KxTitleBar",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxTitleBar.cs",
+      "line": 91,
+      "purpose": "通用标题栏控件（V1.9.0）：0° 品牌渐变 + 图标 + 主/副标题 + 可选系统钮",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 通用标题栏控件：品牌渐变+图标+主副标题+可选系统钮。",
+      "aliases": [
+        "标题栏",
+        "自绘标题条",
+        "标题栏控件",
+        "title bar"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxTitleGlyph",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxTitleGlyph.cs",
+      "line": 77,
+      "purpose": "标题栏图标字形族（GDI+ 手绘，18×18 设计基准）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "标题栏图标字形档位（决定标题左侧画什么）。",
+      "aliases": [
+        "标题图标",
+        "窗口图标字形",
+        "title glyph"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "KxTopCornerRegion",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxTopCornerRegion.cs",
+      "line": 34,
+      "purpose": "\"顶部两角圆\"Region 构建器（弹窗标题栏专用）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "顶部两角圆的 Region 构建器（弹窗标题栏专用）。",
+      "aliases": [
+        "顶部两角圆",
+        "Region 圆角",
+        "top corner region"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "ShellDialogForm",
+      "base": "Form",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/ShellDialogForm.cs",
+      "line": 42,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 弹窗外壳基类（圆角+标题栏+阴影），宿主弹窗继承它。",
+      "aliases": [
+        "弹窗外壳",
+        "对话框基类",
+        "dialog shell",
+        "模态窗"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    }
+  ],
+  "keys": [
+    {
+      "key": "Fx.WinShadow",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/ChromeStyles.xaml"
+    },
+    {
+      "key": "WinTitleBar",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ChromeStyles.xaml"
+    },
+    {
+      "key": "WinTitleText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ChromeStyles.xaml"
+    },
+    {
+      "key": "WinTitleClose",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ChromeStyles.xaml"
+    },
+    {
+      "key": "WinSysBtn",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ChromeStyles.xaml"
+    },
+    {
+      "key": "WinSysClose",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ChromeStyles.xaml"
+    },
+    {
+      "key": "Brush.HeaderGrad",
+      "target": "LinearGradientBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.TopbarBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.TopbarFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.GhostBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.GhostBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.GhostFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.GhostHoverBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.GhostBorderHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.GhostPressedBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.PrimaryGhostBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.PrimaryGhostBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.PrimaryGhostFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.WinBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.Border",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.CardBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.CloseHoverBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.ButtonBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.ButtonHoverBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.ButtonHoverBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.ButtonPressedBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.FgStrong",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.FgMid",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.Accent",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.AccentBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.OnAccent",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.AccentHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.AccentPressed",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.Danger",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.DangerBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.DangerHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.DangerPressed",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.Success",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.SuccessBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.SuccessHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.SuccessPressed",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Fresh.InputBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.Fg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.FgDim",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.PanelBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.Panel2Bg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.Border",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.InputBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.Primary",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.PrimaryGrad",
+      "target": "LinearGradientBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.PrimaryHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.PrimaryRing",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.RingBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.HoverBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.OnPrimary",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fx.ShellPrimaryGlow",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fx.ShellPrimaryGlowHover",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.OkGrad",
+      "target": "LinearGradientBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.OkGradHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.OkFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.OkRing",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.DimOkBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.DimWarnBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.DimNgBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.DimPriBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.NgFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.StatusWarnFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.WarnFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.WarnRing",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.GridHeaderBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.GridEmptyBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.GridSelBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.GridLine",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.GridRowAltBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.RowHoverBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.RowSelectBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.MenuHoverBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.SwitchOffBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.SysBtnHover",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.SysBtnDisabled",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.StageBg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.StageGridLine",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.StageScan",
+      "target": "LinearGradientBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fn.ShellRadius",
+      "target": "CornerRadius",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fn.ShellRadiusTop",
+      "target": "CornerRadius",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fn.ShellRadiusBottom",
+      "target": "CornerRadius",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fn.ShellMenuRadius",
+      "target": "CornerRadius",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fn.ShellTitleFontWeight",
+      "target": "FontWeight",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fx.ShellMenuShadow",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeTrack",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeTrackBorder",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeTrackOn",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeKnob",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeKnobOn",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeMoonFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Brush.Shell.ThemeSunFg",
+      "target": "SolidColorBrush",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fx.ShellThemeTrackShadow",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fx.ShellThemeKnobShadow",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fn.ShellCardRadius",
+      "target": "CornerRadius",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "Fx.ShellCardShadow",
+      "target": "DropShadowEffect",
+      "kind": "style",
+      "file": "WPF/Themes/DefaultDark.xaml"
+    },
+    {
+      "key": "GhostButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "PrimaryGhostButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshPrimaryButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshDangerButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshSuccessButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshInput",
+      "target": "TextBox",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshPwdInput",
+      "target": "PasswordBox",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshCombo",
+      "target": "ComboBox",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "FreshComboItem",
+      "target": "ComboBoxItem",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml"
+    },
+    {
+      "key": "CapsuleRadiusConverter",
+      "target": "conv:CapsuleRadiusConverter",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxPrimaryButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxOkButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxSecondaryButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDangerButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxWarnButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxSuccessButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "StatusChip",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "StatusChipText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxChip",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxChipText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxTitleCloseButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxTitleMinButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxTitleMaxButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxTextBox",
+      "target": "TextBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxPasswordBox",
+      "target": "PasswordBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDatePicker",
+      "target": "DatePicker",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxComboBox",
+      "target": "ComboBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxSwitch",
+      "target": "ToggleButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "BrandTabControl",
+      "target": "TabControl",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "BrandTabItem",
+      "target": "TabItem",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "BrandGridHeader",
+      "target": "DataGridColumnHeader",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "BrandGridCell",
+      "target": "DataGridCell",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "BrandGridRow",
+      "target": "DataGridRow",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "WinContextMenu",
+      "target": "ContextMenu",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "WinMenuItem",
+      "target": "MenuItem",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "WinMenuItemSub",
+      "target": "MenuItem",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "WinMenuSeparator",
+      "target": "Separator",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxCheckBox",
+      "target": "CheckBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxRadioButton",
+      "target": "RadioButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxGridCheckBox",
+      "target": "CheckBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxGroupBoxImplicit",
+      "target": "GroupBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "ChromeDialogRootBorder",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "ChromeDialogHeadBorder",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "FormLabel118",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "FormLabel86",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "RequiredMark",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "HintText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "HintWarnText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "SectionTitle",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KpiCard",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KpiLabel",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KpiValue",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KpiSub",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "StatusDotPulse",
+      "target": "Storyboard",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDialogButtonImplicit",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDialogComboImplicit",
+      "target": "ComboBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDialogTextBoxImplicit",
+      "target": "TextBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDialogPasswordImplicit",
+      "target": "PasswordBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDialogGridImplicit",
+      "target": "DataGrid",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxDialogListImplicit",
+      "target": "ListBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxThemeSwitch",
+      "target": "ToggleButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxShiftTab",
+      "target": "ToggleButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxLangButton",
+      "target": "RadioButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxCard",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxIconBox",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxTopBar",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxInfoBox",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxStatusDot",
+      "target": "Ellipse",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxRingBg",
+      "target": "Ellipse",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxRingValue",
+      "target": "Ellipse",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    },
+    {
+      "key": "KxSlimScrollBar",
+      "target": "ScrollBar",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml"
+    }
+  ],
+  "version": "2.10.1",
+  "searchable": [
+    {
+      "name": "ChromeBorderlessWindow",
+      "base": "Window",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/ChromeBorderlessWindow.cs",
+      "line": 76,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [
+        "CaptionHeight",
+        "ResizeBorderThickness",
+        "CornerRadius",
+        "FixMaximizedToWorkArea"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。",
+      "aliases": [
+        "无边框主窗",
+        "主窗口",
+        "自绘标题栏",
+        "borderless",
+        "定制窗体"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "ChromeDialogWindow",
+      "base": "Window",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/ChromeDialogWindow.cs",
+      "line": 89,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [
+        "CaptionHeight",
+        "ShowTitleBar",
+        "Resizeable",
+        "ResizeBorderThickness",
+        "ShowMinButton",
+        "ShowMaxButton",
+        "IsMaxButtonEnabled",
+        "CloseCommand",
+        "Subtitle",
+        "TitleIconChar",
+        "TitleIcon",
+        "TitleBackground",
+        "CancelCommand",
+        "UseLayeredTransparency",
+        "FixMaximizedToWorkArea"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "WPF 圆角弹窗基类：标题栏+三系统钮+阴影留白+内容圆角裁剪，XAML 根换标签即可。",
+      "aliases": [
+        "弹窗",
+        "对话框",
+        "模态窗",
+        "圆角弹窗",
+        "dialog",
+        "modal"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "EyeIconView",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/EyeIconView.cs",
+      "line": 23,
+      "purpose": "密码框内嵌\"眼睛\"矢量图标（V2.1.0 自宿主 HJVision-WPF 迁入；对标原版 mFormLicenseView.EyeIcon 自绘控件的两态语言）",
+      "why": "原版实测 + 宿主目检： ①emoji 字形随系统字体 fallback 波动，小尺寸按钮里常被裁/显示不全； ②宿主铁律禁 emoji 当图标。矢量线条在任意 DPI/字体环境都有保障。",
+      "example": "",
+      "props": [
+        "Shown",
+        "GlyphBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "密码框内嵌的眼睛矢量图标（显示/隐藏两态）。",
+      "aliases": [
+        "眼睛图标",
+        "密码可见",
+        "eye icon"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "FormField",
+      "base": "ContentControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/FormField.cs",
+      "line": 22,
+      "purpose": "表单字段行（标签 + 右侧输入控件容器）——全局复用控件（V2.1.0 自宿主 HJVision-WPF 迁入，语义零改动；隐式模板在 Themes/ShellStyles.xaml）",
+      "why": "49 个窗体里有两百多处「86px 右对齐标签 + 输入控件」的栅格块， 写法完全同构，每处都把同一套样板抄一遍：栅格两列 + FormLabel86 标签 + 输入控件 Height=30 + 同一个 ToolTip 抄两份。样板重复 = 外观不统一 + 维护 成本线性增长，所以收进控件：一行一个字段。",
+      "example": "&lt;ui:FormField Label=\"工作模式：\" ToolTip=\"IO经PLC=…\"&gt;\n&lt;ComboBox ItemsSource=\"{Binding ModeOptions}\" Style=\"{StaticResource KxComboBox}\"/&gt;\n&lt;/ui:FormField&gt;\n标签宽默认 86（与 FormLabel86 同口径）；需要 118 的窗体设 LabelWidth=\"118\"；\n必填项加 Required=\"True\"，星标由控件自己画（不用再手摆 RequiredMark TextBlock）。\n</summary>",
+      "props": [
+        "Label",
+        "LabelWidth",
+        "EditorHeight",
+        "Required",
+        "LabelMuted"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "表单字段行：标签+必填标记+右侧输入控件容器+错误提示。",
+      "aliases": [
+        "表单项",
+        "字段行",
+        "标签输入",
+        "必填",
+        "form field"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxCalendarGrid",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxCalendarGrid.cs",
+      "line": 44,
+      "purpose": "日历网格（WPF 版）：月份标题 + 左右切月 + 星期表头 + 42 日格",
+      "why": "",
+      "example": "",
+      "props": [
+        "ViewMonth",
+        "SelectedDate",
+        "AccentBrush",
+        "ForeBrush",
+        "MutedBrush",
+        "SurfaceBrush",
+        "CellFontSize"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "日历网格（月份标题+切月+星期表头+42 日格），日期选择器内部件，也可单独用。",
+      "aliases": [
+        "日历",
+        "月历",
+        "日期网格",
+        "calendar"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxCapsuleBorder",
+      "base": "Border",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxCapsuleBorder.cs",
+      "line": 58,
+      "purpose": "把 <c>&lt;Border CornerRadius=\"...\"/&gt;</c> 换成 <c>&lt;ui:KxCapsuleBorder/&gt;</c>，它会在内部把 <c>CornerRadius</c> 绑定到自身 <c>ActualHeight / 2</c>（竖向胶囊改 <c>Axis=\"Width\"</c> 取宽度一半）， 布局尺寸变化时自动跟随，端头永远是正圆半圆，不需要宿主写任何 Binding。",
+      "why": "· WPF 的 <c>Border.CornerRadius</c> 在超出元素尺寸时，**横向/纵向半径各自独立钳制 到 宽/2、高/2；而 CSS 的 <c>border-radius:99px</c> 是统一缩到 min(宽,高)/2。 于是照抄设计稿的 99 在宽按钮上会变成\"横 99 / 纵 半高\"的橄榄球，端头收弧过急， 肉眼就是\"太尖/发扁\"。HJVision 2026-10-30、AIris V0.1.12、Sinan 2026-11-24 三次实机返工，全部是同一个写法。 · 库内 <see cref=\"CapsuleRadiusConverter\"/> 早已提供正确换算，但用法是一长串 <c>CornerRadius=\"{Binding ActualHeight, RelativeSource={RelativeSource Self}, ...}\"</c>； 新项目/新模板作者查不到、想不到，就退回手写 99。本控件把这条 Binding 封进构造器，XAML 层面只剩标签名，属于\"默认正确\"而不是\"记得写对\"。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ui:KxCapsuleBorder Background=\"...\" BorderBrush=\"...\" BorderThickness=\"1\"&gt;\n&lt;ContentPresenter/&gt;\n&lt;/ui:KxCapsuleBorder&gt;\n竖向胶囊：&lt;ui:KxCapsuleBorder Axis=\"Width\" ... /&gt;",
+      "props": [
+        "Axis"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "两端半圆的胶囊容器，任何宽度都保持真半圆，禁止手写 CornerRadius=99。",
+      "aliases": [
+        "胶囊",
+        "半圆",
+        "药丸",
+        "圆角条",
+        "capsule",
+        "pill",
+        "标签底"
+      ],
+      "not_for": "普通圆角矩形（用 Border + CornerRadius 资源键）",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxClockDial",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxClockDial.cs",
+      "line": 51,
+      "purpose": "时钟表盘（WPF 版）：单环 1~12 + 60 刻度 + 长短双针，直接拖动选时间",
+      "why": "",
+      "example": "",
+      "props": [
+        "Hour",
+        "Minute",
+        "AccentBrush",
+        "FaceBrush",
+        "FaceEdgeBrush",
+        "TrackBrush",
+        "ForeBrush",
+        "MutedBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "时钟表盘：单环 1~12+60 刻度+长短双针，拖动改时间。",
+      "aliases": [
+        "表盘",
+        "时钟",
+        "时间盘",
+        "clock dial"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxDateTimePicker",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxDateTimePicker.cs",
+      "line": 63,
+      "purpose": "日期 + 时钟 一体选择框（WPF 版）",
+      "why": "",
+      "example": "",
+      "props": [
+        "Value",
+        "DisplayFormat",
+        "PlaceholderText",
+        "MinValue",
+        "MaxValue",
+        "AccentBrush",
+        "ForeBrush",
+        "MutedBrush",
+        "InputBackgroundBrush",
+        "InputBorderBrush",
+        "PanelBrush",
+        "CardBorderBrush",
+        "ButtonSecondaryBackgroundBrush",
+        "DialFaceBrush",
+        "DialFaceEdgeBrush",
+        "DialTrackBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "日期+时钟一体选择框：点整个输入框弹下拉卡片，左日历右表盘，选择即生效。",
+      "aliases": [
+        "日期选择",
+        "时间选择",
+        "日期时间",
+        "选时间",
+        "选择时间",
+        "时间输入框",
+        "日历",
+        "时钟",
+        "datetime",
+        "datepicker",
+        "筛选时间",
+        "时间范围"
+      ],
+      "not_for": "只要年份/月份（用下拉）；时间区间放两个实例",
+      "category": "输入"
+    },
+    {
+      "name": "KxDonutChart",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxDonutChart.cs",
+      "line": 69,
+      "purpose": "按值把一圈环切成若干段，段间留白；鼠标悬停某段时该段沿中角浮起、提亮， 其余段压暗，并在环外侧弹出跟随气泡（标题 + 明细 + 占比）；支持图例反向驱动 （<see cref=\"SetHoverAt\"/>），支持载入时从 12 点方向扫入。",
+      "why": "WPF 没有 CSS conic-gradient，也没有内置环形图；为一个 170px 的图引第三方图表库 要背一整套依赖。原实现写在 Sinan 项目里，颜色写死宿主主题键 （Brush.Primary / Brush.Panel / Brush.Fg…），换项目就得整段抄走再改键名。 沉淀到库后： · 段颜色由数据项直接给 Brush（或给 PaletteKey 让控件查宿主字典），库内零主题键； · 气泡底色/文字色/强调色全部是依赖属性，宿主传自己的主题 Brush； · 交互（浮起/压暗/气泡滑动/入场）原样保留，调用方只给数据与颜色。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<ui:KxDonutChart Width=\"170\" Height=\"170\"\nSegments=\"{Binding Distribution}\"\nThickness=\"21\"\nFallbackBrush=\"{DynamicResource Brush.Primary}\"\nEmptyTrackBrush=\"{DynamicResource Brush.CardWell}\"\nTooltipBackground=\"{DynamicResource Brush.Panel}\"\nTooltipBorderBrush=\"{DynamicResource Brush.Border}\"\nTooltipForeground=\"{DynamicResource Brush.Fg}\"\nTooltipMutedForeground=\"{DynamicResource Brush.Muted}\"\nTooltipAccentBrush=\"{DynamicResource Brush.Primary}\"\nHoverChanged=\"OnDistributionHoverChanged\"/>\n<!-- 数据项（弱类型反射，ViewModel 不必引用 WPF 类型） -->\nclass Row {\ndouble Value;          // 必需，段数值（0 不画、不参与命中）\nBrush? Brush;          // 推荐，段颜色\nstring? PaletteKey;    // 可选，Brush 为空时用它查宿主资源字典（如 \"Brush.Primary\"）\nstring? Label;         // 气泡标题\nstring? Detail;        // 气泡明细\nstring? PercentText;   // 气泡右下角大字（如 \"41.7%\"）\n}",
+      "props": [
+        "Segments",
+        "Thickness",
+        "GapDegrees",
+        "FallbackBrush",
+        "EmptyTrackBrush",
+        "TooltipBackground",
+        "TooltipBorderBrush",
+        "TooltipForeground",
+        "TooltipMutedForeground",
+        "TooltipAccentBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "交互式环形图：按值切段，悬停段浮起+提亮+环绕气泡，支持图例反向驱动。",
+      "aliases": [
+        "环形图",
+        "饼图",
+        "占比",
+        "donut",
+        "pie",
+        "统计图",
+        "分布图"
+      ],
+      "not_for": "折线/柱状/趋势图（库内无）；需要缩放平移的大数据量",
+      "category": "数据可视化"
+    },
+    {
+      "name": "KxFrameSurface",
+      "base": "IDisposable",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxFrameSurface.cs",
+      "line": 92,
+      "purpose": "把\"采集线程的高频帧\"安全、低开销地送到 WPF 画面： ① 复用同一个 <see cref=\"WriteableBitmap\"/>（分辨率/格式不变时零重建、零新对象）； ② 后台线程推帧时只做一次整块拷贝到内部缓冲，像素写入封送到 UI 线程； ③ 天然丢帧背压：UI 来不及渲染时新帧直接覆盖旧帧，Dispatcher 队列永不堆积 （这是\"越跑越卡、延迟越拖越大\"的根因——旧写法每帧 BeginInvoke 一个闭包， 渲染慢于采集时任务在队列里无限积压）； ④ 可选 <see cref=\"MaxFps\"/> 限流（相机 30fps、界面只想 15fps 的场景）。",
+      "why": "各宿主此前各自手写\"每帧 new BitmapSource\"或\"自管 WriteableBitmap\"， 踩的坑一模一样（AIris V0.1.x / YoloDetector v2.x 双份实现）： · <c>BitmapSource.Create</c> 每帧新建 → 1080P 每帧 ~8MB、5MP 相机每帧 ~20MB 大对象堆分配，GC 频繁 + LOH 碎片 → 画面周期性卡顿； · <c>Imaging.ToBitmapSource</c> 先用 LockBits 请求 32bppArgb 读 24bpp 源， GDI+ 内部做整帧格式转换（5MP 实测 20~40ms/帧），再拷一次进 BitmapSource； · 每帧新 BitmapSource 还会让 Image 重新上传纹理，软件渲染下叠加整窗重绘。 本类把这条链路收敛为\"源格式直拷 + 复用位图 + 丢帧\"：5MP 24bpp 帧实测约 1~3ms （一次 15MB 内存拷贝），分配量趋近于零。",
+      "example": "<code>\n// VM（UI 线程构造）：\nprivate readonly KxFrameSurface _surface = new KxFrameSurface();\npublic KxFrameSurface Surface => _surface;              // 可选：暴露给 View/诊断\npublic BitmapSource FrameImage { get; private set; }     // KxImageStage.FrameSource 绑定源\n// 构造里订阅\"位图重建\"（首帧/分辨率/格式变化时触发，UI 线程）：\n_surface.SurfaceChanged += bmp => FrameImage = bmp;      // bmp 为 null = Clear() 回空态\n// 帧线程（任意线程）：\n_surface.PushFrame(bmpData.Scan0, bmp.Width, bmp.Height, bmpData.Stride,\nKxFramePixelFormat.Bgr24);\n</code>\nXAML 侧仍是 <c>&lt;ui:KxImageStage FrameSource=\"{Binding FrameImage}\"/&gt;</c>——\n首帧后 FrameSource 指向复用的 WriteableBitmap，后续原地 WritePixels，WPF 自动刷新，\n宿主不要每帧重设 FrameSource（重设只会多触发一轮绑定/空态切换）。",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "高频帧呈现（复用 WriteableBitmap，低开销），适合相机/视频流。",
+      "aliases": [
+        "高频帧",
+        "视频帧",
+        "实时画面",
+        "frame",
+        "预览"
+      ],
+      "not_for": "",
+      "category": "图像"
+    },
+    {
+      "name": "KxIconButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxIconButton.cs",
+      "line": 84,
+      "purpose": "一个\"图标按钮\"的完整壳：透明圆底 + 悬停主色柔光 + 描边点亮 + 图标放大 + 按压缩小回弹 + 点击涟漪；再按 <see cref=\"ClickMotion\"/> 给图标加一层语义动效 （旋转 / 摇摆 / 反向旋转 / 轻点头），可选扫过一道 90° 光弧。",
+      "why": "顶栏的配对/刷新/主题三个按钮最初是三个手写 ControlTemplate： · 每个按钮复制一遍 26px 圆钮的模板（悬停/按压/涟漪/动效各写一次，改一处漏两处）； · 图标用字体字符（⟳ / ☾ / Segoe MDL2），不同机器渲染粗细不一致，也没法做旋转； · 刷新按钮点下去\"什么也没发生\"——动效和命令没有绑定关系，纯靠 EventTrigger 碰运气。 本控件把\"壳 + 动效\"收成一个类：调用方只给图标和语义，动效由控件在 OnClick 里统一播放， 不会出现\"加了命令忘了加动效\"。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<!-- 方式一：24 网格矢量路径（推荐，任意 DPI 线条一致） -->\n<ui:KxIconButton Icon=\"M7,2 H17 A2,2 0 0 1 19,4 V20 ...\"\nClickMotion=\"Wobble\" ToolTip=\"手机扫码配对\"\nForeground=\"{DynamicResource Brush.Muted}\"\nHoverForeground=\"{DynamicResource Brush.Primary}\"\nGlowBrush=\"{DynamicResource Brush.PrimaryDim}\"\nRingBrush=\"{DynamicResource Brush.PrimaryLine}\"\nRippleBrush=\"{DynamicResource Brush.Primary}\"/>\n<!-- 方式二：Content 放任意内容（例如太阳/月亮两个 Path 叠放） -->\n<ui:KxIconButton ClickMotion=\"Flip\">\n<Grid Width=\"14\" Height=\"14\"> ... </Grid>\n</ui:KxIconButton>",
+      "props": [
+        "Icon",
+        "IconSize",
+        "ClickMotion",
+        "MotionDuration",
+        "ShowMotionArc",
+        "HoverForeground",
+        "GlowBrush",
+        "RingBrush",
+        "RippleBrush",
+        "HoverSpinDegrees",
+        "IsNudging"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "圆形图标按钮（26px），自带悬停柔光/按压回弹/点击涟漪，ClickMotion 选动效。",
+      "aliases": [
+        "图标按钮",
+        "圆形按钮",
+        "小按钮",
+        "icon button",
+        "动效按钮",
+        "圆形入口"
+      ],
+      "not_for": "带文字的主/次按钮（用 KxPrimaryButton 等样式键）",
+      "category": "按钮"
+    },
+    {
+      "name": "KxImageStage",
+      "base": "Grid",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxImageStage.cs",
+      "line": 73,
+      "purpose": "宿主 AIris 反哺（docs/KxImageStage取像舞台控件方案.md）：取像区以前是无背景 Grid，深色模式下透出面板色、没有\"相机舞台\"观感；设计稿口径为舞台底 + 18px 双向 网格 + 整面扫描光带（4.2s linear infinite，上→下循环）。本控件把三件装饰收拢： [ZIndex=-2] 舞台底 Border（StageBackground）→ [ZIndex=-1] 网格 Rectangle （DrawingBrush Tile 平铺，GridLineBrush + GridStep）→ [默认 0] 宿主子内容 → [ZIndex=5] 叠加画布 Overlay（检测框等宿主自绘，画在画面上、扫描带下） → [ZIndex=10] 扫描光带 Rectangle（ScanBrush + TranslateTransform.Y 循环动画）。 层序全 SetZIndex 锁死，不依赖 Children 添加顺序。",
+      "why": "",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ui:KxImageStage FrameSource=\"{Binding FrameImage}\" IdleText=\"等待画面…\"/&gt;\n叠加：Stage.Overlay.Children.Add(...)（code-behind）。",
+      "props": [
+        "StageBackground",
+        "GridLineBrush",
+        "ScanBrush",
+        "ScanEnabled",
+        "GridStep",
+        "ScanDuration",
+        "FrameSource",
+        "IdleText",
+        "FrameStretch",
+        "FrameScalingMode",
+        "GridVisibleWhenFrame"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "相机画面舞台：网格背景+扫描线+占位态。",
+      "aliases": [
+        "取像区",
+        "相机画面",
+        "图像显示",
+        "扫描线",
+        "image stage"
+      ],
+      "not_for": "",
+      "category": "图像"
+    },
+    {
+      "name": "KxLiquidGlassBar",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxLiquidGlassBar.cs",
+      "line": 86,
+      "purpose": "底部/侧边导航条的\"一整块玻璃\"容器：半透明玻璃底 + 1px 亮边 + 顶缘内高光， 选中项下方一颗弹簧驱动的琥珀胶囊（颜色由宿主注入），胶囊在 tab 间滑动、 按压缩放抬升、松开回弹。搭配 <see cref=\"KxNavButton\"/> 使用（胶囊由本控件画， 导航按钮只负责 hover/文字状态）。",
+      "why": "原实现是 KxCapsuleBorder 里放 StackPanel + KxNavButton，选中胶囊是按钮自己的 背景色，切页时\"整块瞬间跳过去\"，没有 Apple Liquid Glass 的连续感。 glisse（Web 版 Apple Liquid Glass）的核心不是模糊，而是： ① 一块固定的玻璃底；② 一颗弹簧驱动的选中胶囊，移动时像液滴一样拖拽； ③ 按下时胶囊放大\"抬升成透镜\"，松开回弹。本控件把这三件事做成 WPF 版。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ItemsControl ItemsSource=\"{Binding NavItems}\"&gt;\n&lt;ItemsControl.ItemsPanel&gt;\n&lt;ItemsPanelTemplate&gt;\n&lt;ui:KxLiquidGlassBar ContentInset=\"9,7\" ItemSpacing=\"4\"\nGlassFill=\"{DynamicResource Brush.GlassBgStrong}\"\nGlassStroke=\"{DynamicResource Brush.GlassLine}\"\nActiveFill=\"{DynamicResource Brush.NavActive}\"\nActiveRim=\"{DynamicResource Brush.GlassHi}\"/&gt;\n&lt;/ItemsPanelTemplate&gt;\n&lt;/ItemsControl.ItemsPanel&gt;\n&lt;ItemsControl.ItemTemplate&gt;\n&lt;DataTemplate&gt;\n&lt;ui:KxNavButton IsActive=\"{Binding IsActive}\"\nui:KxLiquidGlassBar.IsActive=\"{Binding IsActive}\"\nActiveBackground=\"Transparent\"&gt;...&lt;/ui:KxNavButton&gt;\n&lt;/DataTemplate&gt;\n&lt;/ItemsControl.ItemTemplate&gt;\n&lt;/ItemsControl&gt;",
+      "props": [
+        "IsActive",
+        "GlassFill",
+        "GlassStroke",
+        "ActiveFill",
+        "ActiveRim",
+        "ContentInset",
+        "ItemSpacing",
+        "LiftScale",
+        "AnimationsEnabled",
+        "FrostSource",
+        "FrostSettings",
+        "FrostOpacity",
+        "RingBrush",
+        "ShadowBrush",
+        "FrostBackdrop"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊。",
+      "aliases": [
+        "玻璃导航条",
+        "底部导航",
+        "侧边导航",
+        "glass bar",
+        "dock"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "name": "KxNavButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxNavButton.cs",
+      "line": 54,
+      "purpose": "把\"导航项\"这件小事收成一个按钮：胶囊底（KxCapsuleBorder 自动半高）+ 悬停淡底 + 选中实底 + 选中加粗，内容由调用方放（图标 + 文字 + 角标）。 选中态不再靠 <c>Tag=\"True\"</c> 这种约定，而是明确的 <see cref=\"IsActive\"/>。",
+      "why": "底部悬浮 Dock 的导航项原来是宿主里一份手写 ControlTemplate： · 选中态用 <c>Tag=\"True\"</c> 传，语义靠约定，换个项目就忘； · 悬停/选中的颜色全写死宿主主题键（Brush.PrimaryDim / Brush.PrimaryGrad）， 别的项目想复用只能整段抄走再改键名； · 模板里塞了 Tag 触发器，选中态与悬停态同时命中时谁覆盖谁取决于触发器顺序， 想加\"当前页禁用悬停\"之类的规则无处下手。 本控件把状态收敛成 3 个依赖属性（IsActive / Hover* / Active*）， 颜色全部由调用方注入，库内零主题键依赖。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<!-- 最省事：只给 IsActive，颜色用 Foreground 自动派生（悬停 10% / 选中 16%） -->\n<ui:KxNavButton IsActive=\"{Binding IsActive}\" Command=\"{Binding NavigateCommand}\"\nCommandParameter=\"{Binding Key}\">\n<StackPanel Orientation=\"Horizontal\">\n<TextBlock Text=\"{Binding Icon}\" Margin=\"0,0,7,0\"/>\n<TextBlock Text=\"{Binding Label}\"/>\n</StackPanel>\n</ui:KxNavButton>\n<!-- 要品牌色：显式给四个 Brush（通常来自宿主主题键） -->\n<ui:KxNavButton IsActive=\"{Binding IsActive}\"\nHoverBackground=\"{DynamicResource Brush.PrimaryDim}\"\nHoverForeground=\"{DynamicResource Brush.Fg}\"\nActiveBackground=\"{DynamicResource Brush.PrimaryGrad}\"\nActiveForeground=\"{DynamicResource Brush.OnPrimary}\"/>",
+      "props": [
+        "IsActive",
+        "HoverBackground",
+        "HoverForeground",
+        "ActiveBackground",
+        "ActiveForeground",
+        "ActiveFontWeight"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "命令式导航按钮，IsActive 表达选中态（胶囊底自动半圆）。",
+      "aliases": [
+        "导航按钮",
+        "侧栏项",
+        "菜单项",
+        "nav",
+        "选中态导航"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "name": "KxPairPhoneButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxPairPhoneButton.cs",
+      "line": 31,
+      "purpose": "一个语义固定的手机配对按钮：26px 圆形图标钮（外壳与悬停/按压/涟漪动效继承 <see cref=\"KxIconButton\"/>），图标是手机轮廓，点击时左右摇摆（\"唤醒 / 呼叫\"语义）。",
+      "why": "这个按钮的几何是一段手写的手机轮廓路径（圆角机身 + Home 条）， 符号字体里没有完全一致的版本（📱 是彩色 emoji、MDL2 的手机线条比例不对）。 每个项目重画一次既费时又不一致，索性连路径一起下沉。 宿主只需要给 Command： <code> &lt;views:KxPairPhoneButton Command=\"{Binding ShowPairQrCommand}\"/&gt; </code>",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏手机配对按钮：图标摇摆提醒。",
+      "aliases": [
+        "手机配对",
+        "扫码配对",
+        "pair phone",
+        "二维码"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxRadiusAudit",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxRadiusAudit.cs",
+      "line": 52,
+      "purpose": "从指定根元素出发遍历**可视树（含 ControlTemplate 内部展开的元素）**， 对每个 <see cref=\"Border\"/> 检查它的 <c>CornerRadius</c> 是否超过 <c>min(ActualWidth, ActualHeight) / 2</c>。超了就意味着 WPF 会把横/纵半径分别钳制， 端头从\"正圆半圆\"退化成\"椭圆急收弧\"——正是用户嘴里\"圆角太尖/发扁\"的样子。 命中时输出一条可直接定位的报告（尺寸、四角值、上限、模板父类型、Name）， 返回命中数量；可选用 <c>failFast</c> 直接抛异常，接进宿主自检/单元测试。",
+      "why": "靠注释和口头纪律拦不住：HJVision（2026-10-30）、AIris（V0.1.12）、 Sinan（2026-11-24）三家宿主先后在同一处栽倒，全部是\"设计稿 CSS 写 99，XAML 照抄 99\"。 人眼在 1440×900 的 1x 截图上分辨不出 1–2px 的弧线差异，问题往往上线后才被用户看出。 把判据做成可执行代码，才能在开发期（甚至 CI）稳定拦住。",
+      "example": "① 开发期自检（推荐，Debug 构建）：\n<code>\n// 主窗 ContentRendered / Loaded 之后调用（此时布局已完成，ActualWidth/Height 有效）\n#if DEBUG\nKxRadiusAudit.Scan(Application.Current.MainWindow);\n#endif\n</code>\n默认输出到 <see cref=\"Debug.WriteLine(string)\"/>，用 DebugView / VS 输出窗口看。\n② CI / 单元测试断言零命中：\n<code>\nAssert.Equal(0, KxRadiusAudit.Scan(window, _ => { }, failFast: false));\n</code>",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "遍历可视树检查圆角是否超出容器（开发期自检工具）。",
+      "aliases": [
+        "圆角自检",
+        "圆角扫描",
+        "radius audit",
+        "检查圆角"
+      ],
+      "not_for": "",
+      "category": "底层"
+    },
+    {
+      "name": "KxRefreshButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxRefreshButton.cs",
+      "line": 35,
+      "purpose": "一个语义固定的刷新按钮：26px 圆形图标钮（外壳与悬停/按压/涟漪动效继承 <see cref=\"KxIconButton\"/>），图标是顺时针箭头，点击时图标干净地转一圈。",
+      "why": "刷新是每个宿主都有的按钮，但每个项目都要手抄一遍： 24 网格路径 + ClickMotion=\"Spin\" + ToolTip + 无障碍名。 抄错一个就出现\"点下去什么也没发生\"（图标没动效，用户以为没响应）。 本控件把这些固定成一个类，宿主只需要给 Command： <code> &lt;views:KxRefreshButton Command=\"{Binding RefreshCommand}\"/&gt; </code>",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏刷新按钮：图标转一圈，只绑 Command。",
+      "aliases": [
+        "刷新按钮",
+        "重新加载",
+        "refresh"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxRoundedClip",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxRoundedClip.cs",
+      "line": 26,
+      "purpose": "KxRoundedClip —— 给任意 FrameworkElement 挂\"圆角矩形裁剪\"的附加属性【V2.3.1】",
+      "why": "",
+      "example": "",
+      "props": [
+        "Radius"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "附加属性：给任意元素的子内容加圆角裁剪（Border 的 CornerRadius 不裁子元素）。",
+      "aliases": [
+        "圆角裁剪",
+        "裁剪",
+        "子元素圆角",
+        "clip",
+        "卡片内容圆角"
+      ],
+      "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxScreenFit",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxScreenFit.cs",
+      "line": 54,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "窗口按屏幕工作区等比缩放（小屏适配），内容 LayoutTransform、标题条不缩。",
+      "aliases": [
+        "屏幕适配",
+        "小屏适配",
+        "窗口缩放",
+        "DPI",
+        "分辨率适配"
+      ],
+      "not_for": "",
+      "category": "布局"
+    },
+    {
+      "name": "KxSettingsButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxSettingsButton.cs",
+      "line": 50,
+      "purpose": "一个语义固定的设置按钮：32px 圆形图标钮（外壳与悬停/按压/涟漪动效继承 <see cref=\"KxIconButton\"/>），图标是**字体齿轮字形**（Segoe MDL2 Assets 的 E713，Windows 系统设置同款：粗环 + 8 枚宽方齿 + 中心点，16px），点击时 齿轮顺时针转一圈（<see cref=\"KxIconMotion.Spin\"/> = \"打开设置面板\"的语义）， 鼠标悬停时齿轮预转一个齿距（45°）、离开转回（\"机械咬合\"手感，V1.14.1 新增）。",
+      "why": "26~34px 的小图标里，手工矢量齿轮的齿形/环厚很难做得自然；用户给了一张 Windows 设置齿轮的样式图，明确要求\"用这个样式\"——即 MDL2 的 E713 字形 （宽方齿、粗环），此前用 U+2699（Segoe UI Symbol）的齿太细、环太薄， 小尺寸下像太阳。本控件按该字形沉淀：32px 壳、16px 字、Segoe MDL2 Assets （显式指定，私有区码位不能靠字体回退）。 早先\"字体没法绕中心旋转\"的结论只适用于与线性图标族混用；本控件走 Content 模式，TextBlock 就在模板的 PART_Glyph 层内，旋转由同一套动效引擎驱动。",
+      "example": "<code>\n&lt;views:KxSettingsButton Click=\"OnSettingsClick\"/&gt;\n</code>\n配色由宿主主题决定（<see cref=\"KxIconButton.Foreground\"/>\n<see cref=\"KxIconButton.HoverForeground\"/> 等），库只给中性默认值。",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。",
+      "aliases": [
+        "设置按钮",
+        "齿轮按钮",
+        "配置入口",
+        "settings"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxShellDefaults",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShellDefaults.cs",
+      "line": 33,
+      "purpose": "承载\"随宿主走、不随主题变\"的壳参数缺省值——两个宿主的口径差异里， 有一类是\"视觉常量\"（投影留白宽度、要不要内容 Clip、隐式样式注入键表、默认字体）， 这类参数既不该写死在基类里（会绑死某一宿主口径），也不适合逐窗声明（51 窗重复）， 更不能放进主题键板（它们不随主题换值）——所以收进这个静态配置类： 宿主启动时（App.OnStartup 最前）设一次，之后所有弹窗自动生效。",
+      "why": "资源键放键板里要 Light/Dark 两套各抄一份，而这些参数 根本不随主题变；静态配置读一次落本地值，行为也更可测（单测直接断言配置）。 线程纪律：宿主 UI 线程启动期赋值一次，之后只读——不做并发防护（WPF App 常规）。 </summary>",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "随宿主走的壳参数缺省值（UseContentClip 弹窗四角全圆、ShadowMargin 投影留白）。",
+      "aliases": [
+        "壳参数",
+        "全局开关",
+        "内容圆角裁剪开关",
+        "shell defaults"
+      ],
+      "not_for": "",
+      "category": "底层"
+    },
+    {
+      "name": "KxShellInterop",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShellInterop.cs",
+      "line": 41,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。",
+      "aliases": [
+        "Win32 互操作",
+        "窗口句柄",
+        "shell interop"
+      ],
+      "not_for": "",
+      "category": "底层"
+    },
+    {
+      "name": "KxThemeSwitchButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxThemeSwitchButton.cs",
+      "line": 72,
+      "purpose": "一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref=\"KxIconButton\"/>）， 图标位做\"月亮 ↔ 太阳\"的单向链形变过渡： · 浅 → 深：线描月牙 →(注墨) 实心月牙 →(变圆) 满月 →(绽放) 太阳； · 深 → 浅：太阳 →(收光) 满月 →(变缺) 实心月牙 →(抽墨) 线描月牙。 两个方向都只走一条单向链，每一段的起点形状等于上一段终点，中途没有折返。",
+      "why": "主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先注墨还是先变圆、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是\"实心突然消失、只剩一根线\"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成\"月亮突然变太阳\"。 本控件把视觉、月相几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。",
+      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
+      "props": [
+        "IsDarkTheme"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。",
+      "aliases": [
+        "主题切换",
+        "深浅色切换",
+        "暗黑模式",
+        "换肤按钮",
+        "月亮太阳",
+        "theme toggle"
+      ],
+      "not_for": "普通 ToggleButton（用 KxSwitch）",
+      "category": "按钮"
+    },
+    {
+      "name": "KxToolGroup",
+      "base": "ItemsControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxToolGroup.cs",
+      "line": 38,
+      "purpose": "把一组小控件（典型是 2~5 个 <see cref=\"KxIconButton\"/>）装进一个玻璃胶囊： 统一背景、1px 边框、胶囊圆角、内边距和项间距，视觉上归成\"一个功能组\"， 而不是一排散落的圆钮。",
+      "why": "顶栏\"配对 / 刷新 / 主题\"三个按钮原本各自散放，右侧紧挨着窗口控制按钮（— ▢ ✕）， 用户会把它们误认成窗口按钮；三个按钮还要各自写 Margin 调间距。 本控件把\"边框 + 胶囊 + 间距\"收进一个 ItemsControl： · 只用其中一个按钮 → 直接 new <see cref=\"KxIconButton\"/>，不套组； · 三个一起用 → 把它们作为子项放进 KxToolGroup，外观由宿主给 Background/BorderBrush。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n<ui:KxToolGroup Background=\"{DynamicResource Brush.PanelSoft}\"\nBorderBrush=\"{DynamicResource Brush.Border}\"\nBorderThickness=\"1\" Padding=\"2\" Spacing=\"1\">\n<ui:KxIconButton Icon=\"...\" ClickMotion=\"Wobble\"/>\n<ui:KxIconButton Icon=\"...\" ClickMotion=\"Spin\" ShowMotionArc=\"True\"/>\n<ui:KxIconButton ClickMotion=\"Flip\"> ... </ui:KxIconButton>\n</ui:KxToolGroup>",
+      "props": [
+        "Spacing"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "把 2~5 个小控件装进一个玻璃胶囊（统一底/边框/圆角）。",
+      "aliases": [
+        "工具组",
+        "图标组",
+        "玻璃胶囊",
+        "toolbar"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "name": "KxWaterRippleLayer",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxWaterRippleLayer.cs",
+      "line": 48,
+      "purpose": "全部由 <see cref=\"OnRender\"/> 自绘： ① 常驻水波：7 道波从 <see cref=\"OriginXRatio\"/>/<see cref=\"OriginYRatio\"/> 指定的原点 （默认右下角）持续向外扩散，半径从 0 长到覆盖全区域； ② 波光：每道波脊沿切线排一串细长反光条（18 条）+ 3 处柔光，连成断续游走的亮弧； ③ 水面反光：一条很淡的椭圆光带沿 Lissajous 轨迹缓慢漂移； ④ 点击浪花：水面部分（中心压痕 + 3 道衰减波列 + 沿脊光斑）在压扁空间里， 水花部分（主水锥 + 左右水翼 + 抛物线水珠）在屏幕空间立起来。",
+      "why": "· 等距纯色完整圆环 = 雷达/无线电波。真实水波的关键是**光**：波峰是一条柔和亮脊， 沿圆周明暗断续，越往外波长越长、能量越弱。 · 每道波用环形 <see cref=\"RadialGradientBrush\"/> 画横截面（透明→柔光→亮脊→余晖→透明）， 相对映射让环带宽度随半径等比放大。 · 亮脊不描边——描边出来的永远是\"线\"，实机上像指纹。改用\"光区 + 光斑簇\"打断完整圆环。",
+      "example": "放到背景 Grid 最底层，两个 Brush 由宿主用 DynamicResource 注入，\n主题切换自动重绘；控件 IsHitTestVisible=false，点击由父级有背景的元素转发：\n<code>\n&lt;Border Background=\"{DynamicResource Brush.BrandPanel}\"\nMouseLeftButtonDown=\"OnBrandAreaMouseDown\"&gt;\n&lt;Grid ClipToBounds=\"True\"&gt;\n&lt;ui:KxWaterRippleLayer x:Name=\"BrandRipples\"\nRingBrush=\"{DynamicResource Brush.PrimaryLine}\"\nSplashBrush=\"{DynamicResource Brush.Primary}\"/&gt;\n&lt;/Grid&gt;\n&lt;/Border&gt;\n...\nprivate void OnBrandAreaMouseDown(object sender, MouseButtonEventArgs e)\n=&gt; BrandRipples.Splash(e.GetPosition(BrandRipples));\n</code>",
+      "props": [
+        "RingBrush",
+        "SplashBrush",
+        "OriginXRatio",
+        "OriginYRatio",
+        "Perspective",
+        "Intensity"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "自绘水波背景装饰层（常驻波+点击波）。",
+      "aliases": [
+        "水波纹",
+        "背景动画",
+        "ripple",
+        "装饰动效"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "KxWpfFrost",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxWpfFrost.cs",
+      "line": 66,
+      "purpose": "WPF 侧毛玻璃背景工具（V2.6.0）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "WPF 侧毛玻璃背景工具。",
+      "aliases": [
+        "毛玻璃",
+        "模糊",
+        "亚克力",
+        "frost",
+        "blur"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "MoonPhaseGlyph",
+      "base": "FrameworkElement",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/MoonPhaseGlyph.cs",
+      "line": 46,
+      "purpose": "在图标位按设计稿 24 单位坐标系画一个月牙： 外圆 R9（圆心 12,12）、咬洞圆 R7；Phase=1 时咬洞圆心错位到 (15.37,8.63)（右上 45°）， 与外圆做布尔差集得到月牙——轮廓与设计稿线描月亮 （<c>M21,12.79 A9,9 0 1 1 11.21,3 A7,7 0 0 0 21,12.79 Z</c>）逐点重合。 Phase=0 时咬洞圆完全移出，得到满月。",
+      "why": "原先静态线描月亮是 XAML 里的 Path、动画月相是另一个控件：两套月牙形状有细微差异， \"实心 ↔ 空心\"靠两个图形交叉淡入淡出，填充面积与描边面积差一个数量级，看起来就是 \"实心突然消失、只剩一根线\"。现在两者同源——同一几何同时绘制填充与描边， 空心化/注墨只是同一轮廓的墨量渐变（FillOpacity 与 StrokeOpacity 此消彼长）， 形状全程不动，不可能再跳。",
+      "example": "<code>\n&lt;views:MoonPhaseGlyph x:Name=\"MoonPhase\" Width=\"14\" Height=\"14\"\nFill=\"...\" Stroke=\"...\" StrokeThickness=\"2.2\"\nPhase=\"1\" FillOpacity=\"0\" StrokeOpacity=\"1\"/&gt;\n</code>\n静态 = Phase=1 + FillOpacity=0 + StrokeOpacity=1（线描月牙）；\n动画 = <see cref=\"PlayPhaseAsync\"/> 驱动\"圆 ↔ 缺\"，<see cref=\"PlayInkAsync\"/> 驱动\"实心 ↔ 空心\"。\n通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它。",
+      "props": [
+        "Phase",
+        "Fill",
+        "Stroke",
+        "StrokeThickness",
+        "FillOpacity",
+        "StrokeOpacity"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "设计稿 24 单位坐标系的月牙图形（主题按钮内部件，一般不当独立控件用）。",
+      "aliases": [
+        "月牙",
+        "月亮图形",
+        "月相",
+        "moon"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "NumericUpDownLite",
+      "base": "TextBox",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/NumericUpDownLite.cs",
+      "line": 28,
+      "purpose": "轻量数字微调框（WinForms NumericUpDown 的 WPF 替身；V2.1.0 自宿主 HJVision-WPF 迁入，语义零改动）",
+      "why": "WPF 内置没有 NumericUpDown；WindowsFormsHost 塞 WinForms 控件会引入空域限制（弹出层/主题跟随都会踩坑），一个 TextBox+两钮的小组合更轻。 范围钳制与 WinForms 同语义：键入越界=钳回边界，箭头/滚轮步进 1。",
+      "example": "",
+      "props": [
+        "Value",
+        "Min",
+        "Max"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "轻量数字微调框（WinForms NumericUpDown 的 WPF 替身）。",
+      "aliases": [
+        "数字微调",
+        "数字框",
+        "上下箭头",
+        "numeric",
+        "spinner",
+        "步进"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "PasswordInput",
+      "base": "UserControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/PasswordInput.cs",
+      "line": 28,
+      "purpose": "密码输入控件（内嵌眼睛控件；V2.1.0 自宿主 HJVision-WPF 迁入，语义零改动）",
+      "why": "设计稿里眼睛恒为 👁；且 🚫 是\"禁止\"符号、 语义并不等于\"隐藏密码\"，各平台字形还不一样。三保险： ①tooltip 说清动作（点击显示密码明文 / 点击隐藏密码明文）； ②眼睛图标形态随状态（隐藏=空心瞳孔+斜线，明文=实心瞳孔——对位原版 EyeIcon）； ③眼睛钮颜色随状态（隐藏=弱色 Brush.Shell.FgDim，明文=主色 Brush.Shell.Primary）； ④框内内容本身（圆点 vs 明文）就是最直观的状态反馈。",
+      "example": "",
+      "props": [
+        "Password",
+        "Placeholder",
+        "IsShown"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "密码输入控件，内嵌眼睛图标可切换明文。",
+      "aliases": [
+        "密码输入",
+        "密码框带眼睛",
+        "password",
+        "切换明文"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "TitleBar",
+      "base": "UserControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/TitleBar.cs",
+      "line": 53,
+      "purpose": "圆角自绘窗的标题条：品牌渐变底（Brush.HeaderGrad）+ 底边线 （Brush.TopbarBorder）+ 顶部圆角（Fn.ShellRadiusTop，最大化归零）+ 图标胶囊（可选）+ 标题文本（自动绑宿主 Window.Title）+ 副题（可选）+ —/▢/× 系统三钮（可配置显隐）。行为四件事收拢在本控件： 空白拖动 / — 最小化 / ▢ 最大化还原切换 / × 优先 CloseCommand 否则关窗。",
+      "why": "",
+      "example": "",
+      "props": [
+        "ShowMinButton",
+        "ShowMaxButton",
+        "IsMaxButtonEnabled",
+        "CloseCommand",
+        "TitleBackground",
+        "Subtitle",
+        "TitleIcon",
+        "TitleIconChar"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "圆角自绘窗的标题条：品牌渐变底+图标+主副标题+三系统钮。",
+      "aliases": [
+        "标题栏",
+        "标题条",
+        "title bar",
+        "拖拽区"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxCalendarGrid",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxCalendarGrid.cs",
+      "line": 44,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "日历网格（月份标题+切月+星期表头+42 日格），日期选择器内部件，也可单独用。",
+      "aliases": [
+        "日历",
+        "月历",
+        "日期网格",
+        "calendar"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxClockDial",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxClockDial.cs",
+      "line": 39,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "时钟表盘：单环 1~12+60 刻度+长短双针，拖动改时间。",
+      "aliases": [
+        "表盘",
+        "时钟",
+        "时间盘",
+        "clock dial"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxCloseButton",
+      "base": "Label",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxCloseButton.cs",
+      "line": 43,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "自绘关闭按钮（✕，悬停变红）。",
+      "aliases": [
+        "关闭按钮",
+        "叉号",
+        "close"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxDateTimePicker",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDateTimePicker.cs",
+      "line": 52,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "日期+时钟一体选择框：点整个输入框弹下拉卡片，左日历右表盘，选择即生效。",
+      "aliases": [
+        "日期选择",
+        "时间选择",
+        "日期时间",
+        "选时间",
+        "选择时间",
+        "时间输入框",
+        "日历",
+        "时钟",
+        "datetime",
+        "datepicker",
+        "筛选时间",
+        "时间范围"
+      ],
+      "not_for": "只要年份/月份（用下拉）；时间区间放两个实例",
+      "category": "输入"
+    },
+    {
+      "name": "KxDialogChrome",
+      "base": "IDisposable",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDialogChrome.cs",
+      "line": 64,
+      "purpose": "挂件式弹窗外壳：给任意   加圆角 + 渐变标题条 + 系统钮， 不改继承链",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "挂件式弹窗外壳：不改继承链，给任意窗体加圆角+渐变标题条+系统钮。",
+      "aliases": [
+        "弹窗外壳挂件",
+        "给现有窗体加圆角标题",
+        "dialog chrome"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxDropDownRound",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDropDownRound.cs",
+      "line": 55,
+      "purpose": "ToolStripDropDown 圆角外壳工具（窗口 Region 裁剪 + 内容面板 AA 描边）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "ToolStripDropDown 圆角外壳（Region 裁剪+内缩描边）。",
+      "aliases": [
+        "下拉圆角外壳",
+        "ToolStripDropDown 圆角",
+        "dropdown round"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxDropList",
+      "base": "IDisposable",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxDropList.cs",
+      "line": 48,
+      "purpose": "自绘圆角下拉列表（圆角底 + 圆角描边 + 全自绘行）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "自绘圆角下拉列表（圆角底+描边+全自绘行）。",
+      "aliases": [
+        "下拉列表",
+        "选择列表",
+        "drop list",
+        "下拉菜单"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxFrostOptions",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrost.cs",
+      "line": 73,
+      "purpose": "WinForms 侧毛玻璃参数（V1.7.0）：在共享内核 之上保留   友好入口，方便 WinForms 宿主沿用原有写法",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 毛玻璃参数（模糊半径/着色等友好入口）。",
+      "aliases": [
+        "毛玻璃参数",
+        "模糊参数",
+        "frost options"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "KxFrost",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrost.cs",
+      "line": 173,
+      "purpose": "WinForms 侧毛玻璃背景工具（V1.7.0）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 侧毛玻璃参数与底层实现。",
+      "aliases": [
+        "毛玻璃参数",
+        "毛玻璃底层",
+        "frost"
+      ],
+      "not_for": "",
+      "category": "装饰"
+    },
+    {
+      "name": "KxFrostDialog",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrostDialog.cs",
+      "line": 89,
+      "purpose": "给既有   弹窗套\"全屏毛玻璃背景遮罩\"的静态助手（V1.8.0）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "给既有弹窗套全屏毛玻璃背景遮罩的静态助手。",
+      "aliases": [
+        "弹窗毛玻璃遮罩",
+        "毛玻璃背景",
+        "frost dialog"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxFrostForm",
+      "base": "Form",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxFrostForm.cs",
+      "line": 144,
+      "purpose": "全屏毛玻璃遮罩弹窗基类（V1.8.0；V1.8.1 支持实时刷新；V1.8.2 默认按需刷新）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 全屏毛玻璃遮罩窗体（可实时刷新）。",
+      "aliases": [
+        "毛玻璃窗体",
+        "毛玻璃弹窗",
+        "frost form",
+        "模糊背景窗"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxGroupCard",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxGroupCard.cs",
+      "line": 45,
+      "purpose": "带悬浮胶囊标题的分组卡片",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "带悬浮胶囊标题的分组卡片，替代系统 GroupBox。",
+      "aliases": [
+        "分组卡片",
+        "组框",
+        "标题卡",
+        "group box",
+        "card"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "name": "KxIconButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxIconButton.cs",
+      "line": 123,
+      "purpose": "自绘圆形图标按钮（WinForms 侧，对标 WPF  KxIconButton ）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "圆形图标按钮（26px），自带悬停柔光/按压回弹/点击涟漪，ClickMotion 选动效。",
+      "aliases": [
+        "图标按钮",
+        "圆形按钮",
+        "小按钮",
+        "icon button",
+        "动效按钮",
+        "圆形入口"
+      ],
+      "not_for": "带文字的主/次按钮（用 KxPrimaryButton 等样式键）",
+      "category": "按钮"
+    },
+    {
+      "name": "KxIconPaths",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxIconGlyph.cs",
+      "line": 84,
+      "purpose": "图标路径工厂：把   转成可绘制的",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 内置线性图标（24×24 网格，描边风格），避免字体缺字变豆腐块。",
+      "aliases": [
+        "内置图标",
+        "线性图标",
+        "图标集",
+        "icon paths",
+        "24网格图标"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "KxPillApplierOptions",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillApplier.cs",
+      "line": 37,
+      "purpose": "圆角应用参数",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "圆角应用参数（配合 KxPillApplier）。",
+      "aliases": [
+        "圆角参数",
+        "批量圆角配置",
+        "pill options"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxPillApplier",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillApplier.cs",
+      "line": 88,
+      "purpose": "圆角/胶囊批量应用器（静态工具类）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 圆角/胶囊批量应用器（静态工具类，给已有控件套圆角）。",
+      "aliases": [
+        "批量圆角",
+        "给原生控件套圆角",
+        "圆角应用器",
+        "pill applier"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxPillButton",
+      "base": "Button",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillButton.cs",
+      "line": 123,
+      "purpose": "自绘胶囊按钮（WinForms 侧）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘胶囊/圆角按钮，Variant 语义档（Ok/Danger/Warn/Ghost），抗锯齿边缘。",
+      "aliases": [
+        "胶囊按钮",
+        "圆角按钮",
+        "自绘按钮",
+        "pill button",
+        "语义按钮"
+      ],
+      "not_for": "需要系统原生 Button 渲染的场景",
+      "category": "按钮"
+    },
+    {
+      "name": "KxPillComboBox",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillComboBox.cs",
+      "line": 57,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角下拉框（外壳自绘+内嵌隐藏 ComboBox 管数据与事件）。",
+      "aliases": [
+        "圆角下拉",
+        "下拉框",
+        "combo",
+        "选择框",
+        "枚举选择"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxPillDisplay",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillDisplay.cs",
+      "line": 40,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角/胶囊只读展示框（显示文本，不可编辑）。",
+      "aliases": [
+        "只读展示框",
+        "圆角只读框",
+        "display box"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxPillInput",
+      "base": "Panel",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillInput.cs",
+      "line": 62,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角输入框（系统 TextBox 边框无法裁圆角）。",
+      "aliases": [
+        "圆角输入框",
+        "自绘输入框",
+        "pill input",
+        "文本框"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "name": "KxPillInputConverter",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillInputConverter.cs",
+      "line": 62,
+      "purpose": "运行时输入框圆角化（给原生 TextBox 套自绘圆角外壳）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "运行时给原生 TextBox 套自绘圆角外壳。",
+      "aliases": [
+        "输入框圆角化",
+        "运行时套圆角",
+        "pill converter"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxPillLabel",
+      "base": "Label",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillLabel.cs",
+      "line": 34,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角/胶囊色块标签（继承 Label，属性与原生一致）。",
+      "aliases": [
+        "胶囊标签",
+        "色块标签",
+        "圆角标签",
+        "pill label"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "name": "KxPillPanel",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxPillPanel.cs",
+      "line": 48,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 自绘圆角/胶囊面板（纯色块+可选文字+可选描边）。",
+      "aliases": [
+        "圆角面板",
+        "色块面板",
+        "pill panel"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "name": "KxRoundForm",
+      "base": "Form",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxRoundForm.cs",
+      "line": 50,
+      "purpose": "圆角弹窗基类（FormBorderStyle=None + Region 圆角 + 自绘标题栏）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 圆角弹窗基类（Region 圆角 + 自绘标题栏）。",
+      "aliases": [
+        "圆角窗体",
+        "圆角弹窗基类",
+        "无边框窗",
+        "round form"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxRoundPath",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxRoundPath.cs",
+      "line": 57,
+      "purpose": "圆角/胶囊路径构建（WinForms 侧唯一事实源）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 圆角/胶囊路径构建（唯一事实源）。",
+      "aliases": [
+        "圆角路径",
+        "胶囊路径",
+        "GraphicsPath",
+        "round path"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "KxSettingsButton",
+      "base": "KxIconButton",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxSettingsButton.cs",
+      "line": 57,
+      "purpose": "\"打开设置\"齿轮图标按钮（开箱即用，WinForms 侧）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。",
+      "aliases": [
+        "设置按钮",
+        "齿轮按钮",
+        "配置入口",
+        "settings"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "name": "KxStatusPill",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxStatusPill.cs",
+      "line": 45,
+      "purpose": "语义状态胶囊（圆点 + 文字，自动量宽）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 语义状态胶囊（圆点+文字，自动量宽）。",
+      "aliases": [
+        "状态胶囊",
+        "状态标签",
+        "status pill",
+        "徽标",
+        "运行状态"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "name": "KxThemeTokens",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxThemeTokens.cs",
+      "line": 147,
+      "purpose": "双栈语义色板 Token 层（静态类；线程纪律：UI 线程读写，Changed 事件在 SetIsDark 调用线程触发——WinForms 控件收到后自行 Invoke 到 UI 线程）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 语义色键枚举（与 WPF 键板语义一一对应）。",
+      "aliases": [
+        "语义色键",
+        "主题色枚举",
+        "theme tokens",
+        "配色键"
+      ],
+      "not_for": "",
+      "category": "主题"
+    },
+    {
+      "name": "KxTitleBar",
+      "base": "Control",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxTitleBar.cs",
+      "line": 91,
+      "purpose": "通用标题栏控件（V1.9.0）：0° 品牌渐变 + 图标 + 主/副标题 + 可选系统钮",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 通用标题栏控件：品牌渐变+图标+主副标题+可选系统钮。",
+      "aliases": [
+        "标题栏",
+        "自绘标题条",
+        "标题栏控件",
+        "title bar"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "name": "KxTitleGlyph",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxTitleGlyph.cs",
+      "line": 77,
+      "purpose": "标题栏图标字形族（GDI+ 手绘，18×18 设计基准）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "标题栏图标字形档位（决定标题左侧画什么）。",
+      "aliases": [
+        "标题图标",
+        "窗口图标字形",
+        "title glyph"
+      ],
+      "not_for": "",
+      "category": "图标"
+    },
+    {
+      "name": "KxTopCornerRegion",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxTopCornerRegion.cs",
+      "line": 34,
+      "purpose": "\"顶部两角圆\"Region 构建器（弹窗标题栏专用）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "顶部两角圆的 Region 构建器（弹窗标题栏专用）。",
+      "aliases": [
+        "顶部两角圆",
+        "Region 圆角",
+        "top corner region"
+      ],
+      "not_for": "",
+      "category": "容器/装饰"
+    },
+    {
+      "name": "ShellDialogForm",
+      "base": "Form",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/ShellDialogForm.cs",
+      "line": 42,
+      "purpose": "",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "WinForms 弹窗外壳基类（圆角+标题栏+阴影），宿主弹窗继承它。",
+      "aliases": [
+        "弹窗外壳",
+        "对话框基类",
+        "dialog shell",
+        "模态窗"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "key": "GhostButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml",
+      "name": "GhostButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "无底/描边幽灵按钮样式。",
+      "aliases": [
+        "幽灵按钮",
+        "透明按钮",
+        "ghost",
+        "无底按钮"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "PrimaryGhostButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml",
+      "name": "PrimaryGhostButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "主色描边的幽灵按钮样式。",
+      "aliases": [
+        "主色描边按钮",
+        "幽灵主按钮",
+        "primary ghost"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "FreshButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml",
+      "name": "FreshButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "Fresh 样式族普通按钮（选族后不要与 Kx 族混用）。",
+      "aliases": [
+        "Fresh 按钮",
+        "另一族按钮",
+        "fresh button"
+      ],
+      "not_for": "与 Kx 族混搭（同一宿主只用一族）",
+      "category": "按钮"
+    },
+    {
+      "key": "FreshPrimaryButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/FreshStyles.xaml",
+      "name": "FreshPrimaryButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "Fresh 族主按钮样式。",
+      "aliases": [
+        "Fresh 主按钮",
+        "fresh primary"
+      ],
+      "not_for": "与 Kx 族混搭",
+      "category": "按钮"
+    },
+    {
+      "key": "CapsuleRadiusConverter",
+      "target": "conv:CapsuleRadiusConverter",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "CapsuleRadiusConverter",
+      "stack": "wpf",
+      "line": 0,
+      "base": "conv:CapsuleRadiusConverter",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "把高度换算成真半圆半径的转换器（模板内部/无法换标签时用）。",
+      "aliases": [
+        "胶囊半径转换器",
+        "真半圆半径",
+        "capsule radius converter"
+      ],
+      "not_for": "",
+      "category": "转换器"
+    },
+    {
+      "key": "KxPrimaryButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxPrimaryButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "主色实底按钮样式（WPF 样式键）。",
+      "aliases": [
+        "主按钮",
+        "主要按钮",
+        "确定按钮",
+        "primary button",
+        "实底按钮",
+        "提交按钮"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "KxOkButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxOkButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "成功语义按钮样式（绿）。",
+      "aliases": [
+        "成功按钮",
+        "确认按钮",
+        "绿按钮",
+        "ok",
+        "保存按钮"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "KxSecondaryButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxSecondaryButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "次要/描边按钮样式。",
+      "aliases": [
+        "次按钮",
+        "次要按钮",
+        "取消按钮",
+        "secondary",
+        "描边按钮"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "KxDangerButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxDangerButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "危险语义按钮样式（红）。",
+      "aliases": [
+        "危险按钮",
+        "删除按钮",
+        "红按钮",
+        "danger"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "KxWarnButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxWarnButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "警告语义按钮样式（黄）。",
+      "aliases": [
+        "警告按钮",
+        "黄按钮",
+        "warn"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "KxSuccessButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxSuccessButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "成功语义按钮样式。",
+      "aliases": [
+        "成功按钮",
+        "success"
+      ],
+      "not_for": "",
+      "category": "按钮"
+    },
+    {
+      "key": "StatusChip",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "StatusChip",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "药丸形状态胶囊样式（配 StatusChipText）。",
+      "aliases": [
+        "药丸标签",
+        "状态药丸",
+        "status chip",
+        "badge"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "StatusChipText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "StatusChipText",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "药丸胶囊内文字（配 StatusChip）。",
+      "aliases": [
+        "药丸文字",
+        "status chip text"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "KxChip",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxChip",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角矩形状态胶囊（Tag=Ok/Warn/Ng/Err/Pri）。",
+      "aliases": [
+        "状态胶囊",
+        "标签",
+        "徽标",
+        "chip",
+        "badge",
+        "圆角标签"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "KxChipText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxChipText",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "状态胶囊内文字（配 KxChip）。",
+      "aliases": [
+        "状态胶囊文字",
+        "chip 文字"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "KxTitleCloseButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxTitleCloseButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "窗口关闭按钮样式（悬停红）。",
+      "aliases": [
+        "关闭窗口按钮",
+        "标题栏关闭",
+        "title close"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "key": "KxTitleMinButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxTitleMinButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "窗口最小化按钮样式。",
+      "aliases": [
+        "最小化按钮",
+        "窗口最小化",
+        "title min"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "key": "KxTitleMaxButton",
+      "target": "Button",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxTitleMaxButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Button",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "窗口最大化/还原按钮样式。",
+      "aliases": [
+        "最大化按钮",
+        "窗口最大化",
+        "title max"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "key": "KxTextBox",
+      "target": "TextBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxTextBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBox",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角输入框样式（聚焦只靠模板边框，不要再挂焦点视觉）。",
+      "aliases": [
+        "输入框",
+        "文本框",
+        "textbox",
+        "单行输入",
+        "编辑框"
+      ],
+      "not_for": "多行大段文本（库内无多行样式）；只读展示（用 KxPillDisplay 或 TextBlock）",
+      "category": "输入"
+    },
+    {
+      "key": "KxPasswordBox",
+      "target": "PasswordBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxPasswordBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "PasswordBox",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角密码框样式。",
+      "aliases": [
+        "密码框",
+        "密码输入",
+        "password box"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "key": "KxDatePicker",
+      "target": "DatePicker",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxDatePicker",
+      "stack": "wpf",
+      "line": 0,
+      "base": "DatePicker",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "日期选择框样式（只到日期）。",
+      "aliases": [
+        "日期选择器",
+        "日期框",
+        "datepicker",
+        "选日期"
+      ],
+      "not_for": "需要选到时分（用 KxDateTimePicker 控件）",
+      "category": "输入"
+    },
+    {
+      "key": "KxComboBox",
+      "target": "ComboBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxComboBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "ComboBox",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角下拉框样式（含下拉卡片）。",
+      "aliases": [
+        "下拉框",
+        "下拉选择",
+        "combo",
+        "选择器",
+        "枚举选择"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "key": "KxSwitch",
+      "target": "ToggleButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxSwitch",
+      "stack": "wpf",
+      "line": 0,
+      "base": "ToggleButton",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "胶囊开关样式（ToggleButton 语义，IsChecked 双向绑）。",
+      "aliases": [
+        "开关",
+        "切换开关",
+        "toggle",
+        "switch",
+        "启用禁用"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "key": "BrandTabControl",
+      "target": "TabControl",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "BrandTabControl",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TabControl",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "常规页签容器样式（配 BrandTabItem）。",
+      "aliases": [
+        "页签容器",
+        "选项卡",
+        "tabcontrol",
+        "tab"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "key": "BrandTabItem",
+      "target": "TabItem",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "BrandTabItem",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TabItem",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "常规页签项样式。",
+      "aliases": [
+        "页签项",
+        "选项卡项",
+        "tabitem"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "key": "BrandGridHeader",
+      "target": "DataGridColumnHeader",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "BrandGridHeader",
+      "stack": "wpf",
+      "line": 0,
+      "base": "DataGridColumnHeader",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "DataGrid 列头样式（自定义模板必须补 PART_RightHeaderGripper 才能拖列宽）。",
+      "aliases": [
+        "表格表头",
+        "列头",
+        "datagrid 列头",
+        "grid header"
+      ],
+      "not_for": "",
+      "category": "数据"
+    },
+    {
+      "key": "BrandGridCell",
+      "target": "DataGridCell",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "BrandGridCell",
+      "stack": "wpf",
+      "line": 0,
+      "base": "DataGridCell",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "DataGrid 单元格样式。",
+      "aliases": [
+        "表格单元格",
+        "单元格",
+        "grid cell"
+      ],
+      "not_for": "",
+      "category": "数据"
+    },
+    {
+      "key": "BrandGridRow",
+      "target": "DataGridRow",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "BrandGridRow",
+      "stack": "wpf",
+      "line": 0,
+      "base": "DataGridRow",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "DataGrid 行样式。",
+      "aliases": [
+        "表格行",
+        "行样式",
+        "grid row",
+        "datagrid"
+      ],
+      "not_for": "",
+      "category": "数据"
+    },
+    {
+      "key": "WinContextMenu",
+      "target": "ContextMenu",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "WinContextMenu",
+      "stack": "wpf",
+      "line": 0,
+      "base": "ContextMenu",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角右键/上下文菜单样式。",
+      "aliases": [
+        "右键菜单",
+        "上下文菜单",
+        "context menu",
+        "menu"
+      ],
+      "not_for": "",
+      "category": "菜单"
+    },
+    {
+      "key": "WinMenuItem",
+      "target": "MenuItem",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "WinMenuItem",
+      "stack": "wpf",
+      "line": 0,
+      "base": "MenuItem",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "菜单项样式。",
+      "aliases": [
+        "菜单项",
+        "menuitem",
+        "下拉项"
+      ],
+      "not_for": "",
+      "category": "菜单"
+    },
+    {
+      "key": "WinMenuItemSub",
+      "target": "MenuItem",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "WinMenuItemSub",
+      "stack": "wpf",
+      "line": 0,
+      "base": "MenuItem",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "二级菜单项样式。",
+      "aliases": [
+        "子菜单项",
+        "二级菜单",
+        "submenu"
+      ],
+      "not_for": "",
+      "category": "菜单"
+    },
+    {
+      "key": "WinMenuSeparator",
+      "target": "Separator",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "WinMenuSeparator",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Separator",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "菜单分隔线样式。",
+      "aliases": [
+        "菜单分隔线",
+        "separator"
+      ],
+      "not_for": "",
+      "category": "菜单"
+    },
+    {
+      "key": "KxCheckBox",
+      "target": "CheckBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxCheckBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "CheckBox",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角复选框样式。",
+      "aliases": [
+        "复选框",
+        "勾选框",
+        "多选",
+        "checkbox",
+        "打勾"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "key": "KxRadioButton",
+      "target": "RadioButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxRadioButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "RadioButton",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "单选按钮样式。",
+      "aliases": [
+        "单选框",
+        "单选",
+        "radio",
+        "选项"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "key": "KxGridCheckBox",
+      "target": "CheckBox",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxGridCheckBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "CheckBox",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "表格单元格内的复选框样式（紧凑尺寸）。",
+      "aliases": [
+        "表格复选框",
+        "表格内勾选",
+        "grid checkbox"
+      ],
+      "not_for": "",
+      "category": "输入"
+    },
+    {
+      "key": "FormLabel118",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "FormLabel118",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "表单标签样式（118px 标签列）。",
+      "aliases": [
+        "表单标签",
+        "标签列宽 118",
+        "form label"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "key": "FormLabel86",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "FormLabel86",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "表单标签样式（86px 标签列）。",
+      "aliases": [
+        "表单标签窄",
+        "标签列宽 86",
+        "form label narrow"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "key": "RequiredMark",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "RequiredMark",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "必填星号样式。",
+      "aliases": [
+        "必填标记",
+        "必填星号",
+        "required"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "key": "HintText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "HintText",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "弱化提示文字样式。",
+      "aliases": [
+        "提示文字",
+        "灰色小字",
+        "说明文字",
+        "hint",
+        "辅助说明"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "key": "HintWarnText",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "HintWarnText",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "警告色提示文字样式。",
+      "aliases": [
+        "警告文字",
+        "红色提示",
+        "warn text"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "key": "SectionTitle",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "SectionTitle",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "区块小标题样式。",
+      "aliases": [
+        "小节标题",
+        "区块标题",
+        "section title"
+      ],
+      "not_for": "",
+      "category": "文字"
+    },
+    {
+      "key": "KpiCard",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KpiCard",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "KPI 数字卡样式，配 KpiLabel / KpiValue / KpiSub。",
+      "aliases": [
+        "指标卡",
+        "KPI",
+        "数字卡",
+        "统计卡",
+        "大数字"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "key": "KpiLabel",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KpiLabel",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "KPI 卡上方的指标名称样式。",
+      "aliases": [
+        "指标名称",
+        "KPI 标签"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "key": "KpiValue",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KpiValue",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "KPI 卡的大号数值样式。",
+      "aliases": [
+        "指标数值",
+        "KPI 数字"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "key": "KpiSub",
+      "target": "TextBlock",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KpiSub",
+      "stack": "wpf",
+      "line": 0,
+      "base": "TextBlock",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "KPI 卡的补充说明样式。",
+      "aliases": [
+        "指标副标题",
+        "KPI 补充说明"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "key": "StatusDotPulse",
+      "target": "Storyboard",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "StatusDotPulse",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Storyboard",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "状态灯呼吸动效（叠在 KxStatusDot 上）。",
+      "aliases": [
+        "呼吸灯",
+        "脉冲灯",
+        "闪烁点",
+        "pulse",
+        "运行中动画"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "KxShiftTab",
+      "target": "ToggleButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxShiftTab",
+      "stack": "wpf",
+      "line": 0,
+      "base": "ToggleButton",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "双行页签（主标题+副标题），ToggleButton 语义。",
+      "aliases": [
+        "双行页签",
+        "班次页签",
+        "带副标题的页签",
+        "shift tab"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "key": "KxLangButton",
+      "target": "RadioButton",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxLangButton",
+      "stack": "wpf",
+      "line": 0,
+      "base": "RadioButton",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "单选组语义的胶囊导航（RadioButton 语义）。",
+      "aliases": [
+        "单选胶囊",
+        "分段控件",
+        "语言切换",
+        "segment",
+        "切换组"
+      ],
+      "not_for": "",
+      "category": "导航"
+    },
+    {
+      "key": "KxCard",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxCard",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "圆角+投影的内容卡片样式。",
+      "aliases": [
+        "卡片",
+        "面板",
+        "card",
+        "圆角卡片",
+        "白底块"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "key": "KxIconBox",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxIconBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "26×26 主色弱底图标方块。",
+      "aliases": [
+        "图标底块",
+        "图标方块",
+        "icon box"
+      ],
+      "not_for": "",
+      "category": "容器"
+    },
+    {
+      "key": "KxTopBar",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxTopBar",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "顶栏容器样式。",
+      "aliases": [
+        "顶栏",
+        "顶部工具栏",
+        "top bar"
+      ],
+      "not_for": "",
+      "category": "窗口"
+    },
+    {
+      "key": "KxInfoBox",
+      "target": "Border",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxInfoBox",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Border",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "语义提示条样式（Ok/Warn/Ng/Pri）。",
+      "aliases": [
+        "提示条",
+        "信息框",
+        "警告条",
+        "banner",
+        "info box"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "KxStatusDot",
+      "target": "Ellipse",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxStatusDot",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Ellipse",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "语义状态灯样式（Ok/Warn/Ng/Pri），套在 Ellipse/Border 上。",
+      "aliases": [
+        "状态灯",
+        "指示灯",
+        "小圆点",
+        "在线离线",
+        "运行状态",
+        "status dot",
+        "dot"
+      ],
+      "not_for": "",
+      "category": "状态"
+    },
+    {
+      "key": "KxRingBg",
+      "target": "Ellipse",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxRingBg",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Ellipse",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "环形进度底槽（配 KxRingValue 画弧）。",
+      "aliases": [
+        "环形进度底槽",
+        "圆环底",
+        "进度环背景",
+        "ring bg"
+      ],
+      "not_for": "",
+      "category": "数据可视化"
+    },
+    {
+      "key": "KxRingValue",
+      "target": "Ellipse",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxRingValue",
+      "stack": "wpf",
+      "line": 0,
+      "base": "Ellipse",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "环形进度值弧（配 KxRingBg）。",
+      "aliases": [
+        "环形进度",
+        "圆环进度",
+        "进度环",
+        "progress ring"
+      ],
+      "not_for": "",
+      "category": "数据可视化"
+    },
+    {
+      "key": "KxSlimScrollBar",
+      "target": "ScrollBar",
+      "kind": "style",
+      "file": "WPF/Themes/ShellStyles.xaml",
+      "name": "KxSlimScrollBar",
+      "stack": "wpf",
+      "line": 0,
+      "base": "ScrollBar",
+      "purpose": "",
+      "props": [],
+      "events": [],
+      "example": "",
+      "intent": "细滚动条样式（替代系统滚动条）。",
+      "aliases": [
+        "滚动条",
+        "细滚动条",
+        "scrollbar",
+        "滚动"
+      ],
+      "not_for": "",
+      "category": "容器"
+    }
+  ]
+}

@@ -21,6 +21,15 @@
 
 > **宿主项目写任何界面控件/样式/窗之前，先读 [`Kaleidoscope.UI/README.md`](Kaleidoscope.UI/README.md)
 > 的「控件复用索引（按场景查）」节——库内大概率有现成封装，禁止重复造轮子。**
+>
+> **一条命令先查有没有**（中文需求 → 控件名 + 匹配分 + 卡片路径）：
+> `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --find "<中文需求>"`
+> 返回「无命中」才是库里真的没有。全部控件与中文别名见
+> [`Kaleidoscope.UI/agent-index/UI_INDEX.md`](Kaleidoscope.UI/agent-index/UI_INDEX.md)，
+> 命中后读 `agent-index/cards/<wpf|winforms>/<名字>.md` 拿最小用法。
+>
+> **先看长相**：[`Kaleidoscope.UI/GALLERY.md`](Kaleidoscope.UI/GALLERY.md) —— 17 张实拍图，
+> 弹窗/按钮/状态/输入/卡片/表格/导航/环形图/日期时间/取像舞台，按场景分组。
 
 - 弹窗壳/标题条/三窗钮/导航胶囊/Tab/按钮六档/表单输入/状态胶囊/卡片/KPI/表格/标签/开关/转换器
   全有现成控件与样式键；**库内有对应物直接用，近似形态 `BasedOn` 再造，确无对应物才允许自绘**；

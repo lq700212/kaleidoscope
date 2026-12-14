@@ -1,0 +1,601 @@
+{
+  "_note": "控件语义层（唯一手改文件）。只写源码抽不到的信息：中文别名 / 一句话意图 / 不要用于。键名=类名或样式键；两栈同名类语义不同时用 \"wpf:KxXxx\" / \"winforms:KxXxx\" 精确覆盖。新增控件后补一条再 --build，--check 会校验悬空条目。",
+
+  "ChromeDialogWindow": {
+    "category": "窗口",
+    "aliases": ["弹窗", "对话框", "模态窗", "圆角弹窗", "dialog", "modal"],
+    "intent": "WPF 圆角弹窗基类：标题栏+三系统钮+阴影留白+内容圆角裁剪，XAML 根换标签即可。"
+  },
+  "ChromeBorderlessWindow": {
+    "category": "窗口",
+    "aliases": ["无边框主窗", "主窗口", "自绘标题栏", "borderless", "定制窗体"],
+    "intent": "WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。"
+  },
+  "KxTitleBar": {
+    "category": "窗口",
+    "aliases": ["标题栏", "自绘标题条", "标题栏控件", "title bar"],
+    "intent": "WinForms 通用标题栏控件：品牌渐变+图标+主副标题+可选系统钮。"
+  },
+  "TitleBar": {
+    "category": "窗口",
+    "aliases": ["标题栏", "标题条", "title bar", "拖拽区"],
+    "intent": "圆角自绘窗的标题条：品牌渐变底+图标+主副标题+三系统钮。"
+  },
+  "KxRoundForm": {
+    "category": "窗口",
+    "aliases": ["圆角窗体", "圆角弹窗基类", "无边框窗", "round form"],
+    "intent": "WinForms 圆角弹窗基类（Region 圆角 + 自绘标题栏）。"
+  },
+  "ShellDialogForm": {
+    "category": "窗口",
+    "aliases": ["弹窗外壳", "对话框基类", "dialog shell", "模态窗"],
+    "intent": "WinForms 弹窗外壳基类（圆角+标题栏+阴影），宿主弹窗继承它。"
+  },
+  "KxFrostForm": {
+    "category": "窗口",
+    "aliases": ["毛玻璃窗体", "毛玻璃弹窗", "frost form", "模糊背景窗"],
+    "intent": "WinForms 全屏毛玻璃遮罩窗体（可实时刷新）。"
+  },
+  "KxDialogChrome": {
+    "category": "窗口",
+    "aliases": ["弹窗外壳挂件", "给现有窗体加圆角标题", "dialog chrome"],
+    "intent": "挂件式弹窗外壳：不改继承链，给任意窗体加圆角+渐变标题条+系统钮。"
+  },
+  "KxFrostDialog": {
+    "category": "窗口",
+    "aliases": ["弹窗毛玻璃遮罩", "毛玻璃背景", "frost dialog"],
+    "intent": "给既有弹窗套全屏毛玻璃背景遮罩的静态助手。"
+  },
+  "KxScreenFit": {
+    "category": "布局",
+    "aliases": ["屏幕适配", "小屏适配", "窗口缩放", "DPI", "分辨率适配"],
+    "intent": "窗口按屏幕工作区等比缩放（小屏适配），内容 LayoutTransform、标题条不缩。"
+  },
+
+  "KxIconButton": {
+    "category": "按钮",
+    "aliases": ["图标按钮", "圆形按钮", "小按钮", "icon button", "动效按钮", "圆形入口"],
+    "not_for": "带文字的主/次按钮（用 KxPrimaryButton 等样式键）",
+    "intent": "圆形图标按钮（26px），自带悬停柔光/按压回弹/点击涟漪，ClickMotion 选动效。"
+  },
+  "KxThemeSwitchButton": {
+    "category": "按钮",
+    "aliases": ["主题切换", "深浅色切换", "暗黑模式", "换肤按钮", "月亮太阳", "theme toggle"],
+    "not_for": "普通 ToggleButton（用 KxSwitch）",
+    "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。"
+  },
+  "KxRefreshButton": {
+    "category": "按钮",
+    "aliases": ["刷新按钮", "重新加载", "refresh"],
+    "intent": "顶栏刷新按钮：图标转一圈，只绑 Command。"
+  },
+  "KxSettingsButton": {
+    "category": "按钮",
+    "aliases": ["设置按钮", "齿轮按钮", "配置入口", "settings"],
+    "intent": "顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。"
+  },
+  "KxPairPhoneButton": {
+    "category": "按钮",
+    "aliases": ["手机配对", "扫码配对", "pair phone", "二维码"],
+    "intent": "顶栏手机配对按钮：图标摇摆提醒。"
+  },
+  "KxPillButton": {
+    "category": "按钮",
+    "aliases": ["胶囊按钮", "圆角按钮", "自绘按钮", "pill button", "语义按钮"],
+    "not_for": "需要系统原生 Button 渲染的场景",
+    "intent": "WinForms 自绘胶囊/圆角按钮，Variant 语义档（Ok/Danger/Warn/Ghost），抗锯齿边缘。"
+  },
+  "KxCloseButton": {
+    "category": "按钮",
+    "aliases": ["关闭按钮", "叉号", "close"],
+    "intent": "自绘关闭按钮（✕，悬停变红）。"
+  },
+  "KxPillLabel": {
+    "category": "文字",
+    "aliases": ["胶囊标签", "色块标签", "圆角标签", "pill label"],
+    "intent": "WinForms 自绘圆角/胶囊色块标签（继承 Label，属性与原生一致）。"
+  },
+
+  "KxNavButton": {
+    "category": "导航",
+    "aliases": ["导航按钮", "侧栏项", "菜单项", "nav", "选中态导航"],
+    "intent": "命令式导航按钮，IsActive 表达选中态（胶囊底自动半圆）。"
+  },
+  "KxLiquidGlassBar": {
+    "category": "导航",
+    "aliases": ["玻璃导航条", "底部导航", "侧边导航", "glass bar", "dock"],
+    "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊。"
+  },
+
+  "KxDateTimePicker": {
+    "category": "输入",
+    "aliases": ["日期选择", "时间选择", "日期时间", "选时间", "选择时间", "时间输入框",
+                "日历", "时钟", "datetime", "datepicker", "筛选时间", "时间范围"],
+    "not_for": "只要年份/月份（用下拉）；时间区间放两个实例",
+    "intent": "日期+时钟一体选择框：点整个输入框弹下拉卡片，左日历右表盘，选择即生效。"
+  },
+  "KxCalendarGrid": {
+    "category": "输入",
+    "aliases": ["日历", "月历", "日期网格", "calendar"],
+    "intent": "日历网格（月份标题+切月+星期表头+42 日格），日期选择器内部件，也可单独用。"
+  },
+  "KxClockDial": {
+    "category": "输入",
+    "aliases": ["表盘", "时钟", "时间盘", "clock dial"],
+    "intent": "时钟表盘：单环 1~12+60 刻度+长短双针，拖动改时间。"
+  },
+  "NumericUpDownLite": {
+    "category": "输入",
+    "aliases": ["数字微调", "数字框", "上下箭头", "numeric", "spinner", "步进"],
+    "intent": "轻量数字微调框（WinForms NumericUpDown 的 WPF 替身）。"
+  },
+  "PasswordInput": {
+    "category": "输入",
+    "aliases": ["密码输入", "密码框带眼睛", "password", "切换明文"],
+    "intent": "密码输入控件，内嵌眼睛图标可切换明文。"
+  },
+  "FormField": {
+    "category": "输入",
+    "aliases": ["表单项", "字段行", "标签输入", "必填", "form field"],
+    "intent": "表单字段行：标签+必填标记+右侧输入控件容器+错误提示。"
+  },
+  "KxPillInput": {
+    "category": "输入",
+    "aliases": ["圆角输入框", "自绘输入框", "pill input", "文本框"],
+    "intent": "WinForms 自绘圆角输入框（系统 TextBox 边框无法裁圆角）。"
+  },
+  "KxPillComboBox": {
+    "category": "输入",
+    "aliases": ["圆角下拉", "下拉框", "combo", "选择框", "枚举选择"],
+    "intent": "WinForms 自绘圆角下拉框（外壳自绘+内嵌隐藏 ComboBox 管数据与事件）。"
+  },
+  "KxDropList": {
+    "category": "输入",
+    "aliases": ["下拉列表", "选择列表", "drop list", "下拉菜单"],
+    "intent": "自绘圆角下拉列表（圆角底+描边+全自绘行）。"
+  },
+  "KxPillDisplay": {
+    "category": "输入",
+    "aliases": ["只读展示框", "圆角只读框", "display box"],
+    "intent": "WinForms 自绘圆角/胶囊只读展示框（显示文本，不可编辑）。"
+  },
+
+  "KxStatusPill": {
+    "category": "状态",
+    "aliases": ["状态胶囊", "状态标签", "status pill", "徽标", "运行状态"],
+    "intent": "WinForms 语义状态胶囊（圆点+文字，自动量宽）。"
+  },
+
+  "KxToolGroup": {
+    "category": "容器",
+    "aliases": ["工具组", "图标组", "玻璃胶囊", "toolbar"],
+    "intent": "把 2~5 个小控件装进一个玻璃胶囊（统一底/边框/圆角）。"
+  },
+  "KxGroupCard": {
+    "category": "容器",
+    "aliases": ["分组卡片", "组框", "标题卡", "group box", "card"],
+    "intent": "带悬浮胶囊标题的分组卡片，替代系统 GroupBox。"
+  },
+  "KxPillPanel": {
+    "category": "容器",
+    "aliases": ["圆角面板", "色块面板", "pill panel"],
+    "intent": "WinForms 自绘圆角/胶囊面板（纯色块+可选文字+可选描边）。"
+  },
+
+  "KxCapsuleBorder": {
+    "category": "容器/装饰",
+    "aliases": ["胶囊", "半圆", "药丸", "圆角条", "capsule", "pill", "标签底"],
+    "not_for": "普通圆角矩形（用 Border + CornerRadius 资源键）",
+    "intent": "两端半圆的胶囊容器，任何宽度都保持真半圆，禁止手写 CornerRadius=99。"
+  },
+  "KxRoundedClip": {
+    "category": "容器/装饰",
+    "aliases": ["圆角裁剪", "裁剪", "子元素圆角", "clip", "卡片内容圆角"],
+    "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）",
+    "intent": "附加属性：给任意元素的子内容加圆角裁剪（Border 的 CornerRadius 不裁子元素）。"
+  },
+  "KxWaterRippleLayer": {
+    "category": "装饰",
+    "aliases": ["水波纹", "背景动画", "ripple", "装饰动效"],
+    "intent": "自绘水波背景装饰层（常驻波+点击波）。"
+  },
+  "KxWpfFrost": {
+    "category": "装饰",
+    "aliases": ["毛玻璃", "模糊", "亚克力", "frost", "blur"],
+    "intent": "WPF 侧毛玻璃背景工具。"
+  },
+  "KxFrost": {
+    "category": "装饰",
+    "aliases": ["毛玻璃参数", "毛玻璃底层", "frost"],
+    "intent": "WinForms 侧毛玻璃参数与底层实现。"
+  },
+  "KxFrostOptions": {
+    "category": "装饰",
+    "aliases": ["毛玻璃参数", "模糊参数", "frost options"],
+    "intent": "WinForms 毛玻璃参数（模糊半径/着色等友好入口）。"
+  },
+  "KxPillApplier": {
+    "category": "容器/装饰",
+    "aliases": ["批量圆角", "给原生控件套圆角", "圆角应用器", "pill applier"],
+    "intent": "WinForms 圆角/胶囊批量应用器（静态工具类，给已有控件套圆角）。"
+  },
+  "KxPillApplierOptions": {
+    "category": "容器/装饰",
+    "aliases": ["圆角参数", "批量圆角配置", "pill options"],
+    "intent": "圆角应用参数（配合 KxPillApplier）。"
+  },
+  "KxRoundPath": {
+    "category": "容器/装饰",
+    "aliases": ["圆角路径", "胶囊路径", "GraphicsPath", "round path"],
+    "intent": "WinForms 圆角/胶囊路径构建（唯一事实源）。"
+  },
+  "KxTopCornerRegion": {
+    "category": "容器/装饰",
+    "aliases": ["顶部两角圆", "Region 圆角", "top corner region"],
+    "intent": "顶部两角圆的 Region 构建器（弹窗标题栏专用）。"
+  },
+  "KxDropDownRound": {
+    "category": "容器/装饰",
+    "aliases": ["下拉圆角外壳", "ToolStripDropDown 圆角", "dropdown round"],
+    "intent": "ToolStripDropDown 圆角外壳（Region 裁剪+内缩描边）。"
+  },
+  "KxPillInputConverter": {
+    "category": "容器/装饰",
+    "aliases": ["输入框圆角化", "运行时套圆角", "pill converter"],
+    "intent": "运行时给原生 TextBox 套自绘圆角外壳。"
+  },
+
+  "EyeIconView": {
+    "category": "图标",
+    "aliases": ["眼睛图标", "密码可见", "eye icon"],
+    "intent": "密码框内嵌的眼睛矢量图标（显示/隐藏两态）。"
+  },
+  "MoonPhaseGlyph": {
+    "category": "图标",
+    "aliases": ["月牙", "月亮图形", "月相", "moon"],
+    "intent": "设计稿 24 单位坐标系的月牙图形（主题按钮内部件，一般不当独立控件用）。"
+  },
+  "KxIconPaths": {
+    "category": "图标",
+    "aliases": ["内置图标", "线性图标", "图标集", "icon paths", "24网格图标"],
+    "intent": "WinForms 内置线性图标（24×24 网格，描边风格），避免字体缺字变豆腐块。"
+  },
+  "KxTitleGlyph": {
+    "category": "图标",
+    "aliases": ["标题图标", "窗口图标字形", "title glyph"],
+    "intent": "标题栏图标字形档位（决定标题左侧画什么）。"
+  },
+
+  "KxImageStage": {
+    "category": "图像",
+    "aliases": ["取像区", "相机画面", "图像显示", "扫描线", "image stage"],
+    "intent": "相机画面舞台：网格背景+扫描线+占位态。"
+  },
+  "KxFrameSurface": {
+    "category": "图像",
+    "aliases": ["高频帧", "视频帧", "实时画面", "frame", "预览"],
+    "intent": "高频帧呈现（复用 WriteableBitmap，低开销），适合相机/视频流。"
+  },
+
+  "KxDonutChart": {
+    "category": "数据可视化",
+    "aliases": ["环形图", "饼图", "占比", "donut", "pie", "统计图", "分布图"],
+    "not_for": "折线/柱状/趋势图（库内无）；需要缩放平移的大数据量",
+    "intent": "交互式环形图：按值切段，悬停段浮起+提亮+环绕气泡，支持图例反向驱动。"
+  },
+
+  "KxThemeTokens": {
+    "category": "主题",
+    "aliases": ["语义色键", "主题色枚举", "theme tokens", "配色键"],
+    "intent": "WinForms 语义色键枚举（与 WPF 键板语义一一对应）。"
+  },
+  "KxShellDefaults": {
+    "category": "底层",
+    "aliases": ["壳参数", "全局开关", "内容圆角裁剪开关", "shell defaults"],
+    "intent": "随宿主走的壳参数缺省值（UseContentClip 弹窗四角全圆、ShadowMargin 投影留白）。"
+  },
+  "KxShellInterop": {
+    "category": "底层",
+    "aliases": ["Win32 互操作", "窗口句柄", "shell interop"],
+    "intent": "壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。"
+  },
+  "KxRadiusAudit": {
+    "category": "底层",
+    "aliases": ["圆角自检", "圆角扫描", "radius audit", "检查圆角"],
+    "intent": "遍历可视树检查圆角是否超出容器（开发期自检工具）。"
+  },
+
+  "KxPrimaryButton": {
+    "category": "按钮",
+    "aliases": ["主按钮", "主要按钮", "确定按钮", "primary button", "实底按钮", "提交按钮"],
+    "intent": "主色实底按钮样式（WPF 样式键）。"
+  },
+  "KxSecondaryButton": {
+    "category": "按钮",
+    "aliases": ["次按钮", "次要按钮", "取消按钮", "secondary", "描边按钮"],
+    "intent": "次要/描边按钮样式。"
+  },
+  "KxOkButton": {
+    "category": "按钮",
+    "aliases": ["成功按钮", "确认按钮", "绿按钮", "ok", "保存按钮"],
+    "intent": "成功语义按钮样式（绿）。"
+  },
+  "KxDangerButton": {
+    "category": "按钮",
+    "aliases": ["危险按钮", "删除按钮", "红按钮", "danger"],
+    "intent": "危险语义按钮样式（红）。"
+  },
+  "KxWarnButton": {
+    "category": "按钮",
+    "aliases": ["警告按钮", "黄按钮", "warn"],
+    "intent": "警告语义按钮样式（黄）。"
+  },
+  "KxSuccessButton": {
+    "category": "按钮",
+    "aliases": ["成功按钮", "success"],
+    "intent": "成功语义按钮样式。"
+  },
+  "GhostButton": {
+    "category": "按钮",
+    "aliases": ["幽灵按钮", "透明按钮", "ghost", "无底按钮"],
+    "intent": "无底/描边幽灵按钮样式。"
+  },
+  "PrimaryGhostButton": {
+    "category": "按钮",
+    "aliases": ["主色描边按钮", "幽灵主按钮", "primary ghost"],
+    "intent": "主色描边的幽灵按钮样式。"
+  },
+  "FreshButton": {
+    "category": "按钮",
+    "aliases": ["Fresh 按钮", "另一族按钮", "fresh button"],
+    "not_for": "与 Kx 族混搭（同一宿主只用一族）",
+    "intent": "Fresh 样式族普通按钮（选族后不要与 Kx 族混用）。"
+  },
+  "FreshPrimaryButton": {
+    "category": "按钮",
+    "aliases": ["Fresh 主按钮", "fresh primary"],
+    "not_for": "与 Kx 族混搭",
+    "intent": "Fresh 族主按钮样式。"
+  },
+
+  "KxTextBox": {
+    "category": "输入",
+    "aliases": ["输入框", "文本框", "textbox", "单行输入", "编辑框"],
+    "not_for": "多行大段文本（库内无多行样式）；只读展示（用 KxPillDisplay 或 TextBlock）",
+    "intent": "圆角输入框样式（聚焦只靠模板边框，不要再挂焦点视觉）。"
+  },
+  "KxPasswordBox": {
+    "category": "输入",
+    "aliases": ["密码框", "密码输入", "password box"],
+    "intent": "圆角密码框样式。"
+  },
+  "KxComboBox": {
+    "category": "输入",
+    "aliases": ["下拉框", "下拉选择", "combo", "选择器", "枚举选择"],
+    "intent": "圆角下拉框样式（含下拉卡片）。"
+  },
+  "KxDatePicker": {
+    "category": "输入",
+    "aliases": ["日期选择器", "日期框", "datepicker", "选日期"],
+    "not_for": "需要选到时分（用 KxDateTimePicker 控件）",
+    "intent": "日期选择框样式（只到日期）。"
+  },
+  "KxSwitch": {
+    "category": "输入",
+    "aliases": ["开关", "切换开关", "toggle", "switch", "启用禁用"],
+    "intent": "胶囊开关样式（ToggleButton 语义，IsChecked 双向绑）。"
+  },
+  "KxCheckBox": {
+    "category": "输入",
+    "aliases": ["复选框", "勾选框", "多选", "checkbox", "打勾"],
+    "intent": "圆角复选框样式。"
+  },
+  "KxRadioButton": {
+    "category": "输入",
+    "aliases": ["单选框", "单选", "radio", "选项"],
+    "intent": "单选按钮样式。"
+  },
+  "KxGridCheckBox": {
+    "category": "输入",
+    "aliases": ["表格复选框", "表格内勾选", "grid checkbox"],
+    "intent": "表格单元格内的复选框样式（紧凑尺寸）。"
+  },
+
+  "KxLangButton": {
+    "category": "导航",
+    "aliases": ["单选胶囊", "分段控件", "语言切换", "segment", "切换组"],
+    "intent": "单选组语义的胶囊导航（RadioButton 语义）。"
+  },
+  "KxShiftTab": {
+    "category": "导航",
+    "aliases": ["双行页签", "班次页签", "带副标题的页签", "shift tab"],
+    "intent": "双行页签（主标题+副标题），ToggleButton 语义。"
+  },
+  "BrandTabControl": {
+    "category": "导航",
+    "aliases": ["页签容器", "选项卡", "tabcontrol", "tab"],
+    "intent": "常规页签容器样式（配 BrandTabItem）。"
+  },
+  "BrandTabItem": {
+    "category": "导航",
+    "aliases": ["页签项", "选项卡项", "tabitem"],
+    "intent": "常规页签项样式。"
+  },
+
+  "KxChip": {
+    "category": "状态",
+    "aliases": ["状态胶囊", "标签", "徽标", "chip", "badge", "圆角标签"],
+    "intent": "圆角矩形状态胶囊（Tag=Ok/Warn/Ng/Err/Pri）。"
+  },
+  "KxChipText": {
+    "category": "状态",
+    "aliases": ["状态胶囊文字", "chip 文字"],
+    "intent": "状态胶囊内文字（配 KxChip）。"
+  },
+  "StatusChip": {
+    "category": "状态",
+    "aliases": ["药丸标签", "状态药丸", "status chip", "badge"],
+    "intent": "药丸形状态胶囊样式（配 StatusChipText）。"
+  },
+  "StatusChipText": {
+    "category": "状态",
+    "aliases": ["药丸文字", "status chip text"],
+    "intent": "药丸胶囊内文字（配 StatusChip）。"
+  },
+  "KxStatusDot": {
+    "category": "状态",
+    "aliases": ["状态灯", "指示灯", "小圆点", "在线离线", "运行状态", "status dot", "dot"],
+    "intent": "语义状态灯样式（Ok/Warn/Ng/Pri），套在 Ellipse/Border 上。"
+  },
+  "StatusDotPulse": {
+    "category": "状态",
+    "aliases": ["呼吸灯", "脉冲灯", "闪烁点", "pulse", "运行中动画"],
+    "intent": "状态灯呼吸动效（叠在 KxStatusDot 上）。"
+  },
+  "KxInfoBox": {
+    "category": "状态",
+    "aliases": ["提示条", "信息框", "警告条", "banner", "info box"],
+    "intent": "语义提示条样式（Ok/Warn/Ng/Pri）。"
+  },
+
+  "KxCard": {
+    "category": "容器",
+    "aliases": ["卡片", "面板", "card", "圆角卡片", "白底块"],
+    "intent": "圆角+投影的内容卡片样式。"
+  },
+  "KpiCard": {
+    "category": "容器",
+    "aliases": ["指标卡", "KPI", "数字卡", "统计卡", "大数字"],
+    "intent": "KPI 数字卡样式，配 KpiLabel / KpiValue / KpiSub。"
+  },
+  "KpiLabel": {
+    "category": "容器",
+    "aliases": ["指标名称", "KPI 标签"],
+    "intent": "KPI 卡上方的指标名称样式。"
+  },
+  "KpiValue": {
+    "category": "容器",
+    "aliases": ["指标数值", "KPI 数字"],
+    "intent": "KPI 卡的大号数值样式。"
+  },
+  "KpiSub": {
+    "category": "容器",
+    "aliases": ["指标副标题", "KPI 补充说明"],
+    "intent": "KPI 卡的补充说明样式。"
+  },
+  "KxIconBox": {
+    "category": "容器",
+    "aliases": ["图标底块", "图标方块", "icon box"],
+    "intent": "26×26 主色弱底图标方块。"
+  },
+  "KxRingBg": {
+    "category": "数据可视化",
+    "aliases": ["环形进度底槽", "圆环底", "进度环背景", "ring bg"],
+    "intent": "环形进度底槽（配 KxRingValue 画弧）。"
+  },
+  "KxRingValue": {
+    "category": "数据可视化",
+    "aliases": ["环形进度", "圆环进度", "进度环", "progress ring"],
+    "intent": "环形进度值弧（配 KxRingBg）。"
+  },
+
+  "BrandGridHeader": {
+    "category": "数据",
+    "aliases": ["表格表头", "列头", "datagrid 列头", "grid header"],
+    "intent": "DataGrid 列头样式（自定义模板必须补 PART_RightHeaderGripper 才能拖列宽）。"
+  },
+  "BrandGridRow": {
+    "category": "数据",
+    "aliases": ["表格行", "行样式", "grid row", "datagrid"],
+    "intent": "DataGrid 行样式。"
+  },
+  "BrandGridCell": {
+    "category": "数据",
+    "aliases": ["表格单元格", "单元格", "grid cell"],
+    "intent": "DataGrid 单元格样式。"
+  },
+  "KxSlimScrollBar": {
+    "category": "容器",
+    "aliases": ["滚动条", "细滚动条", "scrollbar", "滚动"],
+    "intent": "细滚动条样式（替代系统滚动条）。"
+  },
+
+  "WinContextMenu": {
+    "category": "菜单",
+    "aliases": ["右键菜单", "上下文菜单", "context menu", "menu"],
+    "intent": "圆角右键/上下文菜单样式。"
+  },
+  "WinMenuItem": {
+    "category": "菜单",
+    "aliases": ["菜单项", "menuitem", "下拉项"],
+    "intent": "菜单项样式。"
+  },
+  "WinMenuItemSub": {
+    "category": "菜单",
+    "aliases": ["子菜单项", "二级菜单", "submenu"],
+    "intent": "二级菜单项样式。"
+  },
+  "WinMenuSeparator": {
+    "category": "菜单",
+    "aliases": ["菜单分隔线", "separator"],
+    "intent": "菜单分隔线样式。"
+  },
+
+  "HintText": {
+    "category": "文字",
+    "aliases": ["提示文字", "灰色小字", "说明文字", "hint", "辅助说明"],
+    "intent": "弱化提示文字样式。"
+  },
+  "HintWarnText": {
+    "category": "文字",
+    "aliases": ["警告文字", "红色提示", "warn text"],
+    "intent": "警告色提示文字样式。"
+  },
+  "SectionTitle": {
+    "category": "文字",
+    "aliases": ["小节标题", "区块标题", "section title"],
+    "intent": "区块小标题样式。"
+  },
+  "RequiredMark": {
+    "category": "文字",
+    "aliases": ["必填标记", "必填星号", "required"],
+    "intent": "必填星号样式。"
+  },
+  "FormLabel118": {
+    "category": "文字",
+    "aliases": ["表单标签", "标签列宽 118", "form label"],
+    "intent": "表单标签样式（118px 标签列）。"
+  },
+  "FormLabel86": {
+    "category": "文字",
+    "aliases": ["表单标签窄", "标签列宽 86", "form label narrow"],
+    "intent": "表单标签样式（86px 标签列）。"
+  },
+
+  "KxTitleMinButton": {
+    "category": "窗口",
+    "aliases": ["最小化按钮", "窗口最小化", "title min"],
+    "intent": "窗口最小化按钮样式。"
+  },
+  "KxTitleMaxButton": {
+    "category": "窗口",
+    "aliases": ["最大化按钮", "窗口最大化", "title max"],
+    "intent": "窗口最大化/还原按钮样式。"
+  },
+  "KxTitleCloseButton": {
+    "category": "窗口",
+    "aliases": ["关闭窗口按钮", "标题栏关闭", "title close"],
+    "intent": "窗口关闭按钮样式（悬停红）。"
+  },
+  "KxTopBar": {
+    "category": "窗口",
+    "aliases": ["顶栏", "顶部工具栏", "top bar"],
+    "intent": "顶栏容器样式。"
+  },
+
+  "CapsuleRadiusConverter": {
+    "category": "转换器",
+    "aliases": ["胶囊半径转换器", "真半圆半径", "capsule radius converter"],
+    "intent": "把高度换算成真半圆半径的转换器（模板内部/无法换标签时用）。"
+  }
+}

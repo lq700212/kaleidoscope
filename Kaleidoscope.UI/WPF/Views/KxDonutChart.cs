@@ -36,7 +36,7 @@ public delegate void SegmentHoverEventHandler(object? sender, int? sourceIndex);
 ///   · 交互（浮起/压暗/气泡滑动/入场）原样保留，调用方只给数据与颜色。
 ///
 /// 【怎么用】
-///   xmlns:ui="clr-namespace:Kaleidoscope.UI.Controls;assembly=Kaleidoscope.UI"
+///   xmlns:ui="clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI"
 ///
 ///   <ui:KxDonutChart Width="170" Height="170"
 ///                    Segments="{Binding Distribution}"
