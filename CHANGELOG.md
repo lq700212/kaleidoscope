@@ -1,5 +1,45 @@
 # 版本改动记录
 
+## V1.14.4（2026-12-15）LogHelper 写入策略定稿：每次"打开-追写-关闭" + UTF-8 with BOM
+
+> 来源：IrisVision 现场反馈两件事——① 桌面上的 `运行日志_*.log` 用记事本 / Windows PowerShell 5.1
+> 打开全是乱码；② 软件运行期间想打开日志看，提示文件被占用。
+> 排查结论：① 文件实测是严格 UTF-8 **无 BOM**，文件本身没错，是读取端按 ANSI(GBK) 解释；
+> ② 旧实现的常驻 `StreamWriter` 一直持有写句柄，而 Windows 文件共享是**双向**判定——读方
+> （记事本 / `File.ReadAllLines`）通常只声明 `FileShare.Read`，不允许"别人正在写"，所以打不开。
+> 定案：写入端加 BOM（一次修好所有读取端）+ 每条日志写完即关（把"随时可读"做到位）。
+
+### 改动范围
+
+- **`Kaleidoscope/Utils/LogHelper.cs`（由 `Kaleidoscope.Core` 以 `<Compile Link>` 链接编译，
+  源码只有一份）**：
+  - 删除常驻 `_writer` / `_writerDate` / `AutoFlush` 与按天滚动的旧逻辑；
+  - `Write` 改为每次 `new FileStream(path, FileMode.Append, FileAccess.Write,
+    FileShare.ReadWrite | FileShare.Delete)` + `new StreamWriter(fs, LogEncoding)`，
+    `using` 结尾自动 Flush + 关闭，写完立刻释放句柄；
+  - 编码常量 `LogEncoding = new UTF8Encoding(true)`：新文件位置 0 时写入 BOM；
+    追加到已存在的当天文件时位置在末尾，**不会在文件中间插 BOM**；
+  - 类头注释重写：把"为什么推翻常驻流""为什么加 BOM"的现场依据写进代码，
+    避免以后有人为了省一次 Open/Close 又改回常驻流。
+- **API 零变化**：`Info/Warn/Error/Error(string,Exception)` 与 `LogAction` 自定义出口
+  全部保留，宿主调用点一行未改。
+
+### 兼容性
+
+- 编码从"UTF-8 无 BOM"变为"UTF-8 with BOM"：C# 的 `ReadAllLines(..., Encoding.UTF8)`、
+  PowerShell `Get-Content -Encoding UTF8`、VS Code 均照常读取（BOM 被自动跳过）；
+  依赖"首字节即内容"的二进制式解析若存在需自行跳过 BOM——本库与已知宿主都没有这种用法。
+- 性能：日志量约每分钟几行到几十行，每条多一次 Open/Close 是微秒级开销；
+  换来"软件开着也能随时打开日志"，现场排障价值远大于这点开销。
+
+### 验证
+
+- IrisVision（Debug 构建）真实启动 14 秒后检查当天日志：`SIZE=3266 BOM=True LINES=25`；
+- **运行中**执行 `[IO.File]::ReadAllLines(path, UTF8)` 成功，无共享冲突
+  （旧常驻流版本同样条件必抛 IOException，即使当天文件 0 字节）；
+- 宿主侧新增 `TestRunner.TestLogAndDisplaySeq` 覆盖：BOM 存在 / 写完立即读回 / 内容命中 /
+  `LogAction` 接管能力仍可用。
+
 ## V1.14.3 / V2.10.3（2026-12-14）控件画廊 GALLERY.md + 两个离屏截图工具（文档与工具链，无二进制变化）
 
 > 来源：库已有 62 个控件、9 个宿主在用，但**没有任何一张图**——新宿主/新同事/Agent 只能读
