@@ -409,13 +409,14 @@ namespace KxGallery
                     Gap(new RadioButton { Content = "手动", Style = St("KxRadioButton") })));
             });
 
-            /// <summary>04 卡片与指标：KxCard / KpiCard / KxIconBox / 圆角裁剪。</summary>
-            public static void Cards(string outDir) => Section(outDir, "04-cards", 860, 226, panel =>
+            /// <summary>04 卡片与指标：KxCard / KpiCard / KxIconBox / KxShadowCard。</summary>
+            public static void Cards(string outDir) => Section(outDir, "04-cards", 1120, 226, panel =>
             {
                 panel.Children.Add(Row(0,
                     Gap(Card(), 18),
                     Gap(Kpi(), 18),
-                    Gap(IconBoxCard())));
+                    Gap(IconBoxCard(), 18),
+                    Gap(ShadowCard())));
             });
 
             /// <summary>05 表格：DataGrid 三键（列头 / 行 / 单元格）。</summary>
@@ -722,6 +723,25 @@ namespace KxGallery
                         }, 0)),
                 };
                 return outer;
+            }
+
+            /// <summary>KxShadowCard：圆角 + 独立投影层 + 自动阴影留白（Popup/浮层卡片用）。</summary>
+            private static KxShadowCard ShadowCard()
+            {
+                var stack = Col(
+                    Text("SectionTitle", "浮动卡片"),
+                    Gap(new TextBlock
+                    {
+                        Text = "自动留白 + 独立投影层",
+                        Style = St("HintText"),
+                        Margin = new Thickness(0, 6, 0, 0),
+                    }, 0));
+                return new KxShadowCard
+                {
+                    CardWidth = 200,
+                    Padding = new Thickness(14, 12, 14, 12),
+                    Content = stack,
+                };
             }
 
             private static ToggleButton ShiftTab(string main, string sub, bool on)

@@ -418,6 +418,7 @@
         "ItemSpacing",
         "LiftScale",
         "AnimationsEnabled",
+        "PillCornerRadius",
         "FrostSource",
         "FrostSettings",
         "FrostOpacity",
@@ -609,6 +610,41 @@
       ],
       "not_for": "",
       "category": "按钮"
+    },
+    {
+      "name": "KxShadowCard",
+      "base": "ContentControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShadowCard.cs",
+      "line": 50,
+      "purpose": "把 Popup 菜单、弹层卡片、页面卡片反复手抄的 “外层 Grid 留白 → 独立投影层 Border（IsHitTestVisible=False + Effect）→ 内容卡片 Border” 三层结构收进一个控件：宿主只写 <c>&lt;ui:KxShadowCard&gt;内容&lt;/ui:KxShadowCard&gt;</c>， 自动获得「投影不被 HWND 裁切 + 圆角四角干净 + 正文不被 Effect 位图化」的正确形态。",
+      "why": "· WPF 的 <c>DropShadowEffect</c> 会超出元素矩形，而 Popup 是独立 HWND，窗口矩形等于 Child 的期望尺寸——直接把 Effect 挂在不留白的 Border 上，模糊/偏移被矩形硬裁， 圆角外侧变成直角灰边，看起来像“圆角没裁好”； · Effect 挂载层会位图化整棵内容（文字发虚），所以投影必须与内容分层： 投影层只放一个同圆角的空 Border，内容卡片层不挂 Effect； · 留白不能写死：投影大小随主题/宿主变化（浅色 Blur 36 / 深色 44），写死迟早被裁。 本控件默认<b>按 Shadow 的 BlurRadius / ShadowDepth 自动算留白</b>，换投影不用再改数字； 需要像素级锁定位置（已有 Popup 的偏移不能变）时再显式设 <c>ShadowMargin</c>。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ui:KxShadowCard CornerRadius=\"13\" Padding=\"6\"\nBackground=\"{DynamicResource PanelBrush}\"\nBorderBrush=\"{DynamicResource CardLineBrush}\"\nBorderThickness=\"1\"\nShadow=\"{DynamicResource Fx.DialogShadow}\"\nCardWidth=\"372\"&gt;\n&lt;StackPanel&gt;…菜单内容…&lt;/StackPanel&gt;\n&lt;/ui:KxShadowCard&gt;\n· 页面/弹窗里直接用：给内容外面包一层即可，形状与 Popup 里完全一致；\n· Popup 里：把本控件直接当 Popup.Child（不要在外面再手写 Margin 留白）；\n· <c>Width</c> = 整体宽度（含阴影留白）；想固定“卡片本体宽度”请用 <c>CardWidth</c>\n<c>CardHeight</c>，控件会自动把留白加在外面；不设则随内容自适应。",
+      "props": [
+        "CornerRadius",
+        "ShadowMargin",
+        "Shadow",
+        "CardWidth",
+        "CardHeight",
+        "EffectiveShadowMargin"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。",
+      "aliases": [
+        "阴影卡片",
+        "投影卡片",
+        "浮动卡片",
+        "Popup 卡片",
+        "弹层卡片",
+        "菜单卡片",
+        "圆角阴影",
+        "阴影留白",
+        "shadow card"
+      ],
+      "not_for": "只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）",
+      "category": "容器"
     },
     {
       "name": "KxShellDefaults",
@@ -878,6 +914,24 @@
       ],
       "not_for": "",
       "category": "窗口"
+    },
+    {
+      "name": "KxBackdrop",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxBackdropProvider.cs",
+      "line": 78,
+      "purpose": "背景提供者的查找助手（V1.14.5）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "背景提供者的查找助手（V1.14.5）",
+      "aliases": [],
+      "not_for": "",
+      "category": ""
     },
     {
       "name": "KxCalendarGrid",
@@ -2653,7 +2707,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.10.1",
+  "version": "2.10.6",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3073,6 +3127,7 @@
         "ItemSpacing",
         "LiftScale",
         "AnimationsEnabled",
+        "PillCornerRadius",
         "FrostSource",
         "FrostSettings",
         "FrostOpacity",
@@ -3264,6 +3319,41 @@
       ],
       "not_for": "",
       "category": "按钮"
+    },
+    {
+      "name": "KxShadowCard",
+      "base": "ContentControl",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShadowCard.cs",
+      "line": 50,
+      "purpose": "把 Popup 菜单、弹层卡片、页面卡片反复手抄的 “外层 Grid 留白 → 独立投影层 Border（IsHitTestVisible=False + Effect）→ 内容卡片 Border” 三层结构收进一个控件：宿主只写 <c>&lt;ui:KxShadowCard&gt;内容&lt;/ui:KxShadowCard&gt;</c>， 自动获得「投影不被 HWND 裁切 + 圆角四角干净 + 正文不被 Effect 位图化」的正确形态。",
+      "why": "· WPF 的 <c>DropShadowEffect</c> 会超出元素矩形，而 Popup 是独立 HWND，窗口矩形等于 Child 的期望尺寸——直接把 Effect 挂在不留白的 Border 上，模糊/偏移被矩形硬裁， 圆角外侧变成直角灰边，看起来像“圆角没裁好”； · Effect 挂载层会位图化整棵内容（文字发虚），所以投影必须与内容分层： 投影层只放一个同圆角的空 Border，内容卡片层不挂 Effect； · 留白不能写死：投影大小随主题/宿主变化（浅色 Blur 36 / 深色 44），写死迟早被裁。 本控件默认<b>按 Shadow 的 BlurRadius / ShadowDepth 自动算留白</b>，换投影不用再改数字； 需要像素级锁定位置（已有 Popup 的偏移不能变）时再显式设 <c>ShadowMargin</c>。",
+      "example": "xmlns:ui=\"clr-namespace:Kaleidoscope.UI.Views;assembly=Kaleidoscope.UI\"\n&lt;ui:KxShadowCard CornerRadius=\"13\" Padding=\"6\"\nBackground=\"{DynamicResource PanelBrush}\"\nBorderBrush=\"{DynamicResource CardLineBrush}\"\nBorderThickness=\"1\"\nShadow=\"{DynamicResource Fx.DialogShadow}\"\nCardWidth=\"372\"&gt;\n&lt;StackPanel&gt;…菜单内容…&lt;/StackPanel&gt;\n&lt;/ui:KxShadowCard&gt;\n· 页面/弹窗里直接用：给内容外面包一层即可，形状与 Popup 里完全一致；\n· Popup 里：把本控件直接当 Popup.Child（不要在外面再手写 Margin 留白）；\n· <c>Width</c> = 整体宽度（含阴影留白）；想固定“卡片本体宽度”请用 <c>CardWidth</c>\n<c>CardHeight</c>，控件会自动把留白加在外面；不设则随内容自适应。",
+      "props": [
+        "CornerRadius",
+        "ShadowMargin",
+        "Shadow",
+        "CardWidth",
+        "CardHeight",
+        "EffectiveShadowMargin"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。",
+      "aliases": [
+        "阴影卡片",
+        "投影卡片",
+        "浮动卡片",
+        "Popup 卡片",
+        "弹层卡片",
+        "菜单卡片",
+        "圆角阴影",
+        "阴影留白",
+        "shadow card"
+      ],
+      "not_for": "只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）",
+      "category": "容器"
     },
     {
       "name": "KxShellDefaults",
@@ -3533,6 +3623,24 @@
       ],
       "not_for": "",
       "category": "窗口"
+    },
+    {
+      "name": "KxBackdrop",
+      "base": "",
+      "kind": "class",
+      "stack": "winforms",
+      "file": "WinForms/KxBackdropProvider.cs",
+      "line": 78,
+      "purpose": "背景提供者的查找助手（V1.14.5）",
+      "why": "",
+      "example": "",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.WinForms",
+      "intent": "背景提供者的查找助手（V1.14.5）",
+      "aliases": [],
+      "not_for": "",
+      "category": ""
     },
     {
       "name": "KxCalendarGrid",

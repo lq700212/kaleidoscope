@@ -1,11 +1,11 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.10.1｜类 62｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.10.6｜类 64｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
 
-## WPF 控件类（Kaleidoscope.UI.Views）（30）
+## WPF 控件类（Kaleidoscope.UI.Views）（31）
 
 - **ChromeBorderlessWindow** `Window` — WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。｜别名：无边框主窗 / 主窗口 / 自绘标题栏 / borderless / 定制窗体  
   `WPF/Views/ChromeBorderlessWindow.cs:76`
@@ -47,6 +47,8 @@
   `WPF/Views/KxScreenFit.cs:54`
 - **KxSettingsButton** `KxIconButton` — 顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。｜别名：设置按钮 / 齿轮按钮 / 配置入口 / settings  
   `WPF/Views/KxSettingsButton.cs:50`
+- **KxShadowCard** `ContentControl` — 圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。｜别名：阴影卡片 / 投影卡片 / 浮动卡片 / Popup 卡片 / 弹层卡片 / 菜单卡片 / 圆角阴影 / 阴影留白 / shadow card  
+  `WPF/Views/KxShadowCard.cs:50`
 - **KxShellDefaults** `-` — 随宿主走的壳参数缺省值（UseContentClip 弹窗四角全圆、ShadowMargin 投影留白）。｜别名：壳参数 / 全局开关 / 内容圆角裁剪开关 / shell defaults  
   `WPF/Views/KxShellDefaults.cs:33`
 - **KxShellInterop** `-` — 壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。｜别名：Win32 互操作 / 窗口句柄 / shell interop  
@@ -68,8 +70,10 @@
 - **TitleBar** `UserControl` — 圆角自绘窗的标题条：品牌渐变底+图标+主副标题+三系统钮。｜别名：标题栏 / 标题条 / title bar / 拖拽区  
   `WPF/Views/TitleBar.cs:53`
 
-## WinForms 控件类（Kaleidoscope.UI.WinForms）（32）
+## WinForms 控件类（Kaleidoscope.UI.WinForms）（33）
 
+- **KxBackdrop** `-` — 背景提供者的查找助手（V1.14.5）｜**缺别名**  
+  `WinForms/KxBackdropProvider.cs:78`
 - **KxCalendarGrid** `Control` — 日历网格（月份标题+切月+星期表头+42 日格），日期选择器内部件，也可单独用。｜别名：日历 / 月历 / 日期网格 / calendar  
   `WinForms/KxCalendarGrid.cs:44`
 - **KxClockDial** `Control` — 时钟表盘：单环 1~12+60 刻度+长短双针，拖动改时间。｜别名：表盘 / 时钟 / 时间盘 / clock dial  

@@ -20,7 +20,7 @@ line: 86
 
 ## 主要依赖属性
 
-`IsActive`, `GlassFill`, `GlassStroke`, `ActiveFill`, `ActiveRim`, `ContentInset`, `ItemSpacing`, `LiftScale`, `AnimationsEnabled`, `FrostSource`, `FrostSettings`, `FrostOpacity`, `RingBrush`, `ShadowBrush`, `FrostBackdrop`
+`IsActive`, `GlassFill`, `GlassStroke`, `ActiveFill`, `ActiveRim`, `ContentInset`, `ItemSpacing`, `LiftScale`, `AnimationsEnabled`, `PillCornerRadius`, `FrostSource`, `FrostSettings`, `FrostOpacity`, `RingBrush`, `ShadowBrush`, `FrostBackdrop`
 
 ## 最小用法（摘自源码注释）
 

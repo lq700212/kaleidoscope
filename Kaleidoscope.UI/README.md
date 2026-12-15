@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| 控件类 | **62 个**（WPF 30 / WinForms 32） |
+| 控件类 | **63 个**（WPF 31 / WinForms 32） |
 | 可复用样式键 | **172 个**（其中 56 个带中文别名可直接检索） |
 | 在用的宿主 | CureLine · HJVision · HJVision-WPF · AIris · IrisVision · Sinan · ProductionStatistics · YoloDetector · RFIDPostPro |
 | 目标框架 | 两工程均 `net472` + `net8.0-windows` 双目标，程序集名与命名空间不变 |

@@ -61,6 +61,7 @@
 │  ├─ 状态胶囊（OK/WARN/NG）       → KxChip + KxChipText（圆角矩形）或 StatusChip + StatusChipText（药丸）
 │  ├─ 状态灯 / 提示框              → KxStatusDot / KxInfoBox
 │  ├─ 卡片 / KPI / 图标方块        → KxCard / KpiCard / KxIconBox
+│  ├─ Popup / 菜单 / 浮层圆角阴影卡 → KxShadowCard（自动留白 + 独立投影层，别手写 Margin 留白）
 │  └─ 细滚动条                     → KxSlimScrollBar
 │
 ├─ 数据 / 图表 / 图像
@@ -155,6 +156,7 @@ xmlns:conv="clr-namespace:Kaleidoscope.UI.Converters;assembly=Kaleidoscope.UI"
 | 状态灯 | `KxStatusDot` | Tag 同上 |
 | 提示框 | `KxInfoBox` | Tag=Ok/Warn/Ng/Pri |
 | 卡片 / KPI | `KxCard` / `KpiCard` + `KpiLabel` + `KpiValue` + `KpiSub` | 圆角+投影；KPI 用四件套 |
+| 浮层圆角阴影卡片 | `KxShadowCard`（控件，V2.10.6） | Popup / 菜单 / 弹层用；自动阴影留白 + 独立投影层；`CardWidth`/`CardHeight` 固定本体尺寸，`Shadow` 注入宿主投影键 |
 | 图标方块 | `KxIconBox` | 26×26 主色弱底 |
 | 环形图 | `KxDonutChart` | `Segments` 弱类型对象：Value/Brush/PaletteKey/Label/Detail/PercentText |
 | 相机画面舞台 | `KxImageStage` | `FrameSource` 绑定 或 `ShowFrame()`；有帧自动停扫描 |
@@ -313,6 +315,16 @@ Tag 语义统一：`Ok` / `Warn` / `Ng` / `Err` / `Pri`。语义色走 Dim 键�
   <!-- 卡片内容；放 DataGrid/图片时加圆角裁剪 -->
   <DataGrid ui:KxRoundedClip.Radius="12" ... />
 </Border>
+
+<!-- Popup 浮层：直接用 KxShadowCard 当 Child，不要手写 Grid Margin 留白 + 投影层 -->
+<Popup StaysOpen="False" AllowsTransparency="True">
+  <ui:KxShadowCard CardWidth="212" CornerRadius="13" Padding="6"
+                   Background="{DynamicResource PanelBrush}"
+                   BorderBrush="{DynamicResource CardLineBrush}"
+                   Shadow="{DynamicResource Fx.DialogShadow}">
+    <StackPanel>…菜单内容…</StackPanel>
+  </ui:KxShadowCard>
+</Popup>
 
 <Border Style="{StaticResource KpiCard}">
   <StackPanel>

@@ -463,6 +463,12 @@
     "aliases": ["卡片", "面板", "card", "圆角卡片", "白底块"],
     "intent": "圆角+投影的内容卡片样式。"
   },
+  "KxShadowCard": {
+    "category": "容器",
+    "aliases": ["阴影卡片", "投影卡片", "浮动卡片", "Popup 卡片", "弹层卡片", "菜单卡片", "圆角阴影", "阴影留白", "shadow card"],
+    "not_for": "只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）",
+    "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。"
+  },
   "KpiCard": {
     "category": "容器",
     "aliases": ["指标卡", "KPI", "数字卡", "统计卡", "大数字"],

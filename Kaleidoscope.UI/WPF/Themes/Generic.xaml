@@ -302,6 +302,57 @@
   </Style>
 
   <!-- =====================================================================
+       KxShadowCard：圆角 + 独立投影层的通用卡片容器（V2.10.6）
+
+       结构（三层，缺一不可）：
+         Root Grid       → Margin = EffectiveShadowMargin（投影留白；自动按投影参数算）
+         PART_Shadow     → 同圆角空 Border + Shadow 投影，IsHitTestVisible=False
+                           （阴影被限制在弹出窗口内不裁切；投影与正文分层，文字不被位图化）
+         PART_Card       → 真正的卡片（背景/描边/内边距），不挂 Effect
+                           CardWidth/CardHeight 固定的是这一层尺寸（NaN=自适应）
+
+       默认色走库键板 Brush.Shell.* + Fx.WinShadow；自有键板宿主显式传四件：
+       Background / BorderBrush / Shadow / CornerRadius（Padding 按需）。
+       ===================================================================== -->
+  <Style TargetType="{x:Type views:KxShadowCard}">
+    <Setter Property="Background" Value="{DynamicResource Brush.Shell.Panel2Bg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Shell.Border}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="12"/>
+    <Setter Property="Shadow" Value="{DynamicResource Fx.WinShadow}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type views:KxShadowCard}">
+          <Grid Margin="{TemplateBinding EffectiveShadowMargin}">
+            <Border x:Name="PART_Shadow"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Background="{TemplateBinding Background}"
+                    Effect="{TemplateBinding Shadow}"
+                    IsHitTestVisible="False"
+                    SnapsToDevicePixels="True"/>
+            <Border x:Name="PART_Card"
+                    Width="{TemplateBinding CardWidth}"
+                    Height="{TemplateBinding CardHeight}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    Padding="{TemplateBinding Padding}"
+                    SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                RecognizesAccessKey="True"/>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- =====================================================================
        KxNavButton：导航胶囊按钮（悬停淡底 / 选中实底 + 加粗）
 
        模板只有一层 KxCapsuleBorder + ContentPresenter：

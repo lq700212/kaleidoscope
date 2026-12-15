@@ -1,5 +1,35 @@
 # 版本改动记录
 
+## V2.10.6（2026-12-15）新增 `KxShadowCard`：圆角 + 独立投影层的通用卡片容器（Popup / 页面 / 弹窗共用）
+
+> 来源：RFIDPostPro 0.0.35 修「设置与工具」菜单圆角时，必须在 Popup 里手写
+> `Grid Margin=36` 留白 + 独立空 `Border` 投影层 + 内容卡三层结构。根因是 WPF 的
+> `DropShadowEffect` 会超出元素矩形，而 Popup 是独立 HWND，窗口尺寸等于 Child 期望尺寸，
+> 直接挂 Effect 会被矩形硬裁（圆角外侧出现直角灰边）；Effect 挂载层还会把正文位图化发虚。
+> 这是所有 WPF 宿主都会撞上的通用坑，故把三层结构收成库控件。
+
+### 改动范围
+
+- **新增 `Kaleidoscope.UI/WPF/Views/KxShadowCard.cs`**（`ContentControl` 子类）：
+  - `CornerRadius`（默认 13，投影层与内容卡共用）；`Shadow`（`DropShadowEffect`，只作用于独立投影层）；
+  - `ShadowMargin`：默认 `NaN`＝按 `Shadow.BlurRadius` / `ShadowDepth` 自动算
+    `ceil(max(BlurRadius, ShadowDepth + 2))`，换主题投影大小变化不用改数字；显式给值可锁定像素；
+  - `CardWidth` / `CardHeight`：固定卡片本体尺寸（不含留白），`NaN`＝随内容自适应；
+  - 只读 `EffectiveShadowMargin` 供模板使用。
+- **`Kaleidoscope.UI/WPF/Themes/Generic.xaml`**：新增 `KxShadowCard` 隐式默认样式
+  （`Brush.Shell.Panel2Bg` / `Brush.Shell.Border` / `Fx.WinShadow` 缺省，方案 E 等自有键板宿主
+  显式注入 `Background` / `BorderBrush` / `Shadow` 即可）。
+- 控件类头注释写清三层结构、自动留白公式与"Popup 偏移不要盲减留白"的纪律。
+
+### 兼容性
+
+- 纯新增控件，不影响既有控件与宿主；默认样式键走库键板，自有键板宿主缺键时静默无投影属正常退化。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error；
+- RFIDPostPro 0.0.36：`SettingsPopup` 改用 `KxShadowCard` 后浅/深色真机截图四角无直角灰边、正文清晰。
+
 ## V2.10.5（2026-12-15）KxLiquidGlassBar 新增 `PillCornerRadius`：只画胶囊时也能保住按钮自身的圆角
 
 > 来源：RFIDPostPro 0.0.34 要求"三个导航项的静态样式一个字不动，只把切换动效换成
