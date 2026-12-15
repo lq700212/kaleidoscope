@@ -1,5 +1,63 @@
 # 版本改动记录
 
+## V2.10.5（2026-12-15）KxLiquidGlassBar 新增 `PillCornerRadius`：只画胶囊时也能保住按钮自身的圆角
+
+> 来源：RFIDPostPro 0.0.34 要求"三个导航项的静态样式一个字不动，只把切换动效换成
+> 液态玻璃"。做法是复用 `KxLiquidGlassBar` 但把玻璃填充 / 亮边 / 外圈 / 柔影全部留空
+> （库纪律：空刷子＝不画对应层），只留选中胶囊。问题：胶囊圆角固定 `h/2`，40px 高的
+> 导航项会从原来的 10px 圆角矩形变成半圆胶囊——静态形状变了，就不叫"只加动效"。
+> 宿主侧无法绕开（圆角是绘制代码里的常量），故把能力收进库。
+
+### 改动范围
+
+- **`Kaleidoscope.UI/WPF/Views/KxLiquidGlassBar.cs`**：
+  - 新增依赖属性 `PillCornerRadius`（double，默认 `NaN`＝按高度自动半圆，保持既有宿主行为零变化）；
+  - `DrawPill` 改用该属性：`NaN`/≤0 走 `h/2`，否则 `min(PillCornerRadius × scale, h/2)`；
+    抬升缩放时圆角同步放大，避免"放大后变方"；
+  - 属性变更只重画（不触发布局）。
+- 类头注释补该属性用途与"tab 选中底色"场景。
+
+### 兼容性
+
+- 默认值 `NaN` 与原行为完全一致；不设该属性的宿主不受影响；
+- 公开 API 只增不改。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` 0 error；
+- RFIDPostPro 0.0.34 实拍：选中底色与旧样式同为 10px 圆角、同色同尺寸，切换时胶囊滑动。
+
+## V2.10.4（2026-12-15）KxNavButton 自定义内容（StackPanel / Grid）的选中、悬停配色修复
+
+> 来源：RFIDPostPro 0.0.34 顶栏导航换成 `KxLiquidGlassBar + KxNavButton`（图标 + 文字用
+> StackPanel 包着），实拍发现选中项文字仍是常态灰、字重也没变。诊断结果：`IsActive=true`、
+> `ActiveForeground=#FFFF0000`，ContentPresenter 的 `TextElement.Foreground` 确实挂着
+> BindingExpression，但内容里 TextBlock 的 Foreground 仍是宿主设置的 Muted。
+> 根因：ContentPresenter 的 TextElement 属性只对**它自己生成的字符串文本**生效；Content
+> 换成任意 FrameworkElement 后，内容的逻辑父级是按钮而不是 ContentPresenter，文本继承
+> 落到了 `Button.Foreground` 上——这是库控件的真实缺陷，不是宿主用法问题。
+
+### 改动范围
+
+- **`Kaleidoscope.UI/WPF/Views/KxNavButton.cs`**：
+  - `BindContentForeground` → `ApplyContentTextStyle`：自定义内容（FrameworkElement）把
+    前景绑定与字重写到**内容根元素**上（子 TextBlock 才能继承）；字符串 / 空内容仍写
+    `ContentPresenter`（它内部生成的 TextBlock 不在外部逻辑树里）。
+  - 新增 `OnContentChanged` 重写：运行时换内容后补套一次当前状态，避免新内容停在常态色。
+  - 类头纪律补一条：自定义内容也支持，但内容里的 TextBlock 仍**不要**显式设 Foreground
+    （本地值会覆盖继承值——这正是"角标故意不跟随"的正确用法）。
+
+### 兼容性
+
+- 字符串内容的行为与之前完全一致（仍写 ContentPresenter）；
+- 自定义内容从"颜色永远不跟随"变为"跟随选中 / 悬停 / 常态"，对已有宿主是修复不是破坏；
+- 公开 API 与依赖属性零变化。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` 0 error；
+- RFIDPostPro 0.0.34 顶栏实拍：选中项文字变紫、未选中保持灰（见宿主 CHANGELOG）。
+
 ## V1.14.5（2026-12-15）渐变背景上的图标按钮垫底收进库：`IKxBackdropProvider` 自动发现 + `KxTitleBar` 自带实现 + `HostArea` 恒透明
 
 > 来源：IrisVision V3.0.6 把自绘标题栏改成垂直渐变后，右上角【登录】【设置】两个

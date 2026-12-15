@@ -163,6 +163,16 @@ public class KxNavButton : Button
         UpdateVisualState();
     }
 
+    /// <summary>
+    /// 内容换了要重新套一遍当前状态：新内容里的 TextBlock 还没有颜色/字重，
+    /// 不补这一步会停留在继承的常态灰（导航项内容是 StackPanel 时的常见场景）。
+    /// </summary>
+    protected override void OnContentChanged(object oldContent, object newContent)
+    {
+        base.OnContentChanged(oldContent, newContent);
+        UpdateVisualState();
+    }
+
     /// <summary>状态属性变更时重算（模板尚未应用时由 OnApplyTemplate 补一次）。</summary>
     private static void OnVisualStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((KxNavButton)d).UpdateVisualState();
@@ -180,22 +190,19 @@ public class KxNavButton : Button
         if (IsActive)
         {
             BindBrush(_shell, Border.BackgroundProperty, nameof(ActiveBackground), ActiveBackground, 0.16);
-            BindContentForeground(nameof(ActiveForeground), ActiveForeground);
-            _content.SetValue(TextElement.FontWeightProperty, ActiveFontWeight);
+            ApplyContentTextStyle(nameof(ActiveForeground), ActiveForeground, ActiveFontWeight);
             return;
         }
 
         if (IsMouseOver)
         {
             BindBrush(_shell, Border.BackgroundProperty, nameof(HoverBackground), HoverBackground, 0.10);
-            BindContentForeground(nameof(HoverForeground), HoverForeground);
-            _content.SetValue(TextElement.FontWeightProperty, FontWeights.Normal);
+            ApplyContentTextStyle(nameof(HoverForeground), HoverForeground, FontWeights.Normal);
             return;
         }
 
         BindBrush(_shell, Border.BackgroundProperty, nameof(Background), Background, 0);
-        _content.ClearValue(TextElement.ForegroundProperty);
-        _content.SetValue(TextElement.FontWeightProperty, FontWeights.Normal);
+        ApplyContentTextStyle(null, null, FontWeights.Normal);
     }
 
     /// <summary>
@@ -222,23 +229,38 @@ public class KxNavButton : Button
     }
 
     /// <summary>
-    /// 内容文字色：有显式前景色就绑过去，没有就清除本地值、回落到继承的 Foreground。
+    /// 内容文字色与字重：有显式前景色就绑过去，没有就清除本地值、回落到继承的 Foreground。
     /// 不动 Button.Foreground 本身，避免破坏宿主用 DynamicResource 设的主题绑定。
+    ///
+    /// 【为什么写到内容根元素上（V2.10.4 修正）】
+    ///   <see cref="ContentPresenter"/> 的 TextElement.Foreground / FontWeight 只对
+    ///   它自己生成的文本（Content 是 string）生效。Content 换成 StackPanel / Grid 这类
+    ///   自定义元素后，内容元素的逻辑父级是**按钮**而不是 ContentPresenter，属性继承会
+    ///   落到 Button.Foreground 上——选中/悬停配色完全不生效（2026-12-15 RFIDPostPro
+    ///   顶栏实拍：选中项文字仍是常态灰，ContentPresenter 的绑定值明明正确）。
+    ///   所以自定义内容必须把样式写到内容根元素，子 TextBlock 才能继承到；字符串内容
+    ///   仍写 ContentPresenter（它内部生成的 TextBlock 不在外部逻辑树里）。
     /// </summary>
-    private void BindContentForeground(string sourcePath, Brush? explicitBrush)
+    private void ApplyContentTextStyle(string? sourcePath, Brush? explicitBrush, FontWeight weight)
     {
         if (_content == null)
             return;
 
-        if (explicitBrush == null)
+        // 自定义内容优先用内容根；string / null 内容回落到 ContentPresenter。
+        DependencyObject target = Content as FrameworkElement ?? (DependencyObject)_content;
+
+        if (sourcePath == null || explicitBrush == null)
         {
-            _content.ClearValue(TextElement.ForegroundProperty);
-            return;
+            target.ClearValue(TextElement.ForegroundProperty);
+        }
+        else
+        {
+            BindingOperations.SetBinding(
+                target,
+                TextElement.ForegroundProperty,
+                new Binding(sourcePath) { Source = this });
         }
 
-        BindingOperations.SetBinding(
-            _content,
-            TextElement.ForegroundProperty,
-            new Binding(sourcePath) { Source = this });
+        target.SetValue(TextElement.FontWeightProperty, weight);
     }
 }

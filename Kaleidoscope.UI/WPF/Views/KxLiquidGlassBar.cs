@@ -263,6 +263,17 @@ public class KxLiquidGlassBar : Panel
         nameof(AnimationsEnabled), typeof(bool), typeof(KxLiquidGlassBar),
         new PropertyMetadata(true, OnAnimationsEnabledChanged));
 
+    /// <summary>
+    /// 选中胶囊圆角（DIP）。默认 NaN＝按高度自动取半圆（真胶囊）。
+    /// <para>【为什么需要】宿主把胶囊当"tab 的选中底色"用时（导航项本身有 10px 圆角），
+    /// 半圆胶囊会改变按钮的静态形状——那就不是"只加滑动动效"了。传按钮自身的圆角
+    /// （如 `BtnCornerRadius`），胶囊静态形状与旧选中底色完全一致，只多出滑动。
+    /// 抬升缩放时圆角同步乘 scale，避免放大后形状变方。</para>
+    /// </summary>
+    public static readonly DependencyProperty PillCornerRadiusProperty = DependencyProperty.Register(
+        nameof(PillCornerRadius), typeof(double), typeof(KxLiquidGlassBar),
+        new PropertyMetadata(double.NaN, OnPillShapeChanged));
+
     // ==================== 磨砂背景依赖属性（V2.7.1） ====================
 
     /// <summary>
@@ -418,6 +429,13 @@ public class KxLiquidGlassBar : Panel
     {
         get => (bool)GetValue(AnimationsEnabledProperty);
         set => SetValue(AnimationsEnabledProperty, value);
+    }
+
+    /// <summary>选中胶囊圆角（DIP）；NaN＝按高度自动半圆。</summary>
+    public double PillCornerRadius
+    {
+        get => (double)GetValue(PillCornerRadiusProperty);
+        set => SetValue(PillCornerRadiusProperty, value);
     }
 
     // ==================== 构造 ====================
@@ -748,7 +766,10 @@ public class KxLiquidGlassBar : Panel
         double y = _pillY - (h - _pillH) / 2;
 
         var rect = new Rect(x, y, w, h);
-        double radius = h / 2;
+        // 默认按高度取半圆（真胶囊）；宿主给了 PillCornerRadius 就保住按钮自身的圆角。
+        double radius = double.IsNaN(PillCornerRadius) || PillCornerRadius <= 0
+            ? h / 2
+            : Math.Min(PillCornerRadius * scale, h / 2);
 
         if (_pillFill != null)
             dc.DrawRoundedRectangle(_pillFill, null, rect, radius, radius);
@@ -1339,4 +1360,8 @@ public class KxLiquidGlassBar : Panel
         if (!(bool)e.NewValue)
             bar.SnapToTargets();
     }
+
+    /// <summary>胶囊圆角变化：只影响绘制，不触发布局，重画一帧即可。</summary>
+    private static void OnPillShapeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((KxLiquidGlassBar)d).InvalidateVisual();
 }
