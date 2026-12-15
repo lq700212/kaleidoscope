@@ -338,6 +338,31 @@ public class KxIconButton : Button
         set { _pressScale = Math.Max(KxIconButtonCore.MinPressScale, Math.Min(KxIconButtonCore.MaxPressScale, value)); }
     }
 
+    /// <summary>
+    /// 垫底绘制器（V1.14.5）：替代"父容器第一个不透明纯色"来铺满控件矩形。
+    /// <para><b>大多数宿主不需要设它</b>：父容器若是 <see cref="KxTitleBar"/>（或任何实现了
+    /// <see cref="IKxBackdropProvider"/> 的容器），<see cref="OnPaint"/> 会<b>自动</b>沿父链找到
+    /// 背景提供者并画同一段背景——"放到渐变顶栏上零配置"就是这么实现的。</para>
+    /// <para>【什么时候才需要显式设】父容器既不是 <see cref="IKxBackdropProvider"/>、
+    /// 背景又不是纯色（例如宿主自己用 GDI 画了一张图片顶栏，且不想为此实现接口）。</para>
+    /// <para>【为什么需要垫底】<see cref="OnPaint"/> 第 1 步必须先把整块矩形铺掉，否则圆边/图标
+    /// 边缘的抗锯齿会混进双缓冲位图的未初始化像素（端头一圈脏色）。但"铺父容器纯色"
+    /// 只对纯色背景成立：宿主把按钮放在<b>渐变/图片</b>顶栏上时，按钮矩形会变成一块
+    /// 与周围不一样的色板（IrisVision V3.0.6 现场实拍"两个圆钮背后一块色差方板"）。</para>
+    /// <para>【怎么用】宿主传一个绘制器，在<b>控件局部坐标系</b>里画出"本控件所在位置的
+    /// 背景"；典型实现 = 把画布平移到父控件的渐变坐标系，再调父控件的渐变绘制方法
+    /// （如 <c>KxTitleBar.PaintGradientSlice</c>），于是按钮矩形里是父级同一次绘制的
+    /// 同一段渐变，逐像素连续。传 null（默认）= 先自动找 <see cref="IKxBackdropProvider"/>，
+    /// 找不到再退回 <see cref="KxThemeTokens.ResolveOpaqueBackColor"/> 的旧行为。</para>
+    /// <para>【时序】在圆壳/悬停光效/涟漪/图标<b>之前</b>调用；绘制器抛异常会被吞掉
+    /// （画坏垫底不能拖垮整个按钮），并继续走自动提供者/纯色两级兜底。</para>
+    /// </summary>
+    public Action<Graphics, Rectangle>? PadPainter
+    {
+        get;
+        set;
+    }
+
     /// <summary>图标常态色；null（默认）= <see cref="KxThemeTokens"/> 的 Fore。</summary>
     public Color GlyphColor
     {
@@ -615,11 +640,37 @@ public class KxIconButton : Button
         {
             Graphics g = e.Graphics;
 
-            // ---- 1. 先铺"父容器可解析底色"（防 AA 边界混入未初始化位图 → 圆边脏色）----
+            // ---- 1. 垫底（防 AA 边界混入未初始化位图 → 圆边脏色）----
+            // 【V1.14.5 三级优先级，从最具体到最兜底】
+            //   ① PadPainter：宿主显式指定的绘制器（最灵活，能画图片/任意背景）；
+            //   ② IKxBackdropProvider：沿父链自动找到的容器（如 KxTitleBar）——
+            //      这就是"放在渐变标题栏上零配置"的实现：宿主不再需要接 ①；
+            //   ③ 父链第一个不透明纯色：纯色窗体/面板的老行为，零改动兼容。
+            // 三级都失败才什么都不画（OnPaintBackground 是空实现，那块就是 DIB 初值）。
+            // 【注意】parentBg 无论走哪条分支都要算出来：第 7 步状态圆点的"外环"用它做
+            // 与底色的隔离（否则绿点/红点在渐变上边缘发脏），那条路径不属于"垫底"。
             Color parentBg = KxThemeTokens.ResolveOpaqueBackColor(Parent, BackColor);
             if (parentBg.A == 0) parentBg = BackColor;
             if (parentBg.A == 0) parentBg = KxThemeTokens.Get(KxToken.PanelBg);
-            if (parentBg.A > 0)
+
+            bool padHandled = false;
+            if (PadPainter != null)
+            {
+                try { PadPainter(g, ClientRectangle); padHandled = true; }
+                catch { /* 宿主绘制器异常不能拖垮按钮绘制：继续走下面两级兜底 */ }
+            }
+            if (!padHandled)
+            {
+                // 自动垫底：容器背景是渐变/图片时，由容器用**它自己那份绘制算法**
+                // 重画本控件矩形，保证与左右两侧逐像素连续（坐标系契约见接口文件头）。
+                IKxBackdropProvider? provider = KxBackdrop.FindProvider(this);
+                if (provider != null)
+                {
+                    try { provider.PaintBackdropBehind(g, this); padHandled = true; }
+                    catch { /* 背景提供者画坏 → 退回纯色，不能让按钮整块变黑 */ }
+                }
+            }
+            if (!padHandled && parentBg.A > 0)
             {
                 SmoothingMode old = g.SmoothingMode;
                 g.SmoothingMode = SmoothingMode.None;

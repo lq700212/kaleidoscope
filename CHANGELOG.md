@@ -1,5 +1,90 @@
 # 版本改动记录
 
+## V1.14.5（2026-12-15）渐变背景上的图标按钮垫底收进库：`IKxBackdropProvider` 自动发现 + `KxTitleBar` 自带实现 + `HostArea` 恒透明
+
+> 来源：IrisVision V3.0.6 把自绘标题栏改成垂直渐变后，右上角【登录】【设置】两个
+> `KxIconButton` 背后各出现一块"色差方板"——按钮矩形是纯色、四周是渐变，一眼就能看出边界。
+> 根因不在宿主配色：`KxIconButton.OnPaint` 第 1 步必须先把整块矩形垫掉（否则圆边抗锯齿会
+> 混入双缓冲位图的未初始化像素，端头一圈脏色），而旧实现垫的是"父容器第一个**不透明纯色**"
+> ——`KxThemeTokens.ResolveOpaqueBackColor` 只能取到父控件的 `BackColor`，在渐变/图片背景上
+> 必然与周边不一致。
+>
+> 宿主侧试过三条路：① `HostArea.BackColor = Transparent` 只让按钮间隙透出渐变，按钮自身覆盖区
+> 仍被垫成纯色；② 给按钮套 `Region` 只能裁形状、不能换色，且 1px 抗锯齿会变硬边、hover 柔光/
+> 涟漪被一并裁掉；③ 宿主手工接 `PadPainter` 能修好，但**每个宿主、每个按钮都要接一遍**，
+> 且"平移方向写反 = 整块纯黑"这个坑要每个接入方各踩一次。
+> **定稿：能力收进库**——容器声明"我能重画自己某块背景"，自绘控件自动沿父链找到它。
+> 其它项目用 `KxTitleBar` + `KxIconButton` 时**零配置**就正确，不再需要 `PadPainter`。
+
+### 改动范围
+
+- **新增 `Kaleidoscope.UI/WinForms/KxBackdropProvider.cs`**：
+  - `public interface IKxBackdropProvider { void PaintBackdropBehind(Graphics? g, Control? target); }`
+    ——容器承诺"能在 `target` 的局部坐标系里画出它所在位置的背景"。
+  - `public static class KxBackdrop { static IKxBackdropProvider? FindProvider(Control? source); }`
+    ——从 `source.Parent` 起沿父链找最近的实现者（32 层防环），找不到返回 null。
+  - **为什么做成接口**：将来别处把图标按钮放在渐变 Panel / 图片顶栏 / 卡片上，那些容器各自
+    实现一次即可，按钮侧永不改动。库内**不写** `if (parent is KxTitleBar)` 这类硬编码。
+- **`Kaleidoscope.UI/WinForms/KxIconButton.cs`**：垫底改**三级优先级**（从最具体到最兜底）：
+  1. 宿主显式 `PadPainter`（保留，向后兼容；能画图片/任意背景）；
+  2. **自动**：`KxBackdrop.FindProvider(this)` 命中容器 → 让它重画本控件位置（**新增，默认路径**）；
+  3. `ResolveOpaqueBackColor` 纯色填充（纯色窗体/面板的老行为）。
+  任一级抛异常就地吞掉并继续下一级（画坏垫底不能拖垮整个按钮）。
+  `parentBg`（父容器底色）的计算仍在三级之前：第 7 步"状态圆点外环"用它做隔离，不属于垫底。
+- **`Kaleidoscope.UI/WinForms/KxTitleBar.cs`**：
+  - 实现 `IKxBackdropProvider`：新增 `PaintBackdropBehind`，内部用
+    `KxBackdrop.ComputeOrigin(target, this)` **沿父链累加 `Left/Top`** 求子控件在本控件里的位置，
+    `TranslateTransform(-origin)` 后调 `PaintGradientSlice`，`finally` 里 Restore。
+    **不要改回 `PointToScreen`**——它依赖窗口句柄，控件未显示时返回伪值（离屏探针实测恒 `(0,0)`，
+    整组断言误报 FAIL）；程序只在 target 不在本控件子树时才退回屏幕坐标换算。
+    `AutoScroll` 本就靠移动子控件实现，累加在滚动容器里同样正确。
+  - `PaintGradientSlice` 保持公开（`OnPaint` 与垫底共用同一份渐变算法，**渐变单源**）。
+  - `EnsureHostArea`：`BackColor` 由"渐变尾色"改为 **恒 `Color.Transparent`**，并挂 `Paint`
+    兜底切片（透明背景万一不生效时补上，不会露 DIB 脏像素）。
+  - `SyncBackColorToGradientTail`：不再把 HostArea 同步成纯色，只在其被外部改脏时拨回透明。
+  - **两者都必须是"透明"而不是"同色"**：WinForms 的 `Transparent` 是父控件背景**色**模拟 →
+    不读父自绘内容，渐变上任何纯色都是方板；`Color.Transparent` 才会走
+    `Control.PaintTransparentBackground` → 向父控件发 `WM_PRINTCLIENT` → 父自绘那一段。
+- **`Kaleidoscope.UI/WinForms/Kaleidoscope.UI.WinForms.csproj`**：`<Version>` 1.13.1 → 1.13.2。
+
+### 坐标系（改实现前必读，写反一次整块纯黑）
+
+`PaintBackdropBehind` 收到的 `Graphics` 是**子控件局部坐标系**，裁剪区只有 `(0,0,宽,高)`。
+要把"容器坐标系下子控件所在矩形"画回来，必须：
+
+```csharp
+// ComputeOrigin = 沿父链累加 Left/Top（不含 target 自身）；不用 PointToScreen
+Point origin = KxBackdrop.ComputeOrigin(target, this);
+GraphicsState state = g.Save();
+g.TranslateTransform(-origin.X, -origin.Y);          // 世界坐标 = 容器坐标
+PaintGradientSlice(g, new Rectangle(origin.X, origin.Y, target.Width, target.Height));
+g.Restore(state);
+```
+
+**原点一律走父链累加，不要用 `PointToScreen`**：后者依赖窗口句柄，控件未显示/句柄未创建时
+返回伪值（IrisVision 离屏探针实测：HostArea 里的按钮在无句柄时 `PointToScreen` 给出 `(8,31)`，
+换算到标题栏恒为 `(0,0)`，垫底整块画错位置）。`AutoScroll` 本就是靠移动子控件实现滚动，
+累加同样正确，且与句柄无关、可离线验证。
+
+写反（`+origin` 平移 + 画 `(0,0,w,h)`）会把内容画到设备坐标 `origin` 处，整块落在裁剪区外
+——一个像素都不画，双缓冲未初始化内容就是**纯黑按钮**（IrisVision 实拍坐实，排查花了一轮）。
+宿主自己写 `PadPainter` 时同一条规矩。
+
+### 验证
+
+- IrisVision V3.0.6 真实屏幕截图（2560×1400，浅色 / 深色各一张），在同一 `y` 上采样
+  `左外侧 | 左按钮内 | 按钮间隙 | 右按钮内 | 右外侧` 五点，逐行 `maxdiff = 0`
+  （浅色 `252,253,254 → 236,242,249`、深色 `54,54,57 → 38,38,40`）；按钮内竖直方向跟随渐变
+  逐级变化（深色 y=8..44：53 → 50 → 48 → 46 → 44 → 40 → 38），按钮区域与标题栏完全连续，
+  无色差方板、无黑块；图标/hover 柔光/涟漪/光弧照常（垫底在它们之前绘制）。
+- **宿主零配置**：IrisVision 已删除 `PadPainter` 赋值、HostArea 透明守卫、自绘切片三处手工接线，
+  只保留渐变配色，实测浅/深两主题仍全绿。
+- **离屏回归（不依赖桌面会话）**：IrisVision TestRunner ㊱ 组 39 条全绿——断言 `KxTitleBar`
+  实现 `IKxBackdropProvider`、`KxBackdrop.FindProvider` 跨 `HostArea` 找到标题栏、
+  `HostArea.BackColor.A == 0`、**不设 `PadPainter`** 的离屏 `OnPaint` 圆外像素等于该位置渐变且
+  带方向性（证明父链累加坐标在无句柄时也正确），并锁死宿主源码不再出现 `PadPainter =` 接线。
+- 不放在 `KxTitleBar` 上的 `KxIconButton`（其它窗体、工具栏）自动走第 ③ 级，零行为变化。
+
 ## V1.14.4（2026-12-15）LogHelper 写入策略定稿：每次"打开-追写-关闭" + UTF-8 with BOM
 
 > 来源：IrisVision 现场反馈两件事——① 桌面上的 `运行日志_*.log` 用记事本 / Windows PowerShell 5.1

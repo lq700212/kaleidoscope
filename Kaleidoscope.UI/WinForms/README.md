@@ -46,7 +46,7 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxStatusPill` | **语义状态胶囊**（圆点+文字+自动量宽；配方 A 铺父底 / 配方 B 叠图硬裁） | 运行状态、通讯状态、NG 原因 |
 | `KxGroupCard` | **组框卡**（圆角面板 + 悬浮胶囊标题，标题挂父容器跨边框） | 配置页分组、看板分区 |
 | `KxTitleGlyph` | **标题图标族**（15 种 GDI+ 手绘字形 + DrawBadge 徽标） | 弹窗标题条、卡片、任意标题区 |
-| `KxTitleBar` | **通用标题栏控件**（V1.8.5）：0° 横向渐变 + 图标/主副标题 + 可选内置系统三键 + 拖动/双击最大化 + 底部 1px 分隔线，全属性可覆盖 | 无边框自绘标题窗、UIForm 标题区覆盖层、普通渐变标题条 |
+| `KxTitleBar` | **通用标题栏控件**（V1.8.5）：0° 横向渐变 + 图标/主副标题 + 可选内置系统三键 + 拖动/双击最大化 + 底部 1px 分隔线，全属性可覆盖；**V1.14.5 实现 `IKxBackdropProvider`**（`PaintBackdropBehind` 用本体同一段渐变给下级控件垫底）+ `PaintGradientSlice(g, targetInBar)` 开放渐变算法 + `HostArea` **恒 `Color.Transparent`**（`EnsureHostArea` 每次重建都设透明并挂 `Paint` 兜底切片）——宿主的图标按钮放进去**零配置**就与渐变逐像素连续 | 无边框自绘标题窗、UIForm 标题区覆盖层、普通渐变标题条 |
 | `KxDialogChrome` | **挂件式弹窗外壳**（圆角+渐变标题条+图标+系统钮，零 SunnyUI、不改继承） | 存量 Form 一行 Attach |
 | `KxThemeTokens` | 双栈语义色板（与 WPF 键板同语义键）+ **宿主覆盖层（V1.3.1：SetToken / ResetOverrides / Version）** | 取色唯一入口；宿主调色板从这里注入 |
 | `KxFrost` | **屏幕毛玻璃背景**（V1.7.0：截屏 → 缩图 + 多遍盒式模糊 + 叠磨砂色，返回小图；V1.8.1 加 `CreateBackdropFromCapture` + 帧采样去重） | 全屏模态弹窗压暗底层；与 WPF `KxWpfFrost` 共用 `../Shared/KxFrostCore.cs` 内核 |
@@ -55,7 +55,8 @@ WinForms 里"圆角"有三个坑，全是实测踩出来的（2026-12-03，IrisV
 | `KxFrostDialog` | **存量弹窗一行包装**（V1.8.0：垫一个全屏毛玻璃 owner，弹窗本身零改动；V1.8.2：按需补帧——最小化移出屏幕暂停、恢复时补一帧，`dialog.Shown` 注册弹窗句柄避免自糊） | 设计器窗体/`FixedDialog` 不想改继承 |
 | `KxClockDial` | **真实双针时钟表盘**（V1.12.0：单环 1~12 + 60 刻度 + 时针/分针，拖动选针、可转多圈跨日） | `KxDateTimePicker` 内部用；也可单独嵌在自定义弹层里 |
 | `KxDateTimePicker` | **日期 + 时间一体选择器**（V1.12.0：自带 190×40 输入框 + 下拉卡片，日历 + 双针时钟） | 查询区间、计划时间等需要精确到分钟的表单 |
-| `KxIconButton` | **圆形图标按钮**（V1.9.0：Spin/Wobble/Flip/Nod 语义动效 + 涟漪 + 按压回弹 + 悬停柔光/描边 + Badge 状态点 + IsNudging 提醒循环；V1.10.0 加角色等级文字） | 标题栏【登录】【设置】、工具栏图标入口 |
+| `KxIconButton` | **圆形图标按钮**（V1.9.0：Spin/Wobble/Flip/Nod 语义动效 + 涟漪 + 按压回弹 + 悬停柔光/描边 + Badge 状态点 + IsNudging 提醒循环；V1.10.0 加角色等级文字；**V1.14.5 起垫底三级优先级**：① 宿主显式 `PadPainter`（`Action<Graphics,Rectangle>`）→ ② 沿父链自动找最近的 `IKxBackdropProvider`（`KxTitleBar` 已实现）→ ③ 父链第一个不透明纯色〔旧行为〕；任一级抛异常吞掉继续降级——**放在标题栏/渐变容器里不用写任何代码**） | 标题栏【登录】【设置】、工具栏图标入口 |
+| `KxBackdropProvider` | **背景垫底提供者接口**（V1.14.5）：`IKxBackdropProvider.PaintBackdropBehind(g, target)` + 静态解析器 `KxBackdrop.FindProvider(control)`（沿父链上溯，最高 32 层防环）+ `KxBackdrop.ComputeOrigin(child, ancestor)`（父链累加 `Left/Top` 得相对原点，**不用 `PointToScreen`**——无窗口句柄时返回伪值）。`KxIconButton`/未来的自绘控件都通过它取"我背后的真实背景" | 自定义渐变/图片容器给子控件垫底（实现一次，全容器内控件通吃） |
 | `KxSettingsButton` | **设置按钮预设**（V1.13.0：齿轮 + Spin，34px 壳 / 图标占比 0.6，与 WPF `Views.KxSettingsButton` 同源同参） | 标题栏【设置】、任意"打开设置"入口 |
 
 ## KxDateTimePicker 用法（V1.12.0，最省心版）

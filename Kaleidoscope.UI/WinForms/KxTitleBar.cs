@@ -88,7 +88,7 @@ public delegate void KxTitleGradientResolver(out Color from, out Color to);
 /// 因为最常见的接入场景是"盖在宿主标题栏上只画背景文字"。完整标题栏
 /// 场景显式打开 <see cref="ShowSystemButtons"/>。</para>
 /// </summary>
-public sealed class KxTitleBar : Control
+public sealed class KxTitleBar : Control, IKxBackdropProvider
 {
     // ================= Win32（拖窗） =================
 
@@ -596,8 +596,16 @@ public sealed class KxTitleBar : Control
     }
 
     /// <summary>
-    /// 懒创建宿主控件区：透明感靠"与渐变尾色同色"模拟（WinForms 的 Transparent
-    /// 是父控件背景色模拟，不读父自绘内容），故 BackColor 跟 <see cref="KxTitleBar.BackColor"/>。
+    /// 懒创建宿主控件区（V1.14.5 起<b>恒为 Transparent</b>）。
+    /// <para>【旧实现为什么不行】V1.9.0 用"与渐变尾色同色"模拟透明——纯色标题栏上没问题，
+    /// 一改成渐变，整块 HostArea 就成了一块与周围不同的纯色板（IrisVision V3.0.6 实拍：
+    /// 两个圆钮背后各一块色差方板）。</para>
+    /// <para>【现在怎么透出渐变】<c>Color.Transparent</c> 让 FlowLayoutPanel 在
+    /// OnPaintBackground 里向父控件（本标题栏）发 WM_PRINTCLIENT，由本控件 OnPaint
+    /// 现场画出那一段渐变——与左右两侧是同一次绘制，天然逐像素连续。</para>
+    /// <para>【为什么还留一个 Paint 兜底】极少数系统/主题下"透明背景"可能不生效（不画背景），
+    /// 兜底处理器用 <see cref="PaintBackdropBehind"/> 把同一段渐变补上，至少不会露出
+    /// 双缓冲未初始化的脏像素。</para>
     /// </summary>
     private void EnsureHostArea()
     {
@@ -611,14 +619,27 @@ public sealed class KxTitleBar : Control
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             TabStop = false,
-            BackColor = BackColor,
+            // 【红线】永远是 Transparent：不要改回 BackColor / 渐变尾色。
+            // 宿主区下面就是本控件的渐变，透明才能逐像素连续（见方法注释）。
+            BackColor = Color.Transparent,
         };
         // 空白区仍要能拖窗：容器自己不吃鼠标事件，转交标题栏的统一拖拽入口。
         _hostArea.MouseDown += OnHostAreaMouseDown;
         _hostArea.MouseMove += OnHostAreaMouseMove;
         _hostArea.MouseUp += OnHostAreaMouseUp;
         _hostArea.MouseDoubleClick += OnHostAreaMouseDoubleClick;
+        _hostArea.Paint += OnHostAreaPaintBackdrop;
         Controls.Add(_hostArea);
+    }
+
+    /// <summary>
+    /// 宿主控件区的渐变兜底：透明背景万一没生效时，把本控件坐标系的同一段渐变补上去。
+    /// <para>正常路径不会看到它（透明背景已经画过同一内容），重复绘制同一像素无害。</para>
+    /// </summary>
+    private void OnHostAreaPaintBackdrop(object? sender, PaintEventArgs e)
+    {
+        if (e == null || e.Graphics == null || _hostArea == null) return;
+        PaintBackdropBehind(e.Graphics, _hostArea);
     }
 
     /// <summary>宿主控件区空白处按下：登记拖窗起点（不立刻拖，见 <see cref="_dragPending"/>）。</summary>
@@ -961,6 +982,96 @@ public sealed class KxTitleBar : Control
     // =====================================================================
 
     /// <summary>
+    /// 按当前渐变参数把标题栏背景画到指定矩形（本控件坐标系，即标题栏左上角为原点）。
+    /// <para>【V1.14.5 为什么有这个方法】宿主把子控件（典型：<see cref="KxIconButton"/>，
+    /// 通过它的 <c>PadPainter</c>）放在渐变顶上时，子控件若用"父容器纯色"垫底，
+    /// 就会在渐变里出现一块色板。本方法把 OnPaint 第 1 步的渐变算法**开放给宿主复用**，
+    /// 保证子控件矩形内与左右两侧是同一段渐变（含 <c>Inflate(1,1)</c> 防 GDI+ 边缘色带），
+    /// 逐像素连续、不会随渐变参数/主题调整而漂移。</para>
+    /// <para>【怎么用】先把 <see cref="Graphics"/> 平移到子控件所在的标题栏坐标
+    /// （子控件左上角在标题栏里的位置），再以 (0,0,子控件宽,子控件高) 调本方法。
+    /// 异常吞掉：画背景失败不能影响宿主绘制。</para>
+    /// </summary>
+    /// <param name="g">目标绘图表面（可为 null，null 直接返回）。</param>
+    /// <param name="targetInBar">要填充的矩形，坐标系 = 本控件左上角。</param>
+    public void PaintGradientSlice(Graphics? g, Rectangle targetInBar)
+    {
+        if (g == null || IsDisposed) return;
+        try
+        {
+            Rectangle area = ClientRectangle;
+            if (area.Width <= 0 || area.Height <= 0) return;
+            Color from, to;
+            ResolveGradient(out from, out to);
+            Rectangle ext = area;
+            ext.Inflate(1, 1);
+            using (LinearGradientBrush brush = new LinearGradientBrush(ext, from, to, _gradientAngle))
+            {
+                g.FillRectangle(brush, targetInBar);
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// <see cref="IKxBackdropProvider"/> 实现（V1.14.5）：把标题栏渐变重画到某个子控件的矩形里。
+    /// <para>【为什么由标题栏来画】放在渐变上的自绘控件（<see cref="KxIconButton"/> 等）必须先把
+    /// 整块矩形铺掉，否则抗锯齿边缘会混进双缓冲的未初始化像素。若它铺"父链第一个不透明纯色"，
+    /// 在渐变上就是一块肉眼可见的色板（IrisVision V3.0.6 实拍"两个圆钮背后一块方板"）。
+    /// 本方法让控件矩形内与左右两侧来自**同一次渐变绘制**，逐像素连续。</para>
+    /// <para>【宿主不用管】<see cref="KxIconButton"/> 会沿父链自动找到本控件，无需设
+    /// <c>PadPainter</c>——"图标按钮放到渐变标题栏上零配置"就是这条链路。</para>
+    /// <para>【坐标系】入参 Graphics 是子控件局部坐标；这里用屏幕坐标求子控件在本控件里的
+    /// 位置（跨 HostArea 等嵌套容器/滚动偏移都正确），把世界坐标挪到本控件左上角，
+    /// 再以本控件坐标系下的子控件矩形调 <see cref="PaintGradientSlice"/>。
+    /// ⚠️ 平移方向写反会把内容画到裁剪区外 → 双缓冲未初始化 = <b>严格纯黑</b>（V3.0.6 踩过）。</para>
+    /// </summary>
+    /// <param name="g">目标绘图表面，坐标系 = <paramref name="target"/> 的局部坐标。</param>
+    /// <param name="target">要垫底的自绘子控件。</param>
+    public void PaintBackdropBehind(Graphics? g, Control? target)
+    {
+        if (g == null || target == null || target.IsDisposed || IsDisposed) return;
+        try
+        {
+            // 子控件左上角在本控件坐标系里的位置：沿父链累加 Left/Top。
+            // 【为什么不用 PointToScreen】它依赖窗口句柄——控件未显示/句柄未创建时
+            // 返回的是伪值（实测：HostArea 里的按钮在无句柄时 PointToScreen 给出 (8,31)，
+            // 换算到标题栏恒为 (0,0)），离屏绘制与回归探针会拿到错误位置。
+            // WinForms 的滚动（AutoScroll）本身就是靠移动子控件实现的，所以累加
+            // Left/Top 在含滚动容器的场景同样正确，且与句柄无关、可离线验证。
+            Point origin = Point.Empty;
+            bool inTree = false;
+            for (Control? c = target; c != null; c = c.Parent)
+            {
+                if (ReferenceEquals(c, this)) { inTree = true; break; }
+                origin.Offset(c.Left, c.Top);
+            }
+            if (!inTree)
+            {
+                // 调用方传了不在本控件子树里的控件：退回屏幕坐标换算（失败按 (0,0)）。
+                try { origin = PointToClient(target.PointToScreen(Point.Empty)); }
+                catch { origin = Point.Empty; }
+            }
+            GraphicsState state = g.Save();
+            try
+            {
+                // 世界坐标原点挪到本控件左上角（世界 = 设备 + origin），
+                // 再传"本控件坐标下的子控件矩形"——两者经变换后正好重合在设备 (0,0,w,h)。
+                g.TranslateTransform(-origin.X, -origin.Y);
+                PaintGradientSlice(g, new Rectangle(origin.X, origin.Y, target.Width, target.Height));
+            }
+            finally
+            {
+                g.Restore(state);   // 恢复调用方的 Graphics 变换，别污染按钮后续绘制
+            }
+        }
+        catch
+        {
+            // 垫底失败 = 按钮底色不对；异常绝不能冒泡到宿主绘制链。
+        }
+    }
+
+    /// <summary>
     /// 全自绘：渐变底 → 底部分隔线 → 前导方块/图标胶囊 → 主标题 → 副标题
     /// → 系统按钮。所有坐标按 <see cref="DpiScale"/> 缩放，字体按 Scale 重建。
     /// </summary>
@@ -978,15 +1089,10 @@ public sealed class KxTitleBar : Control
             float scale = DpiScale;
             int left = (int)Math.Round(_leftInset * scale);
 
-            // ---- 1. 0° 水平渐变（外扩 1px，避免 GDI 边缘抗锯齿断线）----
-            Color from, to;
-            ResolveGradient(out from, out to);
-            Rectangle ext = area;
-            ext.Inflate(1, 1);
-            using (LinearGradientBrush brush = new LinearGradientBrush(ext, from, to, _gradientAngle))
-            {
-                g.FillRectangle(brush, area);
-            }
+            // ---- 1. 渐变底（外扩 1px，避免 GDI 边缘抗锯齿断线）----
+            // 算法单源：PaintGradientSlice 同时供宿主给"渐变上的子控件"垫底用（V1.14.5），
+            // 改渐变口径只改那一处，子控件与标题栏才不会漂移。
+            PaintGradientSlice(g, area);
 
             // ---- 2. 底部 1px 分隔线（可选）----
             if (_showBottomDivider && area.Height >= 2)
@@ -1554,9 +1660,11 @@ public sealed class KxTitleBar : Control
     }
 
     /// <summary>
-    /// 把渐变尾色同步到 BackColor：WinForms 的 Transparent 子控件是用父控件
-    /// "背景色"模拟透明的（不读父控件自绘内容），右侧按钮/面板要严丝合缝
-    /// 就必须让 BackColor 等于渐变右端色。
+    /// 把渐变尾色同步到 BackColor：宿主（以及宿主用它当底色的子面板）需要一个
+    /// 与渐变末端一致的纯色兜底。
+    /// <para>【V1.14.5 起宿主控件区例外】它恒为 <c>Transparent</c>，不再跟着同步成纯色——
+    /// 渐变上任何纯色都是一块色板（IrisVision V3.0.6 实拍坐实）。这里只在它被外部改脏
+    /// （设计器/旧宿主代码设成纯色）时拨回透明。</para>
     /// </summary>
     private void SyncBackColorToGradientTail()
     {
@@ -1565,9 +1673,9 @@ public sealed class KxTitleBar : Control
             Color from, to;
             ResolveGradient(out from, out to);
             if (BackColor != to) BackColor = to;
-            // V1.9.0：宿主控件区靠"同色"模拟透明（WinForms 的 Transparent 只认父背景色）。
-            if (_hostArea != null && _hostArea.BackColor != BackColor)
-                _hostArea.BackColor = BackColor;
+            // 【红线】宿主控件区永远是 Transparent：靠父自绘渐变透出，不要"同步成同色"。
+            if (_hostArea != null && _hostArea.BackColor.A != 0)
+                _hostArea.BackColor = Color.Transparent;
         }
         catch { }
     }
