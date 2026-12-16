@@ -186,8 +186,52 @@ public static class KxShellInterop
         return GetWindowRect(hwnd, out rc);
     }
 
+    /// <summary>
+    /// 当前系统是否支持 DWM 原生窗口圆角（Windows 11 build 22000+）。
+    /// <para>【为什么需要这条判断】Windows 10 没有窗口圆角概念，非分层窗口只能用
+    /// <c>CreateRoundRectRgn + SetWindowRgn</c> 做 1bit 硬裁剪——16px 圆角在 100% DPI
+    /// 下会露出明显的像素阶梯（AIris 主窗实测：深色桌面上一眼可见毛刺）。Windows 11
+    /// 的 DWM 会给顶层窗口绘制**抗锯齿圆角 + 系统阴影**，且不要求分层窗口、不影响
+    /// GPU 渲染——非分层窗口在 Win11 上应优先走这条路，别再拿 Region 去裁。</para>
+    /// <para>【怎么判】只认 build 号：Win10 19044/19045 与 Win11 22631 都是 NT 10.0，
+    /// 不能看 MajorVersion。环境变量/注册表判断都有"伪版本"坑，build 号最稳。</para>
+    /// </summary>
+    internal static bool SupportsDwmRoundedCorners =>
+        Environment.OSVersion.Version.Build >= 22000;
+
+    /// <summary>
+    /// 设置/取消 DWM 原生圆角（仅 Windows 11 生效）。
+    /// <para>【行为】round=true → <c>DWMWCP_ROUND</c>（系统圆角，半径由系统统一，约 8px
+    /// 逻辑像素，带抗锯齿与窗口阴影）；round=false → <c>DWMWCP_DONOTROUND</c>
+    /// （直角，最大化贴边时必须用，否则四角会被系统再裁一刀露出桌面）。</para>
+    /// <para>【失败语义】Win10、句柄未建、DWM 关闭（Basic 主题/远程桌面降级）时返回
+    /// false，调用方静默回退既有方案（Region 1bit 圆角），绝不抛异常。</para>
+    /// </summary>
+    /// <returns>true=DWM 已接受该属性；false=当前系统不支持（调用方走回退）。</returns>
+    internal static bool TrySetDwmRoundedCorners(Window window, bool round)
+    {
+        if (window == null || !SupportsDwmRoundedCorners) return false;
+        IntPtr hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return false;
+        int preference = round ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
+        try
+        {
+            return DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE,
+                                         ref preference, sizeof(int)) == 0;
+        }
+        catch
+        {
+            return false;   // dwmapi.dll 缺失等极端环境：静默回退
+        }
+    }
+
     private const int WM_GETMINMAXINFO = 0x0024;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    // ---- Windows 11 DWM 圆角（DWMWA_WINDOW_CORNER_PREFERENCE，build 22000+）----
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_DONOTROUND = 1;
+    private const int DWMWCP_ROUND = 2;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -241,4 +285,9 @@ public static class KxShellInterop
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out RECT rc);
+
+    // DwmSetWindowAttribute：Win11 圆角属性入口（Win10 上返回 E_INVALIDARG，静默失败）
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute,
+                                                    ref int attributeValue, int attributeSize);
 }

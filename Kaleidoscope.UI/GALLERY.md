@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 库版本 | WPF **2.10.6** / WinForms **1.13.2** |
+| 库版本 | WPF **2.10.7** / WinForms **1.13.2** |
 | 键板 | `Themes/DefaultLight.xaml`（宿主可同名覆盖换品牌色） |
 | 重新生成 | `dotnet build Kaleidoscope.UI/tools/KxGallery/KxGallery.csproj` → 跑 exe 输出到 `docs/gallery/` |
 | 图里的控件名 | 都是**样式键**（`Style="{StaticResource 键}"`）或**控件类**（`<ui:类名>`） |

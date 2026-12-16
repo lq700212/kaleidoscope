@@ -1,6 +1,6 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.10.6｜类 64｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.10.7｜类 64｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
@@ -10,7 +10,7 @@
 - **ChromeBorderlessWindow** `Window` — WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。｜别名：无边框主窗 / 主窗口 / 自绘标题栏 / borderless / 定制窗体  
   `WPF/Views/ChromeBorderlessWindow.cs:76`
 - **ChromeDialogWindow** `Window` — WPF 圆角弹窗基类：标题栏+三系统钮+阴影留白+内容圆角裁剪，XAML 根换标签即可。｜别名：弹窗 / 对话框 / 模态窗 / 圆角弹窗 / dialog / modal  
-  `WPF/Views/ChromeDialogWindow.cs:89`
+  `WPF/Views/ChromeDialogWindow.cs:91`
 - **EyeIconView** `FrameworkElement` — 密码框内嵌的眼睛矢量图标（显示/隐藏两态）。｜别名：眼睛图标 / 密码可见 / eye icon  
   `WPF/Views/EyeIconView.cs:23`
 - **FormField** `ContentControl` — 表单字段行：标签+必填标记+右侧输入控件容器+错误提示。｜别名：表单项 / 字段行 / 标签输入 / 必填 / form field  

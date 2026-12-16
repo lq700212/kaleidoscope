@@ -37,7 +37,9 @@
 │
 ├─ 窗口 / 弹窗
 │  ├─ 模态、圆角、标题条、三系统钮  → ChromeDialogWindow（继承）
-│  └─ 无边框主窗 / 自绘标题栏      → ChromeBorderlessWindow（继承）
+│  ├─ 无边框主窗 / 自绘标题栏      → ChromeBorderlessWindow（继承）
+│  └─ 窗口圆角策略（V2.10.7）      → 分层=WPF 合成器 AA（任何系统都平滑）；
+│                                     非分层=Win11 DWM 原生 AA / Win10 SetWindowRgn 1bit（有阶梯）
 │
 ├─ 按钮
 │  ├─ 普通主/次/成功/警告/危险按钮  → KxPrimaryButton / KxSecondaryButton / KxOkButton / KxWarnButton / KxDangerButton / KxSuccessButton

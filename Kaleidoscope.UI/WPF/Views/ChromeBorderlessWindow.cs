@@ -143,14 +143,26 @@ public class ChromeBorderlessWindow : Window
     /// UseLayeredWindow 一致）。
     /// 【为什么需要关掉】WPF 分层窗口（WS_EX_LAYERED）的最终呈现面是 32bpp
     /// ARGB 位图，ClearType 亚像素抗锯齿被系统强制关闭，整个窗口的文字退化为
-    /// 灰度抗锯齿——100% DPI 下 9~11px 中文会明显发虚。关掉分层后走
-    /// SetWindowRgn 物理圆角裁剪，文字恢复 ClearType；代价是圆角边缘为 1bit
-    /// 硬裁剪（无抗锯齿）且窗口外柔影被裁。
+    /// 灰度抗锯齿——100% DPI 下 9~11px 中文会明显发虚。关掉分层后文字恢复
+    /// ClearType；代价在圆角：
+    ///   · Windows 11 → 走 DWM 原生圆角（KxShellInterop.TrySetDwmRoundedCorners，
+    ///     系统抗锯齿 + 窗口阴影，无阶梯）；
+    ///   · Windows 10 没有 DWM 圆角能力，只能 SetWindowRgn 1bit 硬裁剪——
+    ///     16px 圆角在深色桌面上像素阶梯肉眼可见（AIris 主窗实测毛刺）。
+    /// 【结论（宿主选型红线）】Win10 + 非分层 = 圆角必然有毛刺，这是 Win32 的
+    /// 硬限制；追求平滑圆角必须保持分层（AA 由 WPF 合成器画），或接受直角。
+    /// 不要试图用更小的 Region 半径/描边"柔化"——阶梯只能减轻不能消除。
     /// </summary>
     protected virtual bool UseLayeredWindow => true;
 
     /// <summary>构造期定格的分层模式（与 ChromeDialogWindow._layered 同口径）。</summary>
     private readonly bool _layered;
+
+    /// <summary>
+    /// 非分层时的圆角实现分支（构造期定格）：true=Windows 11 DWM 原生圆角；
+    /// false=Win10 回退 SetWindowRgn 1bit 裁剪。分层模式恒 false（不需要）。
+    /// </summary>
+    private readonly bool _useDwmCorners;
 
     private static void OnChromeParamChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((ChromeBorderlessWindow)d).ApplyChrome();
@@ -178,15 +190,29 @@ public class ChromeBorderlessWindow : Window
         }
         else
         {
-            // 非分层分支：真圆角改走 SetWindowRgn 物理裁剪（含子 HWND、恢复
-            // ClearType）；窗口底色由子类根 Border/Window.Background 负责——
-            // 基类保持零键板依赖，不引宿主主题键。
-            Loaded += delegate { ApplyWindowRegion(); };
-            SizeChanged += delegate { ApplyWindowRegion(); };
-            StateChanged += delegate { ApplyWindowRegion(); };
-            // PerMonitorV2：跨屏拖动改变 DPI 时 Region 必须按新缩放重算
-            // （SizeChanged 不保证触发，窗口 DIP 尺寸可能不变）。
-            DpiChanged += delegate { ApplyWindowRegion(); };
+            // 非分层分支两步走（圆角不能两套同时生效）：
+            //   ① Windows 11 → DWM 原生圆角：系统抗锯齿 + 窗口阴影，客户区仍是
+            //      矩形（由合成器裁角），不影响 GPU 渲染；最大化时再置 DONOTROUND
+            //      防止贴边四角被系统裁出桌面。不再挂 SetWindowRgn（Region 会
+            //      覆盖系统圆角、把抗锯齿边缘重新切成 1bit 阶梯）。
+            //   ② Windows 10 → 回退 SetWindowRgn 物理裁剪（含子 HWND、恢复
+            //      ClearType）；代价是 1bit 阶梯，追求平滑必须保持分层。
+            // 窗口底色由子类根 Border/Window.Background 负责——基类保持零键板依赖。
+            _useDwmCorners = KxShellInterop.SupportsDwmRoundedCorners;
+            if (_useDwmCorners)
+            {
+                Loaded += delegate { ApplyDwmCorners(); };
+                StateChanged += delegate { ApplyDwmCorners(); };
+            }
+            else
+            {
+                Loaded += delegate { ApplyWindowRegion(); };
+                SizeChanged += delegate { ApplyWindowRegion(); };
+                StateChanged += delegate { ApplyWindowRegion(); };
+                // PerMonitorV2：跨屏拖动改变 DPI 时 Region 必须按新缩放重算
+                // （SizeChanged 不保证触发，窗口 DIP 尺寸可能不变）。
+                DpiChanged += delegate { ApplyWindowRegion(); };
+            }
         }
 
         ApplyChrome();
@@ -268,13 +294,26 @@ public class ChromeBorderlessWindow : Window
     }
 
     /// <summary>
+    /// Windows 11 DWM 原生圆角联动（Loaded/StateChanged 两入口）。
+    /// 还原态 → <c>DWMWCP_ROUND</c>（系统抗锯齿圆角 + 阴影）；最大化 →
+    /// <c>DWMWCP_DONOTROUND</c>（贴边必须直角，否则四角被系统再裁一刀露出桌面）。
+    /// 句柄未建/系统不支持时 TrySet... 返回 false，本方法无副作用——构造期已
+    /// 确定不会走 Region 分支，两者不会同时生效。
+    /// </summary>
+    private void ApplyDwmCorners()
+    {
+        KxShellInterop.TrySetDwmRoundedCorners(this, WindowState != WindowState.Maximized);
+    }
+
+    /// <summary>
     /// 非分层窗的物理圆角裁剪（Loaded/SizeChanged/StateChanged 三入口）。
     /// 复用 ChromeDialogWindow.ApplyRoundWindowRegion（同一份 Win32 口径：
     /// DIP×DPI 转物理像素、圆角直径取 Fn.ShellRadius）；分层模式直接跳过。
+    /// 【仅 Windows 10 回退路径】Win11 走 ApplyDwmCorners，不进入本方法。
     /// </summary>
     private void ApplyWindowRegion()
     {
-        if (_layered) return;
+        if (_layered || _useDwmCorners) return;
         ChromeDialogWindow.ApplyRoundWindowRegion(this);
     }
 

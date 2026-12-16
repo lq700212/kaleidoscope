@@ -35,7 +35,7 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/ChromeDialogWindow.cs",
-      "line": 89,
+      "line": 91,
       "purpose": "",
       "why": "",
       "example": "",
@@ -2707,7 +2707,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.10.6",
+  "version": "2.10.7",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -2744,7 +2744,7 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/ChromeDialogWindow.cs",
-      "line": 89,
+      "line": 91,
       "purpose": "",
       "why": "",
       "example": "",

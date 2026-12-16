@@ -54,8 +54,10 @@
 //   · 分层窗 HWND 红线：内嵌 WindowsFormsHost（VisionPro 显示区 HWND）的窗
 //     必须 UseLayeredTransparency=false——分层窗（WS_EX_LAYERED）里 HWND 不
 //     渲染，画面整块消失（2026-10-30 harness 实测：PrintWindow 抓非分层窗
-//     红块 561 像素、分层窗 0）。非分层窗圆角走 SetWindowRgn 物理 Region
-//     （Region 裁剪含子 HWND，四角仍圆；边缘硬边锯齿为已知代价）。
+//     红块 561 像素、分层窗 0）。非分层窗圆角两轨（V2.10.7）：Win11 走 DWM
+//     原生圆角（系统抗锯齿 + 阴影，边缘平滑）；Win10 没有 DWM 圆角 API，只能
+//     SetWindowRgn 物理 Region（含子 HWND，四角仍圆；1bit 硬边阶梯为已知
+//     代价——要求平滑必须保持分层，AA 由 WPF 合成器画）。
 //   · Border 圆角不裁子元素：WPF Border.CornerRadius 只裁自身背景不裁子元素
 //     ——根卡片内的实底内容容器会把下两角透空月牙填白，弹窗"上圆下方"
 //     （Login 首报，36 家共性）。根治=内容挂 RectangleGeometry 圆角 Clip
@@ -96,6 +98,7 @@ public class ChromeDialogWindow : Window
     private TitleBar? _titleBar;              // 标题条控件（DP 转发目标）
     private bool _restoringContent;           // OnContentChanged 重入闸
     private bool _layered;                    // 分层分支（构造期定格，运行中不切换）
+    private bool _useDwmCorners;              // 非分层+Win11：DWM 原生圆角（替代 Region）
     private double _contentScale = 1.0;       // 屏幕适配内容缩放比（V2.6.0；<1=小屏等比缩小）
 
     // ---------- 参数 DP（缺省=弹窗口径：标题条 34、不可缩放、仅 ×） ----------
@@ -362,16 +365,35 @@ public class ChromeDialogWindow : Window
         }
         else
         {
-            // 非分层窗（含 WindowsFormsHost 的画布窗）：窗自身挂主题底，
-            // 四角圆角走 SetWindowRgn 物理裁剪（物理 Region 含子 HWND）。
+            // 非分层窗（含 WindowsFormsHost 的画布窗）：窗自身挂主题底。
+            // 圆角两步走（不能两套同时生效）：
+            //   ① Windows 11 → DWM 原生圆角：系统抗锯齿 + 阴影，不再挂 Region
+            //      （Region 会把系统圆角重新切成 1bit 阶梯）；最大化时置 DONOTROUND。
+            //   ② Windows 10 → 回退 SetWindowRgn 物理裁剪（含子 HWND，代价是
+            //      1bit 阶梯；追求平滑必须保持分层 UseLayeredWindow=true）。
             SetResourceReference(BackgroundProperty, "Brush.Fresh.WinBg");
-            Loaded += delegate { ApplyRoundWindowRegion(this); };
-            SizeChanged += delegate { ApplyRoundWindowRegion(this); };
-            // PerMonitorV2：跨屏拖动改变 DPI 时按新缩放重算物理 Region
-            //（SizeChanged 不保证触发，窗口 DIP 尺寸可能不变）。
-            DpiChanged += delegate { ApplyRoundWindowRegion(this); };
+            _useDwmCorners = KxShellInterop.SupportsDwmRoundedCorners;
+            if (_useDwmCorners)
+            {
+                Loaded += delegate { ApplyDwmCorners(); };
+            }
+            else
+            {
+                Loaded += delegate { ApplyRoundWindowRegion(this); };
+                SizeChanged += delegate { ApplyRoundWindowRegion(this); };
+                // PerMonitorV2：跨屏拖动改变 DPI 时按新缩放重算物理 Region
+                //（SizeChanged 不保证触发，窗口 DIP 尺寸可能不变）。
+                DpiChanged += delegate { ApplyRoundWindowRegion(this); };
+            }
         }
-        StateChanged += delegate { ApplyMaximizedShell(); };
+        StateChanged += delegate
+        {
+            ApplyMaximizedShell();
+            if (_useDwmCorners)
+            {
+                ApplyDwmCorners();
+            }
+        };
         // 隐式样式兜底注入不放构造函数（V0.9.52 六窗 XamlParseException 同案，
         // 血泪见文件头）——统一 OnInitialized（XAML 已解析完，索引器=覆盖语义）。
 
@@ -719,10 +741,22 @@ public class ChromeDialogWindow : Window
     }
 
     /// <summary>
+    /// Windows 11 DWM 原生圆角联动（Loaded/StateChanged）：还原 → ROUND，
+    /// 最大化 → DONOTROUND（贴边直角，防止系统把四角再裁出桌面）。系统不支持
+    /// 时 TrySet... 返回 false，无副作用——构造期已确定不会走 Region 分支。
+    /// </summary>
+    private void ApplyDwmCorners()
+    {
+        KxShellInterop.TrySetDwmRoundedCorners(this, WindowState != WindowState.Maximized);
+    }
+
+    /// <summary>
     /// 非分层窗的物理 Region 圆角（Loaded 后调用；公开静态——含 HWND 的直连
     /// Window 非本基类派生时也可借用）：CreateRoundRectRgn 按物理像素（DIP×DPI）
     /// 裁窗，圆角直径取 Fn.ShellRadius.TopLeft×2。固定尺寸窗 Loaded 一次即可，
     /// SizeChanged 兜底重裁。
+    /// 【Windows 10 回退路径】Win11 的非分层窗走 KxShellInterop.TrySetDwmRoundedCorners
+    /// 的 DWM 原生圆角，不要再调用本方法——Region 的 1bit 裁剪会覆盖系统抗锯齿边缘。
     /// </summary>
     public static void ApplyRoundWindowRegion(Window w)
     {

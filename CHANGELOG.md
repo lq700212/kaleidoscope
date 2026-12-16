@@ -1,5 +1,47 @@
 # 版本改动记录
 
+## V2.10.7（2026-12-16）窗口圆角策略升级：Win11 走 DWM 原生抗锯齿圆角，Win10 分层 AA / Region 回退双轨
+
+> 来源：AIris 主窗（Win10 19044，100% DPI）还原态四角圆角有明显像素阶梯——非分层窗口
+> 只能 `CreateRoundRectRgn + SetWindowRgn` 做 1bit 硬裁剪，16px 圆角在深色桌面上肉眼可见
+> 毛刺。库此前只有 Region 一种实现，且没有把"Win10 非分层圆角必毛刺"写进契约，
+> 宿主无从判断该关分层还是该换方案。
+
+### 改动范围
+
+- **`Kaleidoscope.UI/WPF/Views/KxShellInterop.cs`**：
+  - 新增 `SupportsDwmRoundedCorners`（仅认 build ≥ 22000，Win10 19044/19045 与 Win11 都是
+    NT 10.0，MajorVersion 判断会误判）；
+  - 新增 `TrySetDwmRoundedCorners(window, round)`：`DwmSetWindowAttribute` +
+    `DWMWA_WINDOW_CORNER_PREFERENCE`（ROUND / DONOTROUND），失败静默返回 false
+    （Win10 / 句柄未建 / DWM 降级），绝不抛异常；新增 `dwmapi.dll` P-Invoke 一份。
+- **`Kaleidoscope.UI/WPF/Views/ChromeBorderlessWindow.cs`**：
+  - 非分层分支改为两轨：Win11 → `ApplyDwmCorners`（Loaded/StateChanged，还原 ROUND /
+    最大化 DONOTROUND），**不再挂 SetWindowRgn**（Region 会覆盖系统抗锯齿边缘重新切出阶梯）；
+    Win10 → 原 `ApplyWindowRegion`（Loaded/SizeChanged/StateChanged/DpiChanged 四入口）不变。
+  - 类头 `UseLayeredWindow` 注释重写：明确 Win10 非分层圆角必然毛刺是 Win32 硬限制、
+    追求平滑必须分层（AA 由 WPF 合成器画），并给出取舍口径，避免宿主再靠改小半径"柔化"。
+- **`Kaleidoscope.UI/WPF/Views/ChromeDialogWindow.cs`**：非分层分支同口径两轨（Win11 DWM
+  ROUND/DONOTROUND 联动 StateChanged；Win10 保留 Region 回退），新增 `_useDwmCorners` 字段；
+  `ApplyRoundWindowRegion` 头注释标注"仅 Win10 回退路径"。
+- **`Kaleidoscope.UI/WPF/AGENT_UI_GUIDE.md`**：窗口/弹窗决策树补圆角策略一行。
+- **版本与索引同步**：`Kaleidoscope.UI.csproj` `<Version>` 升 2.10.7、`GALLERY.md`
+  版本行同步；`kx_ui_index.py --build` 重建 agent-index（UI_INDEX / ui-index.json /
+  ChromeDialogWindow 卡片随类注释更新）。
+
+### 兼容性
+
+- 分层窗口（`UseLayeredWindow=true`，库缺省）行为零变化——圆角本来就由 WPF 合成器抗锯齿；
+- Win11 非分层窗口：由 1bit Region 圆角变为系统 DWM 圆角（更平滑、带系统阴影），
+  最大化时置 DONOTROUND 保持贴边直角；
+- Win10 非分层窗口：行为与旧版完全一致（Region 回退），只是文档明确了毛刺限制。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error；
+- AIris（Win10 19044）主窗改分层后真实屏幕截图四角像素连续渐变无阶梯；非分层分支在
+  Win11 实机未测（本机为 Win10，DWM 分支按 API 契约与 build 号分流，待 Win11 宿主验证）。
+
 ## V2.10.6（2026-12-15）新增 `KxShadowCard`：圆角 + 独立投影层的通用卡片容器（Popup / 页面 / 弹窗共用）
 
 > 来源：RFIDPostPro 0.0.35 修「设置与工具」菜单圆角时，必须在 Popup 里手写
