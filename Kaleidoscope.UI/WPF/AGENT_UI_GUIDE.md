@@ -71,7 +71,7 @@
 │  ├─ 环形图（悬停气泡 + 图例联动）→ KxDonutChart
 │  ├─ 相机画面舞台（网格 + 扫描）  → KxImageStage
 │  ├─ 高频帧呈现（RTSP/USB/工业相机）→ KxFrameSurface
-│  └─ 卡片里放方角子元素           → ui:KxRoundedClip.Radius="12"
+│  └─ 卡片里放方角子元素           → ui:KxRoundedClip.ContentClip="True"（挂 Border，自动裁内容）
 │
 ├─ 圆角 / 转换器 / 自检
 │  ├─ 任何"两端半圆"               → KxCapsuleBorder（禁止 CornerRadius=99）
@@ -158,6 +158,7 @@ xmlns:conv="clr-namespace:Kaleidoscope.UI.Converters;assembly=Kaleidoscope.UI"
 | 状态灯 | `KxStatusDot` | Tag 同上 |
 | 提示框 | `KxInfoBox` | Tag=Ok/Warn/Ng/Pri |
 | 卡片 / KPI | `KxCard` / `KpiCard` + `KpiLabel` + `KpiValue` + `KpiSub` | 圆角+投影；KPI 用四件套 |
+| 圆角裁剪 | `KxRoundedClip.ContentClip`（V2.10.8，优先）/ `KxRoundedClip.Radius` | 卡片 Border 加 `ContentClip="True"` 自动裁子内容（半径=圆角−边框−内边距，自动跟随主题/Child）；单个方角元素手算裁才用 `Radius` |
 | 浮层圆角阴影卡片 | `KxShadowCard`（控件，V2.10.6） | Popup / 菜单 / 弹层用；自动阴影留白 + 独立投影层；`CardWidth`/`CardHeight` 固定本体尺寸，`Shadow` 注入宿主投影键 |
 | 图标方块 | `KxIconBox` | 26×26 主色弱底 |
 | 环形图 | `KxDonutChart` | `Segments` 弱类型对象：Value/Brush/PaletteKey/Label/Detail/PercentText |
@@ -313,10 +314,13 @@ Tag 语义统一：`Ok` / `Warn` / `Ng` / `Err` / `Pri`。语义色走 Dim 键�
 ### 4.7 卡片 / KPI
 
 ```xml
-<Border Style="{StaticResource KxCard}" Padding="20">
-  <!-- 卡片内容；放 DataGrid/图片时加圆角裁剪 -->
-  <DataGrid ui:KxRoundedClip.Radius="12" ... />
+<!-- 卡片内放方角子元素（DataGrid/图片/带方底色卡头）：挂在卡片 Border 上自动裁内容 -->
+<Border Style="{StaticResource KxCard}" Padding="0" ui:KxRoundedClip.ContentClip="True">
+  <Grid>…</Grid>
 </Border>
+
+<!-- 单个方角元素手动裁剪（不想挂 Border 时） -->
+<DataGrid ui:KxRoundedClip.Radius="12" ... />
 
 <!-- Popup 浮层：直接用 KxShadowCard 当 Child，不要手写 Grid Margin 留白 + 投影层 -->
 <Popup StaysOpen="False" AllowsTransparency="True">
@@ -437,7 +441,13 @@ surface.PushFrame(scan0, width, height, stride, KxFramePixelFormat.Bgr24);
 ### 4.14 圆角裁剪 / 水波 / 自检
 
 ```xml
-<!-- 任意元素圆角裁剪（卡片里的 DataGrid/图片） -->
+<!-- 卡片自动内缘裁剪（推荐，V2.10.8）：挂 Border，自动裁 Child、自动算半径 -->
+<Border CornerRadius="13" BorderThickness="1" Padding="0"
+        ui:KxRoundedClip.ContentClip="True">
+  <Grid>…卡头/表头/内容…</Grid>
+</Border>
+
+<!-- 单个元素圆角裁剪（手动指定半径，DataGrid/图片等） -->
 <DataGrid ui:KxRoundedClip.Radius="12" ... />
 
 <!-- 背景水波：控件不命中鼠标，父级转发点击 -->

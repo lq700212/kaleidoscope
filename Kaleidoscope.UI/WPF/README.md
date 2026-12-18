@@ -64,7 +64,7 @@
 | 下拉选择 | `KxComboBox` / `FreshCombo` | **SelectedItem 绑字符串时 Items 请给字符串集合**（绑 ComboBoxItem 集合会让 SelectedItem 永远对不上显示空——AIris 实训同款错误） |
 | 状态胶囊（OK/WARN/NG 徽标） | **形状两档**：圆角矩形档 `KxChip` + `KxChipText`（CornerRadius=7，多数宿主首选）；纯药丸档 `StatusChip` + `StatusChipText`（半圆端，HJVision 口径）——两档同 Tag 语义（Ok/Warn/Ng/Err/**Pri**），禁宿主手写 CornerRadius（AIris 曾 7 处手写 99"太尖锐"返工） | 语义色走 Dim 键板，深浅主题自动跟随 |
 | 状态灯圆点 / 提示框 | `KxStatusDot`（Tag 同上） / `KxInfoBox`（Tag=Ok/Warn/Ng/Pri） | |
-| 卡片 / KPI / 圆环 | `KxCard`（圆角+投影）/ `KpiCard`+`KpiLabel`+`KpiValue`+`KpiSub` / `KxRingBg`+`KxRingValue` / `KxIconBox` | 卡内放方角子元素（DataGrid/图片）配 `KxRoundedClip.Radius` 裁剪 |
+| 卡片 / KPI / 圆环 | `KxCard`（圆角+投影）/ `KpiCard`+`KpiLabel`+`KpiValue`+`KpiSub` / `KxRingBg`+`KxRingValue` / `KxIconBox` | 卡内放方角子元素（DataGrid/图片）在卡片 Border 上挂 `KxRoundedClip.ContentClip="True"` 自动裁内容（V2.10.8，半径=圆角−边框−内边距，自动跟随主题/Child）；单个元素手动裁才用 `KxRoundedClip.Radius` |
 | 圆角+独立投影的浮层卡片（Popup / 菜单 / 弹层） | `KxShadowCard`（控件，V2.10.6） | 自动阴影留白（按投影 Blur/Depth 计算）+ 独立投影层，正文不挂 Effect；`CornerRadius` / `Shadow` / `CardWidth` / `CardHeight` 可配，Popup 里直接当 Child 用 |
 | 数据表格 | `BrandGridHeader`/`BrandGridRow`/`BrandGridCell` | ListView/GridView 列头+行样式 |
 | 表单标签体系 | `FormLabel86`/`FormLabel118`/`RequiredMark`/`HintText`/`HintWarnText`/`SectionTitle` | 86/118=标签列宽两种口径 |
@@ -138,7 +138,7 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 | 缺省键板 | `Themes/DefaultLight.xaml` / `DefaultDark.xaml` | 全键集缺省值（两板键集一致），新宿主零配置开箱 |
 | 交互控件族 | `Views/KxIconButton.cs`、`KxToolGroup.cs`、`KxNavButton.cs`、`KxDonutChart.cs`、`KxWaterRippleLayer.cs`、`KxLiquidGlassBar.cs` | 圆形图标按钮 / 玻璃工具组 / 导航胶囊 / 环形图 / 水波层 / 液态玻璃导航条 |
 | 日期时间 | `Views/KxDateTimePicker.cs`、`KxCalendarGrid.cs`、`KxClockDial.cs` | 日期 + 时钟一体选择框；日历网格与表盘可单独用 |
-| 胶囊 / 圆角裁剪 | `Views/KxCapsuleBorder.cs`、`Views/KxRoundedClip.cs` | 真半圆容器（禁 CornerRadius=99）/ 给任意元素子内容加圆角裁剪 |
+| 胶囊 / 圆角裁剪 | `Views/KxCapsuleBorder.cs`、`Views/KxRoundedClip.cs` | 真半圆容器（禁 CornerRadius=99）/ `ContentClip` 挂 Border 自动裁子内容（推荐，V2.10.8）+ `Radius` 单元素手动裁剪 |
 | 阴影卡片容器 | `Views/KxShadowCard.cs` | 圆角 + 独立投影层 + 自动阴影留白（Popup / 页面 / 弹窗共用，正文不被 Effect 位图化） |
 | 取像舞台 / 帧呈现 | `Views/KxImageStage.cs`、`Views/KxFrameSurface.cs` | 相机画面底 + 网格 + 扫描带（含喂帧）；高频帧呈现（WriteableBitmap 复用 + 丢帧背压） |
 | 表单控件 | `Views/FormField.cs`、`NumericUpDownLite.cs`、`PasswordInput.cs`、`EyeIconView.cs` | 表单行 / 数字微调 / 带眼睛密码框 / 矢量眼 |

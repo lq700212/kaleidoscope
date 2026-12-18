@@ -544,24 +544,29 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxRoundedClip.cs",
-      "line": 26,
-      "purpose": "KxRoundedClip —— 给任意 FrameworkElement 挂\"圆角矩形裁剪\"的附加属性【V2.3.1】",
+      "line": 42,
+      "purpose": "KxRoundedClip —— 圆角矩形裁剪附加属性【V2.3.1；V2.10.8 增 ContentClip 自动内缘裁剪】",
       "why": "",
       "example": "",
       "props": [
-        "Radius"
+        "Radius",
+        "ContentClip"
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "附加属性：给任意元素的子内容加圆角裁剪（Border 的 CornerRadius 不裁子元素）。",
+      "intent": "附加属性：ContentClip=True 挂在带 CornerRadius 的 Border 上，自动给 Child 挂内缘圆角裁剪（半径=圆角−边框−内边距，随主题/Child 变化自动同步）；Radius 用于给单个方角元素手算裁剪。",
       "aliases": [
         "圆角裁剪",
         "裁剪",
         "子元素圆角",
         "clip",
-        "卡片内容圆角"
+        "卡片内容圆角",
+        "卡片圆角残缺",
+        "自动裁剪子内容",
+        "内缘圆角",
+        "border 圆角裁剪"
       ],
-      "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）",
+      "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）；Border 自身（挂 Radius 会裁掉 1px 边框圆弧，卡片请用 ContentClip 裁子内容）",
       "category": "容器/装饰"
     },
     {
@@ -2707,7 +2712,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.10.7",
+  "version": "2.10.8",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3253,24 +3258,29 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxRoundedClip.cs",
-      "line": 26,
-      "purpose": "KxRoundedClip —— 给任意 FrameworkElement 挂\"圆角矩形裁剪\"的附加属性【V2.3.1】",
+      "line": 42,
+      "purpose": "KxRoundedClip —— 圆角矩形裁剪附加属性【V2.3.1；V2.10.8 增 ContentClip 自动内缘裁剪】",
       "why": "",
       "example": "",
       "props": [
-        "Radius"
+        "Radius",
+        "ContentClip"
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "附加属性：给任意元素的子内容加圆角裁剪（Border 的 CornerRadius 不裁子元素）。",
+      "intent": "附加属性：ContentClip=True 挂在带 CornerRadius 的 Border 上，自动给 Child 挂内缘圆角裁剪（半径=圆角−边框−内边距，随主题/Child 变化自动同步）；Radius 用于给单个方角元素手算裁剪。",
       "aliases": [
         "圆角裁剪",
         "裁剪",
         "子元素圆角",
         "clip",
-        "卡片内容圆角"
+        "卡片内容圆角",
+        "卡片圆角残缺",
+        "自动裁剪子内容",
+        "内缘圆角",
+        "border 圆角裁剪"
       ],
-      "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）",
+      "not_for": "整窗四角（弹窗用 KxShellDefaults.UseContentClip）；Border 自身（挂 Radius 会裁掉 1px 边框圆弧，卡片请用 ContentClip 裁子内容）",
       "category": "容器/装饰"
     },
     {

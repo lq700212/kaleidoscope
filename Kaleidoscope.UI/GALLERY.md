@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 库版本 | WPF **2.10.7** / WinForms **1.13.2** |
+| 库版本 | WPF **2.10.8** / WinForms **1.13.2** |
 | 键板 | `Themes/DefaultLight.xaml`（宿主可同名覆盖换品牌色） |
 | 重新生成 | `dotnet build Kaleidoscope.UI/tools/KxGallery/KxGallery.csproj` → 跑 exe 输出到 `docs/gallery/` |
 | 图里的控件名 | 都是**样式键**（`Style="{StaticResource 键}"`）或**控件类**（`<ui:类名>`） |
@@ -101,7 +101,7 @@
 
 | 位置 | 件 | 说明 |
 | --- | --- | --- |
-| 左 1 | `KxCard` | 圆角 + 投影内容卡片。卡里放 DataGrid / 图片等方角子元素时，配 `ui:KxRoundedClip.Radius` 裁剪 |
+| 左 1 | `KxCard` | 圆角 + 投影内容卡片。卡里放 DataGrid / 图片等方角子元素时，卡片 Border 加 `ui:KxRoundedClip.ContentClip="True"` 自动裁内容（半径按圆角−边框−内边距算） |
 | 左 2 | `KpiCard` + `KpiLabel` + `KpiValue` + `KpiSub` | KPI 数字卡四件套（指标名 / 大数字 / 补充说明） |
 | 左 3 | `KxIconBox` | 26×26 主色弱底图标方块，常与卡片组合 |
 | 右 | `KxShadowCard` | 圆角 + 独立投影层 + 自动阴影留白的浮层卡片（Popup / 菜单 / 弹层共用），内容不被 Effect 位图化 |

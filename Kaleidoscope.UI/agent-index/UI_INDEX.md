@@ -1,6 +1,6 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.10.7｜类 64｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.10.8｜类 64｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
@@ -41,8 +41,8 @@
   `WPF/Views/KxRadiusAudit.cs:52`
 - **KxRefreshButton** `KxIconButton` — 顶栏刷新按钮：图标转一圈，只绑 Command。｜别名：刷新按钮 / 重新加载 / refresh  
   `WPF/Views/KxRefreshButton.cs:35`
-- **KxRoundedClip** `-` — 附加属性：给任意元素的子内容加圆角裁剪（Border 的 CornerRadius 不裁子元素）。｜别名：圆角裁剪 / 裁剪 / 子元素圆角 / clip / 卡片内容圆角  
-  `WPF/Views/KxRoundedClip.cs:26`
+- **KxRoundedClip** `-` — 附加属性：ContentClip=True 挂在带 CornerRadius 的 Border 上，自动给 Child 挂内缘圆角裁剪（半径=圆角−边框−内边距，随主题/Child 变化自动同步）；Radius 用于给单个方角元素手算裁剪。｜别名：圆角裁剪 / 裁剪 / 子元素圆角 / clip / 卡片内容圆角 / 卡片圆角残缺 / 自动裁剪子内容 / 内缘圆角 / border 圆角裁剪  
+  `WPF/Views/KxRoundedClip.cs:42`
 - **KxScreenFit** `-` — 窗口按屏幕工作区等比缩放（小屏适配），内容 LayoutTransform、标题条不缩。｜别名：屏幕适配 / 小屏适配 / 窗口缩放 / DPI / 分辨率适配  
   `WPF/Views/KxScreenFit.cs:54`
 - **KxSettingsButton** `KxIconButton` — 顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。｜别名：设置按钮 / 齿轮按钮 / 配置入口 / settings  

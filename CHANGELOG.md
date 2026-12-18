@@ -1,5 +1,47 @@
 # 版本改动记录
 
+## V2.10.8（2026-12-18）`KxRoundedClip` 新增 `ContentClip`：卡片 Border 自动裁剪子内容（按圆角−边框−内边距算半径）
+
+> 来源：RFIDPostPro 卡片圆角被卡头/表头/底栏的方角背景盖掉（“卡片圆角残缺”）。
+> 上一轮宿主逐卡片给直接子元素挂 `KxRoundedClip.Radius="12"` 补救——半径手算、
+> 每张卡片都要改、还容易挂到 Border 自身把 1px 边框圆弧裁掉。宿主希望沉淀进库，
+> 不要再靠每个地方手写数字。
+
+### 改动范围
+
+- **`Kaleidoscope.UI/WPF/Views/KxRoundedClip.cs`**：
+  - 新增附加属性 `ContentClip`（bool，默认 false，V2.10.8）：挂在带 `CornerRadius` 的
+    `Border` 上，自动给 `Border.Child` 挂内缘圆角裁剪（等价于在 Child 上挂 `Radius`）。
+  - 内缘半径自动计算：`CornerRadius − BorderThickness − Padding`（按四角各算、取最小值，
+    ≤0 不裁）。贴边卡片（CornerRadius=13 / Border=1 / Padding=0）自动得到 12；
+    带内边距的卡片内容离外弧已够远，自动不裁，不会误裁卡片内部内容。
+  - 自动同步：订阅 Border 的 `Loaded` / `SizeChanged` / `LayoutUpdated` 与
+    `CornerRadius`/`BorderThickness`/`Padding` 三个 DP 变更（`DependencyPropertyDescriptor`），
+    切主题换圆角、换样式、Child 被换掉都会重新计算；Child 替换靠 `LayoutUpdated` 引用比较
+    兜底（Border.Child 不是 DP、无变更事件）；关闭或换 Child 时先给旧 Child `SetRadius(0)` 摘裁。
+  - 原 `Radius` 附加属性行为不变；`ContentClip` 只对 Border 生效，挂到其它类型静默忽略；
+    会接管 Child 的 Clip（Child 若另有裁剪请套一层容器）。
+- **`agent-index/overrides.json`**：`KxRoundedClip` 别名补“自动裁剪子内容 / 卡片圆角残缺 /
+  内缘圆角”，intent 更新为优先 ContentClip；`kx_ui_index.py --build` 重建索引、
+  `--check` 全绿。
+- **文档同步**：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md`（决策树 / 控件表 / §4.7 / §4.14）、
+  `GALLERY.md` 改为推荐 `ContentClip` 用法，保留 `Radius` 作为单元素手动裁剪。
+
+### 兼容性
+
+- `ContentClip` 默认 false，现有卡片行为零变化；`Radius` 用法照旧。
+- `ContentClip` 推荐的卡片写法：`<Border CornerRadius="13" BorderThickness="1" Padding="0"
+  ui:KxRoundedClip.ContentClip="True">`；宿主可放进卡片样式 Setter 里一次生效。
+- 圆角四角不一致时按四角最小半径统一裁（`RectangleGeometry` 只支持统一半径）。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error；
+- `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --check` 全 PASS；
+- 宿主 RFIDPostPro：`AppCard` 样式加 `ContentClip=True` Setter，14 处卡片（其中 12 处本轮
+  改套 `AppCardPad0`，2 处原本已用该样式）移除逐子元素 `Radius="12"`，`dotnet build` 0 error
+  + UiShot 浅/深色全页截图目检通过。
+
 ## V2.10.7（2026-12-16）窗口圆角策略升级：Win11 走 DWM 原生抗锯齿圆角，Win10 分层 AA / Region 回退双轨
 
 > 来源：AIris 主窗（Win10 19044，100% DPI）还原态四角圆角有明显像素阶梯——非分层窗口
