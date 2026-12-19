@@ -1,5 +1,64 @@
 # 版本改动记录
 
+## V2.10.9（2026-12-19）WPF 新增 `KxSelectBox` / `KxSelectItem`：零主题键圆角下拉选择框
+
+> 来源：RFIDPostPro 0.0.54 逐一目检全部 WPF 下拉框，展开态存在圆角发毛/外侧灰边
+> （Popup 内 Border 直接挂投影且无留白，被 HWND 裁切）、条目贴边、系统默认蓝色高亮块、
+> 缺焦点态与光标处理。宿主希望把下拉框沉淀成库控件，宿主只传配色、不再手抄模板。
+
+### 改动范围
+
+- **`Kaleidoscope.UI/WPF/Views/KxSelectBox.cs`**（新增，继承 `ComboBox`）：
+  - 保留 `ItemsSource` / `SelectedItem` / `DisplayMemberPath` / `ItemTemplate` 等全部原生 API；
+  - 依赖属性全部带浅色中性默认值（零主题键，仿 `KxDateTimePicker`）：
+    `AccentBrush`（悬停/聚焦/展开边框）、`ArrowBrush`、`PanelBrush`（下拉卡片底）、
+    `PopupShadow`（Popup 投影，传 `DropShadowEffect`）、`RowHoverBrush`、`SelectedBrush`、
+    `SelectedForegroundBrush`、`CornerRadius`（默认 8）；输入框复用 `Background/Foreground/
+    BorderBrush/BorderThickness/Padding`，默认样式 `MaxDropDownHeight=260`、`Cursor=Hand`、
+    `FocusVisualStyle=null`；
+  - `GetContainerForItemOverride` 返回 `KxSelectItem`，`PrepareContainerForItemOverride` 把
+    `RowHoverBrush/SelectedBrush/SelectedForegroundBrush` 绑定给每个条目容器（不再落到系统默认模板）；
+  - 下拉层用库控件 `KxShadowCard` 当 `Popup.Child`（独立投影层 + 自动阴影留白，避免投影被裁切与正文被位图化）；
+    代码监听 `KxShadowCard.EffectiveShadowMargin` 并在模板/尺寸/展开前补偿
+    `Popup.HorizontalOffset = -margin`、`VerticalOffset = 4 - margin`，同时按
+    `ActualWidth - 卡片内边距 - 边框` 设 `ScrollViewer.MinWidth` 保证下拉至少与输入框同宽
+    （仅 `KxShadowCard.CardWidth = NaN` 自适应时）。
+- **`Kaleidoscope.UI/WPF/Views/KxSelectItem.cs`**（新增，继承 `ComboBoxItem`）：
+  - 新增 `RowHoverBrush` / `SelectedBrush` / `SelectedForegroundBrush` 三个依赖属性（浅色中性默认值）；
+  - 重设 `DefaultStyleKey`，默认样式圆角 7、`Margin=3,1`、`Padding=11,8`、`FontSize=13`。
+- **`Kaleidoscope.UI/WPF/Themes/Generic.xaml`**（追加两个默认样式）：
+  - `KxSelectBox`：圆角输入框 + `ContentPresenter` 绑定 `SelectionBoxItem` 四件套
+    （`SelectionBoxItemTemplate` / `ItemTemplateSelector` / `SelectionBoxItemStringFormat`）+
+    `TextElement.Foreground` 继承；箭头改为 `Path` 矢量三角（`Fill=ArrowBrush`）；
+    悬停/键盘聚焦/展开用 `AccentBrush` 描边层（静态触发器，不在 Setter 里写 `TemplateBinding`）；
+    `IsEnabled=False` 整体 0.55；Popup 内 `KxShadowCard`（`Padding=4`）包 `ScrollViewer` + `ItemsPresenter`；
+  - `KxSelectItem`：透明底 + 圆角 7 条目；`IsHighlighted` → `RowHoverBrush`，
+    `IsSelected` 在后 → `SelectedBrush` + `SelectedForegroundBrush`（拖动/键盘高亮不盖过选中态）。
+- **`agent-index/overrides.json`**：新增 `KxSelectBox` 与 `KxSelectItem` 条目（别名：圆角下拉、
+  圆角下拉框、下拉选择、下拉框、组合框、select、combobox、零主题键下拉等；`not_for`：可编辑
+  输入下拉 / 日期时间选择用 `KxDateTimePicker`），并补 `KxBackdrop` 的别名与意图（原缺中文别名），
+  中文别名覆盖 66/66。
+- **文档 / 索引 / 画廊**：`Kaleidoscope.UI/README.md`（控件类数量 66、画廊张数与索引版本）、
+  `WPF/README.md`（场景表 + 内容清单 + 逐件细节）、`WPF/AGENT_UI_GUIDE.md`（决策树 + 控件表）
+  补充 `KxSelectBox`；`GALLERY.md` 新增「14. 圆角下拉」节，`tools/KxGallery` 新增 `SelectBox`
+  分组生成 `docs/gallery/14-select.png`；`kx_ui_index.py --build/--check` 全 PASS（0 FAIL / 0 WARN）。
+
+### 兼容性
+
+- 纯新增控件，不改既有控件与样式键；宿主接法：
+  `<Style TargetType="{x:Type ui:KxSelectBox}" BasedOn="{StaticResource {x:Type ui:KxSelectBox}}">`
+  覆盖配色 DP 即可，也可直接实例上设属性；
+- 非可编辑下拉（与项目全部场景一致），不支持 `IsEditable=true` 的文本框通道。
+
+### 验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error；
+- `tools/KxGallery` 构建并重跑：新增 `docs/gallery/14-select.png`（旧图无变化）；
+- 宿主 RFIDPostPro 全部 WPF 下拉框切换到 `ui:KxSelectBox`（12 处），`dotnet build` 0 error；
+- UiShot 离屏全页 + agent-desktop 真机截图目检：深/浅主题、展开态、输入框高度 28/30/32/34/40、
+  `DisplayMemberPath` 与 `ItemTemplate` 两种写法、空态/长文案截断；含 `kx_ui_audit.py src --strict`、
+  `kx_ui_index.py --build/--check` 全 PASS。
+
 ## V2.10.8（2026-12-18）`KxRoundedClip` 新增 `ContentClip`：卡片 Border 自动裁剪子内容（按圆角−边框−内边距算半径）
 
 > 来源：RFIDPostPro 卡片圆角被卡头/表头/底栏的方角背景盖掉（“卡片圆角残缺”）。

@@ -374,6 +374,24 @@
     "aliases": ["下拉框", "下拉选择", "combo", "选择器", "枚举选择"],
     "intent": "圆角下拉框样式（含下拉卡片）。"
   },
+  "KxSelectBox": {
+    "category": "输入",
+    "aliases": ["圆角下拉", "圆角下拉框", "下拉选择", "下拉框", "组合框", "select", "combobox", "零主题键下拉", "展开卡片"],
+    "not_for": "可编辑输入下拉（本控件非可编辑）；选日期/时分用 KxDateTimePicker",
+    "intent": "零主题键圆角下拉选择框（控件）：输入框 + KxShadowCard 下拉卡片（独立投影 + 自动留白）+ 圆角条目容器 KxSelectItem；配色全走依赖属性，保留原生 ComboBox API。"
+  },
+  "KxSelectItem": {
+    "category": "输入",
+    "aliases": ["下拉条目", "下拉选项", "选项容器", "圆角条目", "select item", "选中项"],
+    "not_for": "一般不需要在 XAML 手写（给 KxSelectBox 设 ItemsSource 后自动生成）",
+    "intent": "KxSelectBox 的默认条目容器：透明底圆角 7，悬停按 RowHoverBrush、选中按 SelectedBrush + SelectedForegroundBrush，三个配色由宿主下拉控件自动绑定。"
+  },
+  "KxBackdrop": {
+    "category": "WinForms 服务",
+    "aliases": ["父级背景", "背景提供器", "自绘铺底", "backdrop", "渐变背景绘制"],
+    "not_for": "WPF 控件（WPF 用 KxShadowCard / 渐变画刷）",
+    "intent": "WinForms 自绘控件沿父链找 IKxBackdropProvider 重画真实父级背景，避免纯色铺底在渐变/图片上露出色块。"
+  },
   "KxDatePicker": {
     "category": "输入",
     "aliases": ["日期选择器", "日期框", "datepicker", "选日期"],

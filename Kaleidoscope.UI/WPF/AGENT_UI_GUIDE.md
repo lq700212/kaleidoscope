@@ -54,7 +54,8 @@
 │  └─ 常规 Tab                     → BrandTabControl + BrandTabItem
 │
 ├─ 输入 / 表单
-│  ├─ 文本框 / 密码 / 日期 / 下拉  → KxTextBox / KxPasswordBox / KxDatePicker / KxComboBox
+│  ├─ 文本框 / 密码 / 日期 / 样式系下拉 → KxTextBox / KxPasswordBox / KxDatePicker / KxComboBox
+│  ├─ 圆角下拉选择（独立投影卡片）  → KxSelectBox（V2.10.9；配色走 DP，零主题键，保留原生 API）
 │  ├─ 开关 / 勾选 / 单选           → KxSwitch（ToggleButton）/ KxCheckBox / KxRadioButton
 │  ├─ 数字微调 / 密码带眼睛        → NumericUpDownLite / PasswordInput
 │  └─ 标签 + 必填星 + 编辑器一行   → FormField
@@ -165,7 +166,8 @@ xmlns:conv="clr-namespace:Kaleidoscope.UI.Converters;assembly=Kaleidoscope.UI"
 | 相机画面舞台 | `KxImageStage` | `FrameSource` 绑定 或 `ShowFrame()`；有帧自动停扫描 |
 | 高频帧呈现 | `KxFrameSurface` | **不是 UIElement，不能进 XAML**；code-behind 持有，`SurfaceChanged` 挂 `Image.Source` |
 | 圆角裁剪 | `KxRoundedClip.Radius` | 卡片里放 DataGrid/图片等方角子元素时用 |
-| 文本框 / 密码 / 日期 / 下拉 | `KxTextBox` / `KxPasswordBox` / `KxDatePicker` / `KxComboBox` | 垂直 Padding 禁设非零 |
+| 文本框 / 密码 / 日期 | `KxTextBox` / `KxPasswordBox` / `KxDatePicker` | 垂直 Padding 禁设非零 |
+| 下拉选择（圆角卡片 + 独立投影） | `KxSelectBox`（控件，V2.10.9）/ `KxSelectItem`（条目容器，自动生成）；样式族老件 `KxComboBox` / `FreshCombo` | 零主题键，配色走 DP（`AccentBrush` / `ArrowBrush` / `PanelBrush` / `PopupShadow` / `RowHoverBrush` / `SelectedBrush` / `SelectedForegroundBrush`）；下拉层内建 `KxShadowCard`，保留原生 ComboBox API；`SelectedItem` 绑字符串时 Items 给字符串集合 |
 | 日期 + 时间选择器 | `KxDateTimePicker`（控件） | 自带 190×40 输入框 + 下拉卡片（日历 + 真实双针时钟）；宿主只给 `Value` 与配色，弹卡/表盘/三键全内建 |
 | 开关 / 勾选 / 单选 | `KxSwitch`（ToggleButton）/ `KxCheckBox` / `KxRadioButton` | 注意 KxSwitch 的 TargetType 是 ToggleButton |
 | 数字微调 / 密码带眼睛 | `NumericUpDownLite` / `PasswordInput` | 控件，不是样式 |

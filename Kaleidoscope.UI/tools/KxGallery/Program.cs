@@ -59,6 +59,7 @@ namespace KxGallery
             Build.DateTime(outDir);
             Build.Stage(outDir);
             Build.Capsule(outDir);
+            Build.SelectBox(outDir);
 
             Console.WriteLine("done -> " + outDir);
             }
@@ -651,6 +652,56 @@ namespace KxGallery
                         Background = _app.TryFindResource("Brush.Shell.PrimaryGrad") as Brush,
                         HorizontalAlignment = HorizontalAlignment.Left,
                     }));
+            });
+
+            /// <summary>14 圆角下拉：KxSelectBox 输入框 + 下拉卡片结构（KxShadowCard + KxSelectItem）。</summary>
+            public static void SelectBox(string outDir) => Section(outDir, "14-select", 780, 250, panel =>
+            {
+                var modes = new[] { "自动模式", "手动模式", "维护模式" };
+
+                // 放在 StackPanel 里必须显式 Left：KxShadowCard 默认 Stretch，
+                // 被父宽度拉宽后投影层会比固定 CardWidth 的内容卡更宽，出现“双层白卡”。
+                var select = new KxSelectBox
+                {
+                    Width = 230,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    ItemsSource = modes,
+                    SelectedIndex = 0,
+                };
+
+                // Popup 是独立 HWND，离屏 RenderTargetBitmap 抓不到展开态；
+                // 这里用同一个 KxShadowCard + KxSelectItem 还原展开卡片的静态样子。
+                var items = new StackPanel();
+                items.Children.Add(new KxSelectItem { Content = "自动模式" });
+                items.Children.Add(new KxSelectItem { Content = "手动模式", IsSelected = true });
+                items.Children.Add(new KxSelectItem { Content = "维护模式" });
+
+                var card = new KxShadowCard
+                {
+                    CardWidth = 230,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(4),
+                    Content = items,
+                };
+
+                var left = Col(
+                    select,
+                    new TextBlock
+                    {
+                        Text = "输入框：圆角框 + 矢量箭头\n悬停/聚焦/展开叠 AccentBrush 描边",
+                        Style = St("HintText"),
+                        Margin = new Thickness(0, 12, 0, 0),
+                    });
+
+                var right = Col(
+                    card,
+                    new TextBlock
+                    {
+                        Text = "下拉卡片：KxShadowCard 独立投影留白 + KxSelectItem 圆角条目\n选中态 = SelectedBrush + SelectedForegroundBrush",
+                        Style = St("HintText"),
+                    });
+
+                panel.Children.Add(Row(0, Gap(left, 36), right));
             });
 
             // ---------------- 组内小件 ----------------

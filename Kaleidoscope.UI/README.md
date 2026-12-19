@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| 控件类 | **63 个**（WPF 31 / WinForms 32） |
+| 控件类 | **66 个**（WPF 33 / WinForms 33） |
 | 可复用样式键 | **172 个**（其中 56 个带中文别名可直接检索） |
 | 在用的宿主 | CureLine · HJVision · HJVision-WPF · AIris · IrisVision · Sinan · ProductionStatistics · YoloDetector · RFIDPostPro |
 | 目标框架 | 两工程均 `net472` + `net8.0-windows` 双目标，程序集名与命名空间不变 |
@@ -14,7 +14,7 @@
 
 | 我想… | 入口 |
 | --- | --- |
-| **先看控件长什么样** | **[控件画廊 GALLERY.md](GALLERY.md)** —— 17 张实拍图，按场景分组 |
+| **先看控件长什么样** | **[控件画廊 GALLERY.md](GALLERY.md)** —— 18 张实拍图，按场景分组 |
 | 在 WPF 里接库 | [WPF/README.md](WPF/README.md)（完整口径）+ [WPF/AGENT_UI_GUIDE.md](WPF/AGENT_UI_GUIDE.md)（3 分钟决策树） |
 | 在 WinForms 里接库 | [WinForms/README.md](WinForms/README.md) |
 | 找"我要做个 X"用哪个控件 | `python WPF/tools/kx_ui_index.py --find "状态灯"`，或 [agent-index/UI_INDEX.md](agent-index/UI_INDEX.md) |
@@ -71,7 +71,7 @@ var btn = new KxPillButton { Text = "人工补录", Variant = KxPillVariant.Ok, 
 var input = new KxPillInput { PlaceholderText = "请输入序列号" };
 ```
 
-## Agent 语义索引（agent-index，V1.14.2 / V2.10.2）
+## Agent 语义索引（agent-index，V1.13.2 / V2.10.9）
 
 > **AI Agent 找控件的第一入口**：库内标识符是英文（`KxStatusDot` / `BrandGridHeader`），
 > 宿主需求是中文（"状态灯""表格列头"），`agent-index` 就是这座桥。

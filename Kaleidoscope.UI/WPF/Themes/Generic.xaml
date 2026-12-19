@@ -382,4 +382,193 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- =====================================================================
+       KxSelectItem：KxSelectBox 的默认条目容器（V2.10.9）
+
+       圆角 7 的透明底条目；IsHighlighted 触发器在前、IsSelected 在后，
+       保证鼠标/键盘高亮不会覆盖已选中的底色与前景色。
+       三个配色 DP 由 KxSelectBox.PrepareContainerForItemOverride 绑定到每个容器上，
+       模板只做 TemplateBinding 与触发器绑定，不引用任何主题键。
+       ===================================================================== -->
+  <Style TargetType="{x:Type views:KxSelectItem}">
+    <Setter Property="Padding" Value="11,8"/>
+    <Setter Property="Margin" Value="3,1"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Foreground" Value="#1F2333"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type views:KxSelectItem}">
+          <Border x:Name="Root"
+                  Background="Transparent"
+                  CornerRadius="7"
+                  Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter x:Name="ContentSite"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              SnapsToDevicePixels="True">
+              <!-- 用本地 Style 而不是 TemplateBinding 直接写死前景色：
+                   模板触发器优先级低于模板元素上的 TemplateBinding，直接写在 ContentPresenter
+                   上会导致选中态前景色永远不生效（实测选中项变成纯黑）。
+                   默认继承条目 Foreground，选中态用 DataTrigger 切到 SelectedForegroundBrush。 -->
+              <ContentPresenter.Style>
+                <Style TargetType="ContentPresenter">
+                  <Setter Property="TextElement.Foreground"
+                          Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
+                      <Setter Property="TextElement.Foreground"
+                              Value="{Binding SelectedForegroundBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ContentPresenter.Style>
+            </ContentPresenter>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Root" Property="Background"
+                      Value="{Binding RowHoverBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Root" Property="Background"
+                      Value="{Binding SelectedBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- =====================================================================
+       KxSelectBox：圆角下拉选择框（V2.10.9，继承 ComboBox）
+
+       模板结构：
+         · 输入框：Frame 圆角底 + AccentEdge 聚焦/悬停/展开描边层（触发器只切
+           Visibility，不依赖触发器 Setter 里的动态绑定）+ 内容与矢量箭头 +
+           覆盖整块的透明 ToggleButton；
+         · 下拉层：Popup（AllowsTransparency + Placement=Bottom）里直接放
+           KxShadowCard，独立投影层自动留白；Popup 偏移与下拉最小宽由控件代码
+           按 EffectiveShadowMargin / ActualWidth 补偿；
+         · 条目：KxSelectItem（由 GetContainerForItemOverride 生成）。
+       ===================================================================== -->
+  <Style TargetType="{x:Type views:KxSelectBox}">
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Foreground" Value="#1F2333"/>
+    <Setter Property="Background" Value="#FFFFFF"/>
+    <Setter Property="BorderBrush" Value="#DCE1EA"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="MaxDropDownHeight" Value="260"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type views:KxSelectBox}">
+          <Grid x:Name="Root" SnapsToDevicePixels="True">
+            <Border x:Name="Frame"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    SnapsToDevicePixels="True"/>
+            <Border x:Name="AccentEdge"
+                    Background="Transparent"
+                    BorderBrush="{TemplateBinding AccentBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False"
+                    SnapsToDevicePixels="True"/>
+
+            <Grid Margin="{TemplateBinding Padding}" IsHitTestVisible="False">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <ContentPresenter x:Name="ContentSite"
+                                Grid.Column="0"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                TextElement.Foreground="{TemplateBinding Foreground}"
+                                IsHitTestVisible="False"
+                                SnapsToDevicePixels="True"/>
+              <Path x:Name="Arrow"
+                    Grid.Column="1"
+                    Width="8" Height="4"
+                    Margin="8,0,0,0"
+                    Data="M 0,0 L 4,4 L 8,0 Z"
+                    Fill="{TemplateBinding ArrowBrush}"
+                    VerticalAlignment="Center"
+                    SnapsToDevicePixels="True"/>
+            </Grid>
+
+            <ToggleButton x:Name="ToggleButton"
+                          Focusable="False"
+                          ClickMode="Press"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border Background="Transparent"/>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+
+            <Popup x:Name="PART_Popup"
+                   AllowsTransparency="True"
+                   Placement="Bottom"
+                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                   Focusable="False"
+                   PopupAnimation="Fade">
+              <views:KxShadowCard x:Name="PART_Card"
+                                  Background="{TemplateBinding PanelBrush}"
+                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                  BorderThickness="1"
+                                  CornerRadius="{TemplateBinding CornerRadius}"
+                                  Padding="4"
+                                  Shadow="{TemplateBinding PopupShadow}"
+                                  Focusable="False"
+                                  SnapsToDevicePixels="True">
+                <ScrollViewer x:Name="PART_ScrollViewer"
+                              MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False">
+                  <ItemsPresenter/>
+                </ScrollViewer>
+              </views:KxShadowCard>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="AccentEdge" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="AccentEdge" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter TargetName="AccentEdge" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Root" Property="Opacity" Value="0.55"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

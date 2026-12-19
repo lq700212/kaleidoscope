@@ -60,8 +60,8 @@
 | 右键/下拉菜单 | `WinContextMenu`/`WinMenuItem`/`WinMenuItemSub`/`WinMenuSeparator` | |
 | 普通按钮（主/次/成功/警告/危险/成功） | Kx 族：`KxPrimaryButton`/`KxSecondaryButton`/`KxOkButton`/`KxWarnButton`/`KxDangerButton`/`KxSuccessButton`；Fresh 族：`FreshPrimaryButton`/`FreshButton`/`FreshDangerButton`/`FreshSuccessButton`；幽灵钮：`GhostButton`/`PrimaryGhostButton` | 两族并存选择：同宿主视觉语言统一选一族，勿混用 |
 | 输入框 | `KxTextBox`（Kx 族）或 `FreshInput`（Fresh 族）；**两者 Padding 模板都已接管**——宿主元素级 Padding 不再生效或垂直内缩会裁文本（AIris 实训：`Padding="h,v"` 的 v>0 裁掉 PART_ContentHost 文本行），**禁设非零垂直 Padding**，居中交给 VerticalContentAlignment | |
-| 密码框 / 数字框 / 日期 | `FreshPwdInput` 或 `KxPasswordBox` / `NumericUpDownLite` 控件 / `KxDatePicker` / `KxComboBox`（+`FreshComboItem`） | 表单行组合用 `FormField` 控件（标签列+必填星标+ToolTip 整行） |
-| 下拉选择 | `KxComboBox` / `FreshCombo` | **SelectedItem 绑字符串时 Items 请给字符串集合**（绑 ComboBoxItem 集合会让 SelectedItem 永远对不上显示空——AIris 实训同款错误） |
+| 密码框 / 数字框 / 日期 | `FreshPwdInput` 或 `KxPasswordBox` / `NumericUpDownLite` 控件 / `KxDatePicker` | 表单行组合用 `FormField` 控件（标签列+必填星标+ToolTip 整行） |
+| 下拉选择（圆角卡片 + 独立投影） | **`KxSelectBox`（控件，V2.10.9）**；样式族老件 `KxComboBox` / `FreshCombo` | 零主题键：配色走 DP（`AccentBrush` / `ArrowBrush` / `PanelBrush` / `RowHoverBrush` / `SelectedBrush` / `SelectedForegroundBrush` / `PopupShadow`），下拉层内建 `KxShadowCard`（独立投影 + 自动留白）、条目容器 `KxSelectItem` 自带圆角悬停/选中态；保留原生 ComboBox API。**SelectedItem 绑字符串时 Items 请给字符串集合**（绑 ComboBoxItem 集合会让 SelectedItem 永远对不上显示空——AIris 实训同款错误） |
 | 状态胶囊（OK/WARN/NG 徽标） | **形状两档**：圆角矩形档 `KxChip` + `KxChipText`（CornerRadius=7，多数宿主首选）；纯药丸档 `StatusChip` + `StatusChipText`（半圆端，HJVision 口径）——两档同 Tag 语义（Ok/Warn/Ng/Err/**Pri**），禁宿主手写 CornerRadius（AIris 曾 7 处手写 99"太尖锐"返工） | 语义色走 Dim 键板，深浅主题自动跟随 |
 | 状态灯圆点 / 提示框 | `KxStatusDot`（Tag 同上） / `KxInfoBox`（Tag=Ok/Warn/Ng/Pri） | |
 | 卡片 / KPI / 圆环 | `KxCard`（圆角+投影）/ `KpiCard`+`KpiLabel`+`KpiValue`+`KpiSub` / `KxRingBg`+`KxRingValue` / `KxIconBox` | 卡内放方角子元素（DataGrid/图片）在卡片 Border 上挂 `KxRoundedClip.ContentClip="True"` 自动裁内容（V2.10.8，半径=圆角−边框−内边距，自动跟随主题/Child）；单个元素手动裁才用 `KxRoundedClip.Radius` |
@@ -134,11 +134,12 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 | 圆角窗骨架样式 | `Themes/ChromeStyles.xaml` | `Fx.WinShadow` + `WinTitleBar`/`WinTitleText`/`WinTitleClose`/`WinSysBtn`/`WinSysClose` |
 | Fresh 族按钮/输入 | `Themes/FreshStyles.xaml` | `GhostButton`/`PrimaryGhostButton`/`FreshButton`/`FreshPrimaryButton`/`FreshDangerButton`/`FreshSuccessButton`/`FreshInput`/`FreshPwdInput`/`FreshCombo`/`FreshComboItem` |
 | Kx 族样式（主力） | `Themes/ShellStyles.xaml` | 按钮六档 / 状态两档 / 输入四件 / 开关 / 三系统钮 / Tab / 表格 / 菜单 / 勾选单选 / 表单标签 / KPI / 业务壳族（详见下节） |
-| 自绘控件默认样式 | `Themes/Generic.xaml` | `KxIconButton`/`KxToolGroup`/`KxNavButton`/`KxShadowCard`/`KxDonutChart`/`KxWaterRippleLayer`/`KxLiquidGlassBar` 等 |
+| 自绘控件默认样式 | `Themes/Generic.xaml` | `KxIconButton`/`KxToolGroup`/`KxNavButton`/`KxShadowCard`/`KxDonutChart`/`KxWaterRippleLayer`/`KxLiquidGlassBar`/`KxSelectBox`/`KxSelectItem` 等 |
 | 缺省键板 | `Themes/DefaultLight.xaml` / `DefaultDark.xaml` | 全键集缺省值（两板键集一致），新宿主零配置开箱 |
 | 交互控件族 | `Views/KxIconButton.cs`、`KxToolGroup.cs`、`KxNavButton.cs`、`KxDonutChart.cs`、`KxWaterRippleLayer.cs`、`KxLiquidGlassBar.cs` | 圆形图标按钮 / 玻璃工具组 / 导航胶囊 / 环形图 / 水波层 / 液态玻璃导航条 |
 | 日期时间 | `Views/KxDateTimePicker.cs`、`KxCalendarGrid.cs`、`KxClockDial.cs` | 日期 + 时钟一体选择框；日历网格与表盘可单独用 |
 | 胶囊 / 圆角裁剪 | `Views/KxCapsuleBorder.cs`、`Views/KxRoundedClip.cs` | 真半圆容器（禁 CornerRadius=99）/ `ContentClip` 挂 Border 自动裁子内容（推荐，V2.10.8）+ `Radius` 单元素手动裁剪 |
+| 下拉选择（V2.10.9） | `Views/KxSelectBox.cs`、`KxSelectItem.cs` | 圆角下拉框：输入框 + `KxShadowCard` 下拉卡片（独立投影 + 自动留白）+ 圆角条目容器；配色全走 DP、零主题键，保留原生 ComboBox API；自动 Popup 偏移补偿与最小下拉宽 |
 | 阴影卡片容器 | `Views/KxShadowCard.cs` | 圆角 + 独立投影层 + 自动阴影留白（Popup / 页面 / 弹窗共用，正文不被 Effect 位图化） |
 | 取像舞台 / 帧呈现 | `Views/KxImageStage.cs`、`Views/KxFrameSurface.cs` | 相机画面底 + 网格 + 扫描带（含喂帧）；高频帧呈现（WriteableBitmap 复用 + 丢帧背压） |
 | 表单控件 | `Views/FormField.cs`、`NumericUpDownLite.cs`、`PasswordInput.cs`、`EyeIconView.cs` | 表单行 / 数字微调 / 带眼睛密码框 / 矢量眼 |
@@ -206,6 +207,23 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 
 **`KxFrameSurface`（V2.4.6）**：WriteableBitmap 复用 + 源格式直拷 + 丢帧背压 + 合并调度，
 `PushFrame` 任意线程；适用 RTSP/USB 视频流。
+
+**`KxSelectBox` / `KxSelectItem`（V2.10.9，RFIDPostPro 反哺）**
+- 继承 `ComboBox` / `ComboBoxItem`：保留 `ItemsSource` / `SelectedItem` / `DisplayMemberPath` / `ItemTemplate`
+  等原生 API，非可编辑下拉；
+- `KxSelectBox`：输入框 = 圆角 Frame + 悬停/键盘聚焦/展开 `AccentBrush` 描边层 + `ContentPresenter`
+  （SelectionBoxItem 四件套）+ 矢量箭头 Path + 覆盖整块透明 ToggleButton；默认 `Height=34` /
+  `Padding=12,0` / `MaxDropDownHeight=260` / `Cursor=Hand` / `FocusVisualStyle=null`；
+- 下拉层 `Popup` 内放 `KxShadowCard`（独立投影 + 自动留白），代码按 `EffectiveShadowMargin` 补偿
+  `HorizontalOffset=-margin` / `VerticalOffset=4-margin`，并按 `ActualWidth` 设 `ScrollViewer.MinWidth`
+  （仅 `CardWidth=NaN` 自适应时）；配色 DP：`AccentBrush` / `ArrowBrush` / `PanelBrush` /
+  `PopupShadow` / `RowHoverBrush` / `SelectedBrush` / `SelectedForegroundBrush` / `CornerRadius`；
+- `KxSelectItem`：圆角 7 透明底，`IsHighlighted` → `RowHoverBrush`、`IsSelected` 在后 →
+  `SelectedBrush` + `SelectedForegroundBrush`；`PrepareContainerForItemOverride` 绑定前景色与三个 Brush；
+- **选中前景色坑位**：`ContentPresenter` 直接写 `TextElement.Foreground="{TemplateBinding Foreground}"`
+  时模板触发器优先级低于元素上的本地 TemplateBinding，选中项文字不会变色（实测变纯黑）；
+  改为内嵌本地 Style（默认绑 `TemplatedParent.Foreground`，`DataTrigger IsSelected=True` 切
+  `SelectedForegroundBrush`）。
 
 **`KxWpfFrost`（V2.6.0，IrisVision 反哺）**：`Blur` / `TryBlur` / `CreateBackdrop` / `TryCreateBackdrop` /
 `Upscale`，与 WinForms `KxFrost` 共用 `../Shared/KxFrostCore.cs`；`RenderTargetBitmap` 抓像素 → 内核 →

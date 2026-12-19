@@ -594,6 +594,72 @@
       "category": "布局"
     },
     {
+      "name": "KxSelectBox",
+      "base": "ComboBox",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxSelectBox.cs",
+      "line": 70,
+      "purpose": "圆角下拉选择框：库控件的零主题键版本，宿主传配色即可；原生 ComboBox API 全部保留",
+      "why": "",
+      "example": "",
+      "props": [
+        "AccentBrush",
+        "ArrowBrush",
+        "PanelBrush",
+        "PopupShadow",
+        "RowHoverBrush",
+        "SelectedBrush",
+        "SelectedForegroundBrush",
+        "CornerRadius"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "零主题键圆角下拉选择框（控件）：输入框 + KxShadowCard 下拉卡片（独立投影 + 自动留白）+ 圆角条目容器 KxSelectItem；配色全走依赖属性，保留原生 ComboBox API。",
+      "aliases": [
+        "圆角下拉",
+        "圆角下拉框",
+        "下拉选择",
+        "下拉框",
+        "组合框",
+        "select",
+        "combobox",
+        "零主题键下拉",
+        "展开卡片"
+      ],
+      "not_for": "可编辑输入下拉（本控件非可编辑）；选日期/时分用 KxDateTimePicker",
+      "category": "输入"
+    },
+    {
+      "name": "KxSelectItem",
+      "base": "ComboBoxItem",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxSelectItem.cs",
+      "line": 28,
+      "purpose": "下拉选择框的条目容器：圆角悬停/选中底色 + 前景色随选中态切换",
+      "why": "",
+      "example": "",
+      "props": [
+        "RowHoverBrush",
+        "SelectedBrush",
+        "SelectedForegroundBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "KxSelectBox 的默认条目容器：透明底圆角 7，悬停按 RowHoverBrush、选中按 SelectedBrush + SelectedForegroundBrush，三个配色由宿主下拉控件自动绑定。",
+      "aliases": [
+        "下拉条目",
+        "下拉选项",
+        "选项容器",
+        "圆角条目",
+        "select item",
+        "选中项"
+      ],
+      "not_for": "一般不需要在 XAML 手写（给 KxSelectBox 设 ItemsSource 后自动生成）",
+      "category": "输入"
+    },
+    {
       "name": "KxSettingsButton",
       "base": "KxIconButton",
       "kind": "class",
@@ -933,10 +999,16 @@
       "props": [],
       "events": [],
       "namespace": "Kaleidoscope.UI.WinForms",
-      "intent": "背景提供者的查找助手（V1.14.5）",
-      "aliases": [],
-      "not_for": "",
-      "category": ""
+      "intent": "WinForms 自绘控件沿父链找 IKxBackdropProvider 重画真实父级背景，避免纯色铺底在渐变/图片上露出色块。",
+      "aliases": [
+        "父级背景",
+        "背景提供器",
+        "自绘铺底",
+        "backdrop",
+        "渐变背景绘制"
+      ],
+      "not_for": "WPF 控件（WPF 用 KxShadowCard / 渐变画刷）",
+      "category": "WinForms 服务"
     },
     {
       "name": "KxCalendarGrid",
@@ -2712,7 +2784,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.10.8",
+  "version": "2.10.9",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3308,6 +3380,72 @@
       "category": "布局"
     },
     {
+      "name": "KxSelectBox",
+      "base": "ComboBox",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxSelectBox.cs",
+      "line": 70,
+      "purpose": "圆角下拉选择框：库控件的零主题键版本，宿主传配色即可；原生 ComboBox API 全部保留",
+      "why": "",
+      "example": "",
+      "props": [
+        "AccentBrush",
+        "ArrowBrush",
+        "PanelBrush",
+        "PopupShadow",
+        "RowHoverBrush",
+        "SelectedBrush",
+        "SelectedForegroundBrush",
+        "CornerRadius"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "零主题键圆角下拉选择框（控件）：输入框 + KxShadowCard 下拉卡片（独立投影 + 自动留白）+ 圆角条目容器 KxSelectItem；配色全走依赖属性，保留原生 ComboBox API。",
+      "aliases": [
+        "圆角下拉",
+        "圆角下拉框",
+        "下拉选择",
+        "下拉框",
+        "组合框",
+        "select",
+        "combobox",
+        "零主题键下拉",
+        "展开卡片"
+      ],
+      "not_for": "可编辑输入下拉（本控件非可编辑）；选日期/时分用 KxDateTimePicker",
+      "category": "输入"
+    },
+    {
+      "name": "KxSelectItem",
+      "base": "ComboBoxItem",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxSelectItem.cs",
+      "line": 28,
+      "purpose": "下拉选择框的条目容器：圆角悬停/选中底色 + 前景色随选中态切换",
+      "why": "",
+      "example": "",
+      "props": [
+        "RowHoverBrush",
+        "SelectedBrush",
+        "SelectedForegroundBrush"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "KxSelectBox 的默认条目容器：透明底圆角 7，悬停按 RowHoverBrush、选中按 SelectedBrush + SelectedForegroundBrush，三个配色由宿主下拉控件自动绑定。",
+      "aliases": [
+        "下拉条目",
+        "下拉选项",
+        "选项容器",
+        "圆角条目",
+        "select item",
+        "选中项"
+      ],
+      "not_for": "一般不需要在 XAML 手写（给 KxSelectBox 设 ItemsSource 后自动生成）",
+      "category": "输入"
+    },
+    {
       "name": "KxSettingsButton",
       "base": "KxIconButton",
       "kind": "class",
@@ -3647,10 +3785,16 @@
       "props": [],
       "events": [],
       "namespace": "Kaleidoscope.UI.WinForms",
-      "intent": "背景提供者的查找助手（V1.14.5）",
-      "aliases": [],
-      "not_for": "",
-      "category": ""
+      "intent": "WinForms 自绘控件沿父链找 IKxBackdropProvider 重画真实父级背景，避免纯色铺底在渐变/图片上露出色块。",
+      "aliases": [
+        "父级背景",
+        "背景提供器",
+        "自绘铺底",
+        "backdrop",
+        "渐变背景绘制"
+      ],
+      "not_for": "WPF 控件（WPF 用 KxShadowCard / 渐变画刷）",
+      "category": "WinForms 服务"
     },
     {
       "name": "KxCalendarGrid",

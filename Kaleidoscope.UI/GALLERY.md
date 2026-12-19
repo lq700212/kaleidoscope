@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 库版本 | WPF **2.10.8** / WinForms **1.13.2** |
+| 库版本 | WPF **2.10.9** / WinForms **1.13.2** |
 | 键板 | `Themes/DefaultLight.xaml`（宿主可同名覆盖换品牌色） |
 | 重新生成 | `dotnet build Kaleidoscope.UI/tools/KxGallery/KxGallery.csproj` → 跑 exe 输出到 `docs/gallery/` |
 | 图里的控件名 | 都是**样式键**（`Style="{StaticResource 键}"`）或**控件类**（`<ui:类名>`） |
@@ -31,6 +31,7 @@
 | [11. 日期时间](#11-日期时间) | 一体选择器 / 日历 / 表盘 |
 | [12. 取像舞台](#12-取像舞台) | 相机画面底 + 网格 + 扫描带 |
 | [13. 胶囊容器](#13-胶囊容器) | 任意宽度真半圆 |
+| [14. 圆角下拉](#14-圆角下拉) | 圆角下拉框（输入框 + 展开卡片结构 + 条目普通/选中态） |
 | [WinForms 侧](#winforms-侧) | 胶囊按钮 / 圆角输入 / 分组卡片 |
 | [没上图的件](#没上图的件为什么) | 需要真实交互或动画的控件 |
 
@@ -223,6 +224,19 @@
 | `KxCapsuleBorder`（控件类） | 替代 `<Border>`，构造即绑 `ActualHeight/2`，任意宽度都是**真半圆**。竖向窄条（滚动条 Thumb 等）用 `Axis="Width"`（图下方竖条） |
 
 > **禁写 `CornerRadius="99"`**：WPF 把横/纵半径分别钳到宽/高的一半，宽按钮会画成椭圆急收弧——HJVision / AIris / Sinan 三家宿主先后踩过。
+
+---
+
+## 14. 圆角下拉
+
+![圆角下拉](docs/gallery/14-select.png)
+
+| 位置 | 件 | 说明 |
+| --- | --- | --- |
+| 左 | `KxSelectBox`（控件类，V2.10.9） | 圆角下拉输入框：圆角框 + 矢量箭头 + 选中值文本，悬停/键盘聚焦/展开叠 `AccentBrush` 描边。配色全走 DP（零主题键），默认 `Height=34` / `Padding=12,0` / `MaxDropDownHeight=260` |
+| 右 | `KxShadowCard` + `KxSelectItem`（下拉卡片结构） | 下拉层 = Popup 内 `KxShadowCard`（独立投影 + 自动留白）；条目 `KxSelectItem` 圆角 7：普通 / 选中（`SelectedBrush` + `SelectedForegroundBrush`），悬停态用 `RowHoverBrush`。图为静态展开示意，真实展开由 Popup 呈现并由控件自动补偿阴影留白偏移 |
+
+> 先查库：新增下拉框直接用 `KxSelectBox`，**不要手写 ComboBox 模板**。条目容器由 `GetContainerForItemOverride` 自动生成，无需在 XAML 里写 `KxSelectItem`。
 
 ---
 
