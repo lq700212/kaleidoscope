@@ -176,14 +176,13 @@
     <Compile Include="Services\MarkContentHub.cs" />
     <Compile Include="Services\ICodeReader.cs" />
     <Compile Include="Services\KeyenceScannerReader.cs" />
-    <!-- 授权体系（V0.9.56 自 HuaJiVision.Core.Security 下沉：ECDsa 激活门禁，见各文件头注释） -->
+    <!-- 授权体系（V0.9.56 下沉；v0.0.63 起全部判定下沉 KxSecurityNative.dll，这里只剩薄封装） -->
+    <Compile Include="Security\KxNative.cs" />
     <Compile Include="Security\LicenseCodec.cs" />
     <Compile Include="Security\LicenseGate.cs" />
     <Compile Include="Security\LicenseBridges.cs" />
-    <Compile Include="Security\LicenseStateIni.cs" />
-    <!-- 签发核心（V2.6.0）：厂商内部签发工具用——设备码→payload→ECDsa 签名→激活码，
-         私钥文件默认 DPAPI(CurrentUser) 保护；布局与 LicenseCodec 单一事实源，见文件头注释 -->
-    <Compile Include="Security\LicenseIssuerCore.cs" />
+    <!-- LicenseIssuerCore.cs / LicenseCodec.Full.cs 只供 tools\LicenseIssuer 与 IntegritySigner 源码链接，
+         绝不再编进主库（发布包不得出现签发逻辑）；LicenseStateIni.cs 已删（状态文件读写进 native）。 -->
     <!-- 业务流编排（Flowing，V1.9.0）：宿主业务流调度器下沉——多组常驻轮询线程统一管理
          （专属命名线程/防重入/独占资源冲突 fail-fast/异常隔离节流/健康报告），见文件头注释 -->
     <Compile Include="Flowing\FlowGroupRunner.cs" />

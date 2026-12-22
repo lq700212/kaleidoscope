@@ -48,8 +48,8 @@
     <!-- 与库共用同一份编解码 / 签发核心（单一事实源）：
          这里用源码链接而非引用 Kaleidoscope.dll，好处是工具零 DLL 依赖、单 exe 可分发；
          payload 布局/Base32/签名与主程序验签端永远同源，改布局只改库一处。 -->
-    <Compile Include="..\..\Kaleidoscope\Security\LicenseCodec.cs">
-      <Link>Shared\LicenseCodec.cs</Link>
+    <Compile Include="..\..\Kaleidoscope\Security\LicenseCodec.Full.cs">
+      <Link>Shared\LicenseCodec.Full.cs</Link>
     </Compile>
     <Compile Include="..\..\Kaleidoscope\Security\LicenseIssuerCore.cs">
       <Link>Shared\LicenseIssuerCore.cs</Link>

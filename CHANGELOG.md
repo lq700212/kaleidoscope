@@ -1,5 +1,44 @@
 # 版本改动记录
 
+## V2.10.10（2026-12-22）授权核下沉原生 DLL：`Kaleidoscope.Security` 改 P/Invoke 薄封装
+
+> 背景：原 `LicenseGate` / `LicenseCodec` 的验签/指纹/状态机/水位全在托管 IL 里，反编译可读、
+> 改一条 `IsProductionAllowed` 返回 true 即可绕授权。按 RFIDPostPro 加固方案（D3=A，主仓库落地）
+> 把授权核搬到纯 native `KxSecurityNative.dll`（C++ x64，/MT，.def 序号 NONAME 导出）。
+
+### 改动范围
+
+- **`Kaleidoscope/Security/KxNative.cs`**（新增）：以 `LoadLibraryEx`（exe 同目录绝对路径）加载
+  `KxSecurityNative.dll`，按 `.def` 序号 1..15 `GetProcAddress` 取委托并手动封送字符串/缓冲区；
+  加载失败从严返回失败（不报异常放行）。
+- **`Kaleidoscope/Security/LicenseGate.cs`**：改为薄封装（保留原 public API：状态属性、
+  `HostProductId`/`StateIniPathOverride`/`RegRootOverride`/`BuiltOnOverride`、`Warmup`/`TryGetFingerprint`/
+  `GetCpuSerialNumber`/`NewChallenge`/`CurrentChallenge`/`Refresh`/`IsProductionAllowed`/`StateText`/`TryActivate`/
+  `ClearActivation`、Debug `DevTrialDays`/`EnvKeyDebugLicenseOff`），全部判定转发 native；
+  新增 `CheckFeature(int featureId)` 多点校验入口（native 写 16 字节 HMAC 令牌）。
+  Debug 开发自动授权兜底保留在 `#if DEBUG`（Release 编译期剥除）。
+- **`Kaleidoscope/Security/KxNative.cs` + `LicenseCodec.cs`**：`LicenseCodec` 只保留产品常量与
+  `GetDeviceCodePrefix`/`GetProductName`/`BuildDeviceCode` 转发（native 计算校验位）；Base32/payload/验签
+  的托管实现移出主库，原完整源码重命名 `LicenseCodec.Full.cs`（仅 `Tools/LicenseIssuer` 与
+  `tools/IntegritySigner` 源码链接）。
+- **删除 `Kaleidoscope/Security/LicenseStateIni.cs`**：状态文件读写已在 native 内实现（同六条 ini 语义）。
+- **`Kaleidoscope/Security/LicenseBridges.cs`**：移除公开 mock 放行开关 `IsMockLicensedProvider`/`IsMockLicensed`；
+  仅保留 SQLite 水位桥签名（旧接口保留，native 核不消费；RFIDPostPro 未接入）。
+- **`Kaleidoscope/Kaleidoscope.csproj` / `Kaleidoscope.Security/Kaleidoscope.Security.csproj`**：
+  不再编译 `LicenseStateIni.cs`、`LicenseIssuerCore.cs`；`LicenseIssuerCore.cs` 只在签发工具链接（私钥不进主库）；
+  `Kaleidoscope.Security.csproj` 同步移除这两项并加入 `KxNative.cs`。
+- **`Tools/LicenseIssuer/LicenseIssuer.csproj`**：`LicenseCodec` 链接改为 `LicenseCodec.Full.cs`（签发打包不受影响）。
+- **升级注意（破坏性）**：新版 `Kaleidoscope.dll` 需要同目录部署 x64 `KxSecurityNative.dll`；其他宿主
+  （IrisVision 等）升级到 V2.10.10 时必须同步带 native DLL，否则 `LicenseGate` 加载失败按未激活锁定。
+  本次只对 RFIDPostPro 做了发布链与实测验证（D3=A）。
+- **验证**：RFIDPostPro `tests/LicenseNativeTests` 35 断言全过（指纹与旧 WMI 实现逐字节一致、挑战/设备码一致、
+  五态状态机+回拨、激活全链路、产品隔离/防重放/过期）；`tests/RFIDPostPro.Tests` 244 通过 / 0 失败（混淆后同）；
+  `Kaleidoscope.Security` 工程与 `LicenseIssuer` 工程可编译。
+
+### 版本
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.10.9 → 2.10.10`。
+
 ## V2.10.9（2026-12-19）WPF 新增 `KxSelectBox` / `KxSelectItem`：零主题键圆角下拉选择框
 
 > 来源：RFIDPostPro 0.0.54 逐一目检全部 WPF 下拉框，展开态存在圆角发毛/外侧灰边

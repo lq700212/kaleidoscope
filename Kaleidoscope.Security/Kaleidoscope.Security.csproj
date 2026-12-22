@@ -3,12 +3,12 @@
   <!-- =========================================================================
     Kaleidoscope.Security：授权层（ECDsa 授权门禁 + 编解码 + 状态）V1.0.0 首建
 
-    【干什么】本工程只装 Security 命名空间：
-      · LicenseCodec——产品身份/设备码/payload 布局/Base32/验签（唯一事实源）；
-      · LicenseGate——门禁状态机（激活状态判定、水位、防回拨）；
-      · LicenseStateIni——授权状态文件读写；
-      · LicenseBridges——宿主桥接（日志出口等）；
-      · LicenseIssuerCore——签发核心（**签发工具链接此文件，主程序不引**）。
+    【干什么】本工程只装 Security 命名空间（v2.10.10 起授权核已下沉 native KxSecurityNative.dll）：
+      · KxNative——native 加载与序号导出薄封装；
+      · LicenseCodec——产品常量/设备码拼装转发；
+      · LicenseGate——授权状态机薄封装（逻辑在 native）；
+      · LicenseBridges——SQLite 水位桥签名（native 核不消费）。
+      · LicenseIssuerCore / LicenseCodec.Full.cs 不再编进本工程（只供签发工具源码链接）。
 
     【为什么独立成层（拆库缘由 2026-12-04）】
       授权是**所有宿主都要的最小公共依赖**：IrisVision 只用授权 + 报表存储，
@@ -73,10 +73,9 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Kaleidoscope\Security\KxNative.cs"><Link>Security\KxNative.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\LicenseCodec.cs"><Link>Security\LicenseCodec.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\LicenseGate.cs"><Link>Security\LicenseGate.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\LicenseBridges.cs"><Link>Security\LicenseBridges.cs</Link></Compile>
-    <Compile Include="..\Kaleidoscope\Security\LicenseStateIni.cs"><Link>Security\LicenseStateIni.cs</Link></Compile>
-    <Compile Include="..\Kaleidoscope\Security\LicenseIssuerCore.cs"><Link>Security\LicenseIssuerCore.cs</Link></Compile>
   </ItemGroup>
 </Project>

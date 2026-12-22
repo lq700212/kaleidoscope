@@ -1,0 +1,365 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace Kaleidoscope.Security
+{
+    /// <summary>
+    /// KxSecurityNative.dll 的唯一托管入口（薄封装：只做加载、参数封送、缓冲区回收）。
+    ///
+    /// 【为什么自己 LoadLibraryEx + 序号 GetProcAddress，而不是 [DllImport]】
+    ///   1. 防 DLL 劫持：只从 exe 同目录按绝对路径加载（LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|DEFAULT_DIRS），
+    ///      不给当前目录/环境变量 PATH 抢先命中的机会；
+    ///   2. 导出表用 .def 序号 + NONAME（不暴露语义名），这里也按序号取指针；
+    ///   3. 不把原生函数签名写成 DllImport 特性，减少托管元数据里可直接读到的线索。
+    ///
+    /// 【失败语义】DLL 缺失/导出不全/加载抛异常 → IsLoaded=false，LoadError 带原因；
+    /// 所有业务方法返回错误码或空结果，LicenseGate 按"从严拒绝"处理，绝不异常放行。
+    /// </summary>
+    internal static class KxNative
+    {
+        internal const int Ok = 0;
+        internal const int ErrInvalidArg = -1;
+        internal const int ErrNotActivated = -2;
+        internal const int ErrInvalidCode = -3;
+        internal const int ErrFpMismatch = -4;
+        internal const int ErrExpired = -5;
+        internal const int ErrIntegrity = -6;
+        internal const int ErrInternal = -7;
+
+        internal static bool IsLoaded { get; private set; }
+        internal static string LoadError { get; private set; }
+
+        // ---- kernel32 ----
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetProcAddress", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)]
+        private static extern IntPtr GetProcAddressOrdinal(IntPtr hModule, IntPtr ordinal);
+
+        // ---- 原生导出委托（全部手动封送指针：输出缓冲由调用方分配/释放） ----
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int InitFn(IntPtr iniPath, IntPtr regRoot, ushort productId, IntPtr builtOn);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int VoidFn();
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetStateFn(out int state, out int trialDays, IntPtr reason, int reasonCap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetTrialExpiryFn(IntPtr buf, int cap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetFingerprintFn(IntPtr fp8, int cap, IntPtr err, int errCap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetCpuSerialFn(IntPtr buf, int cap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int NewChallengeFn(IntPtr buf, int cap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int BuildDeviceCodeFn(ushort productId, IntPtr fp8, IntPtr ch8, IntPtr outBuf, int cap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetPrefixFn(ushort productId, IntPtr outBuf, int cap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int GetProductNameFn(ushort productId, IntPtr outBuf, int cap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int TryActivateFn(IntPtr code, IntPtr challenge, IntPtr err, int errCap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int CheckFeatureFn(int featureId, ulong nonce, byte[] outToken, int tokenCap);
+
+        private static InitFn         _init;
+        private static VoidFn         _refresh;
+        private static GetStateFn     _getState;
+        private static GetTrialExpiryFn _getTrialExpiry;
+        private static GetFingerprintFn _getFingerprint;
+        private static GetCpuSerialFn _getCpuSerial;
+        private static NewChallengeFn _newChallenge;
+        private static BuildDeviceCodeFn _buildDeviceCode;
+        private static GetPrefixFn    _getPrefix;
+        private static GetProductNameFn _getProductName;
+        private static TryActivateFn  _tryActivate;
+        private static VoidFn         _clearActivation;
+        private static VoidFn         _isAllowed;
+        private static CheckFeatureFn _checkFeature;
+        private static VoidFn         _selfCheck;
+
+        static KxNative()
+        {
+            IsLoaded = false;
+            try
+            {
+                string dir = AppDomain.CurrentDomain.BaseDirectory ?? "";
+                string path = Path.Combine(dir, "KxSecurityNative.dll");
+                // LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR(0x100) | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS(0x1000)
+                IntPtr module = LoadLibraryExW(path, IntPtr.Zero, 0x1100);
+                if (module == IntPtr.Zero)
+                {
+                    LoadError = "无法加载授权组件 KxSecurityNative.dll（" + path + "）";
+                    return;
+                }
+                _init = Resolve<InitFn>(module, 1);
+                _refresh = Resolve<VoidFn>(module, 2);
+                _getState = Resolve<GetStateFn>(module, 3);
+                _getTrialExpiry = Resolve<GetTrialExpiryFn>(module, 4);
+                _getFingerprint = Resolve<GetFingerprintFn>(module, 5);
+                _getCpuSerial = Resolve<GetCpuSerialFn>(module, 6);
+                _newChallenge = Resolve<NewChallengeFn>(module, 7);
+                _buildDeviceCode = Resolve<BuildDeviceCodeFn>(module, 8);
+                _getPrefix = Resolve<GetPrefixFn>(module, 9);
+                _getProductName = Resolve<GetProductNameFn>(module, 10);
+                _tryActivate = Resolve<TryActivateFn>(module, 11);
+                _clearActivation = Resolve<VoidFn>(module, 12);
+                _isAllowed = Resolve<VoidFn>(module, 13);
+                _checkFeature = Resolve<CheckFeatureFn>(module, 14);
+                _selfCheck = Resolve<VoidFn>(module, 15);
+                if (_init == null || _refresh == null || _getState == null || _getTrialExpiry == null ||
+                    _getFingerprint == null || _getCpuSerial == null || _newChallenge == null ||
+                    _buildDeviceCode == null || _getPrefix == null || _getProductName == null ||
+                    _tryActivate == null || _clearActivation == null || _isAllowed == null ||
+                    _checkFeature == null || _selfCheck == null)
+                {
+                    LoadError = "授权组件导出表不完整";
+                    return;
+                }
+                IsLoaded = true;
+                LoadError = null;
+            }
+            catch (Exception ex)
+            {
+                LoadError = "无法加载授权组件：" + ex.Message;
+            }
+        }
+
+        private static T Resolve<T>(IntPtr module, int ordinal) where T : class
+        {
+            try
+            {
+                IntPtr p = GetProcAddressOrdinal(module, new IntPtr(ordinal));
+                if (p == IntPtr.Zero) return null;
+                return (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        // ---- 封送辅助 ----
+        private static IntPtr StrW(string s)
+        {
+            return s == null ? IntPtr.Zero : Marshal.StringToHGlobalUni(s);
+        }
+
+        private static IntPtr StrA(string s)
+        {
+            return s == null ? IntPtr.Zero : Marshal.StringToHGlobalAnsi(s);
+        }
+
+        private static IntPtr Buf(int chars)
+        {
+            return Marshal.AllocHGlobal(chars * 2);
+        }
+
+        private static string ReadW(IntPtr p)
+        {
+            if (p == IntPtr.Zero) return "";
+            try { return Marshal.PtrToStringUni(p) ?? ""; } catch { return ""; }
+        }
+
+        private static string ReadA(IntPtr p)
+        {
+            if (p == IntPtr.Zero) return "";
+            try { return Marshal.PtrToStringAnsi(p) ?? ""; } catch { return ""; }
+        }
+
+        // ---- 高层调用（字符串封送 + 缓冲释放由这里统一负责） ----
+
+        internal static int Init(string iniPath, string regRoot, ushort productId, string builtOn)
+        {
+            if (!IsLoaded) return ErrInternal;
+            IntPtr p1 = StrW(iniPath), p2 = StrW(regRoot), p4 = StrW(builtOn);
+            try { return _init(p1, p2, productId, p4); }
+            catch (Exception) { return ErrInternal; }
+            finally { if (p1 != IntPtr.Zero) Marshal.FreeHGlobal(p1); if (p2 != IntPtr.Zero) Marshal.FreeHGlobal(p2); if (p4 != IntPtr.Zero) Marshal.FreeHGlobal(p4); }
+        }
+
+        internal static int Refresh()
+        {
+            if (!IsLoaded) return ErrInternal;
+            try { return _refresh(); } catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int GetState(out int state, out int trialDays, out string reason)
+        {
+            state = 0; trialDays = 0; reason = "";
+            if (!IsLoaded) return ErrInternal;
+            IntPtr buf = Buf(1024);
+            try
+            {
+                int rc = _getState(out state, out trialDays, buf, 1024);
+                reason = ReadW(buf);
+                return rc;
+            }
+            catch (Exception) { return ErrInternal; }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        internal static string GetTrialExpiry()
+        {
+            if (!IsLoaded) return "";
+            IntPtr buf = Buf(32);
+            try
+            {
+                int rc = _getTrialExpiry(buf, 32);
+                return rc == Ok ? ReadW(buf) : "";
+            }
+            catch (Exception) { return ""; }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        internal static int GetFingerprint(out string fp8, out string error)
+        {
+            fp8 = ""; error = "";
+            if (!IsLoaded) return ErrInternal;
+            IntPtr pFp = Marshal.AllocHGlobal(128);
+            IntPtr pErr = Buf(1024);
+            try
+            {
+                int rc = _getFingerprint(pFp, 128, pErr, 1024);
+                fp8 = ReadA(pFp);
+                error = ReadW(pErr);
+                return rc;
+            }
+            catch (Exception) { return ErrInternal; }
+            finally { Marshal.FreeHGlobal(pFp); Marshal.FreeHGlobal(pErr); }
+        }
+
+        internal static int GetCpuSerial(out string cpu)
+        {
+            cpu = "";
+            if (!IsLoaded) return ErrInternal;
+            IntPtr buf = Buf(256);
+            try
+            {
+                int rc = _getCpuSerial(buf, 256);
+                cpu = ReadW(buf);
+                return rc;
+            }
+            catch (Exception) { return ErrInternal; }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        internal static int NewChallenge(out string challenge)
+        {
+            challenge = "";
+            if (!IsLoaded) return ErrInternal;
+            IntPtr buf = Marshal.AllocHGlobal(64);
+            try
+            {
+                int rc = _newChallenge(buf, 64);
+                challenge = ReadA(buf);
+                return rc;
+            }
+            catch (Exception) { return ErrInternal; }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        internal static int BuildDeviceCode(ushort productId, string fp8, string ch8, out string code)
+        {
+            code = "";
+            if (!IsLoaded) return ErrInternal;
+            IntPtr a = StrA(fp8 ?? ""), b = StrA(ch8 ?? ""), outBuf = Marshal.AllocHGlobal(128);
+            try
+            {
+                int rc = _buildDeviceCode(productId, a, b, outBuf, 128);
+                code = ReadA(outBuf);
+                return rc;
+            }
+            catch (Exception) { return ErrInternal; }
+            finally
+            {
+                if (a != IntPtr.Zero) Marshal.FreeHGlobal(a);
+                if (b != IntPtr.Zero) Marshal.FreeHGlobal(b);
+                Marshal.FreeHGlobal(outBuf);
+            }
+        }
+
+        internal static string GetDeviceCodePrefix(ushort productId)
+        {
+            if (!IsLoaded) return null;
+            IntPtr buf = Marshal.AllocHGlobal(32);
+            try
+            {
+                int rc = _getPrefix(productId, buf, 32);
+                return rc == Ok ? ReadA(buf) : null;
+            }
+            catch (Exception) { return null; }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        internal static string GetProductName(ushort productId)
+        {
+            if (!IsLoaded) return null;
+            IntPtr buf = Buf(128);
+            try
+            {
+                int rc = _getProductName(productId, buf, 128);
+                return rc == Ok ? ReadW(buf) : null;
+            }
+            catch (Exception) { return null; }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        internal static int TryActivate(string code, string challenge, out string error)
+        {
+            error = "";
+            if (!IsLoaded) return ErrInternal;
+            IntPtr a = StrA(code ?? ""), b = StrA(challenge ?? ""), pErr = Buf(1024);
+            try
+            {
+                int rc = _tryActivate(a, b, pErr, 1024);
+                error = ReadW(pErr);
+                return rc;
+            }
+            catch (Exception) { return ErrInternal; }
+            finally
+            {
+                if (a != IntPtr.Zero) Marshal.FreeHGlobal(a);
+                if (b != IntPtr.Zero) Marshal.FreeHGlobal(b);
+                Marshal.FreeHGlobal(pErr);
+            }
+        }
+
+        internal static int ClearActivation()
+        {
+            if (!IsLoaded) return ErrInternal;
+            try { return _clearActivation(); } catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int IsAllowed()
+        {
+            if (!IsLoaded) return 0;
+            try { return _isAllowed(); } catch (Exception) { return 0; }
+        }
+
+        internal static int CheckFeature(int featureId, ulong nonce, byte[] token)
+        {
+            if (!IsLoaded) return ErrInternal;
+            try { return _checkFeature(featureId, nonce, token, token == null ? 0 : token.Length); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int SelfCheck()
+        {
+            if (!IsLoaded) return ErrInternal;
+            try { return _selfCheck(); } catch (Exception) { return ErrInternal; }
+        }
+    }
+}
