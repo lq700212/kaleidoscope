@@ -428,7 +428,7 @@
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊。",
+      "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊（所有子项 IsActive=false 时自动收起胶囊）。",
       "aliases": [
         "玻璃导航条",
         "底部导航",
@@ -2784,7 +2784,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.10.9",
+  "version": "2.11.2",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3214,7 +3214,7 @@
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊。",
+      "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊（所有子项 IsActive=false 时自动收起胶囊）。",
       "aliases": [
         "玻璃导航条",
         "底部导航",

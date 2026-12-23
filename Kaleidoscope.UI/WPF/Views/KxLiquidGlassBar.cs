@@ -204,10 +204,16 @@ public class KxLiquidGlassBar : Panel
     /// </summary>
     private static event Action<UIElement>? ActiveElementChanged;
 
-    /// <summary>选中标记变更：只关心变成 true 的那一下，交给所属导航条合并处理。</summary>
+    /// <summary>
+    /// 选中标记变更：true / false 都要通知。
+    /// 【为什么 false 也要通知】导航条可能有"无选中项"的页面（例如宿主切到不在顶栏导航里的
+    /// 设置页）：此时所有子项的 IsActive 都变成 false，胶囊必须收起来。如果只通知 true，
+    /// 最后一次 false 会被漏掉，胶囊就停在旧 tab 上不消失。多次变更由 OnAnyActiveElementChanged
+    /// 合并到下一次渲染前统一扫描。
+    /// </summary>
     private static void OnIsActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is true && d is UIElement element)
+        if (e.NewValue is bool && d is UIElement element)
             ActiveElementChanged?.Invoke(element);
     }
 

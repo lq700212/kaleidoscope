@@ -69,11 +69,23 @@ try {
     $h3 = (Get-FileHash $def -Algorithm SHA256).Hash
     $digest = "$variant|$h1|$h2|$h3"
 
+    # 增量判定必须同时核对「产物内容」，不能只信 stamp：
+    # 宿主常把 Debug/Release 两档输出到同一个 -OutDir（如 00_ExeBuild），后一档构建会把
+    # 前一档的 DLL 覆盖成同名文件。只比源指纹会误判「已是最新」而跳过，留下与当前配置
+    # 不符的旧档产物（Debug 跑 guard/Release 跑 Debug 版），且不易察觉。
+    # stamp 因此记两行：第 1 行源指纹，第 2 行 out=<产物 SHA256>；任一不符即重编。
     if (-not $Force -and (Test-Path $outDll) -and (Test-Path $stampFile)) {
-        $old = (Get-Content $stampFile -Raw -Encoding ASCII).Trim()
-        if ($old -eq $digest) {
-            Write-Host "[build-native] 产物已是最新，跳过：$outDll"
-            exit 0
+        $stampLines = @(Get-Content $stampFile -Encoding ASCII -ErrorAction SilentlyContinue)
+        $oldDigest = if ($stampLines.Count -ge 1) { $stampLines[0].Trim() } else { '' }
+        $oldOut = if ($stampLines.Count -ge 2 -and $stampLines[1].Trim().StartsWith('out=')) {
+            $stampLines[1].Trim().Substring(4)
+        } else { '' }
+        if ($oldDigest -eq $digest -and $oldOut) {
+            $nowHash = (Get-FileHash $outDll -Algorithm SHA256).Hash
+            if ($nowHash -eq $oldOut) {
+                Write-Host "[build-native] 产物已是最新，跳过：$outDll"
+                exit 0
+            }
         }
     }
 
@@ -110,7 +122,9 @@ try {
         throw "[build-native] 编译失败（退出码 $exit），日志：$logFile"
     }
 
-    $digest | Out-File -FilePath $stampFile -Encoding ASCII
+    # stamp 两行：第 1 行源指纹，第 2 行 out=<产物 SHA256>（与上面的增量判定配套，缺一不可）
+    $outHash = (Get-FileHash $outDll -Algorithm SHA256).Hash
+    @($digest, ('out=' + $outHash)) | Out-File -FilePath $stampFile -Encoding ASCII
     Write-Host ("[build-native] 已输出 {0}（{1}）" -f $outDll, $variant)
 }
 finally {

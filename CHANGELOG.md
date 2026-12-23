@@ -1,5 +1,62 @@
 # 版本改动记录
 
+## V2.11.2（2026-12-23）修复 KxLiquidGlassBar 在「所有子项都取消选中」时胶囊残留
+
+### 修复
+
+- **`Kaleidoscope.UI/WPF/Views/KxLiquidGlassBar.cs`**：`OnIsActiveChanged` 原先只在 `IsActive` 变为 `true` 时
+  发 `ActiveElementChanged`，全部子项都变成 `false` 时不发信号，导航条不会重新扫描，选中胶囊停在上一个 tab。
+  宿主切到「不在顶栏导航里的页面」（工位映射 / 通用配置 / 调试助手等）时所有 tab 都变成 `false`，必然复现。
+  改为 true / false 都发信号（`e.NewValue is bool`），由 `OnAnyActiveElementChanged` 合并到下一次渲染前
+  `UpdateActiveTarget` 统一扫描；无激活项时目标宽 0，胶囊立即收起，再切回任意 tab 会重新吸附到新项。
+
+### 验证
+
+- 最小复现工程（WPF 窗口 + KxLiquidGlassBar，Sel=rec → Sel=none）：修复前 `pillW=72.74` 残留；修复后
+  `pillW=0 / active=null`，再切回正常吸附。
+- 宿主 RFIDPostPro 混淆发布包实机复测通过（顶栏胶囊清零 / 切回归位）。
+
+### 版本
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.11.1 → 2.11.2`。
+
+## V2.11.1（2026-12-23）宿主加固入口通用化：`Tools/obfuscate-host.ps1` + 两处可靠性修复 + 改名不可读
+
+### 新增
+
+- **`Tools/obfuscate-host.ps1`**（UTF-8 BOM）：宿主发布链的唯一混淆入口。替换配置模板占位符
+  （`%IN_PATH%` / `%OUT_PATH%` / `%LOG_FILE%` / `%FRAMEWORK_PATH%`）→ 调 Obfuscar 2.2.50（缺工具自动从 nuget 下载）
+  → 断言三件事：`-VerifyPlaintextGone`（敏感明文按 ASCII + UTF-16LE 双偏移扫描必须消失）、
+  `-RequireAscii`（SkipNamespace / KeepPublicApi 的契约名必须保留）、`-ForbidAscii`（如 `KX_DEV_LICENSE` 必须不存在）。
+  宿主只维护自己的 `obfuscar.xml`（模块清单 + Skip 规则），脚本零改动即可复用。
+
+### 修复
+
+- **`Tools/build-native.ps1` 增量误跳过**：stamp 改为两行（第 1 行源指纹、第 2 行 `out=<产物 SHA256>`）。
+  此前只比源指纹，宿主 Debug/Release 共用同一 `-OutDir`（如 `00_ExeBuild`）时，后一档覆盖同名 DLL 会让另一档
+  误判「已是最新」而跳过，留下与当前配置不符的产物（Debug 跑 guard / Release 跑 Debug 版）且不易察觉。
+- **`Tools/harden-release.ps1` 新增 `-SkipNative`**：宿主发布链要求「native → signtool 签名 → 签清单」顺序时，
+  先自行产出 guard native，再带本开关调 harden；否则 harden 内部重编会改掉已签名文件的哈希，清单与产物不一致。
+- **`Tools/harden-release.ps1` 新增 `-AllowRenamedPublicApi`**：宿主把 `Kaleidoscope.dll` 与自家程序集放进同一批
+  Obfuscar 全量改名（`KeepPublicApi=false`）时，`LicenseGate` / `IsProductionAllowed` 会被二次改名；带上本开关
+  只跳过这两条正向断言，负向断言（无 `KxSecurityNative.dll` 明文 / 无 `KxNative` / 无 `KX_DEV_LICENSE`）照旧生效。
+
+### 强度
+
+- **`Tools/obfuscate.xml`（库内模板）加 `UseUnicodeNames=true`**：内部类型/成员名改为不可读 Unicode；
+  `KeepPublicApi=true` 保证 `LicenseGate` 等公开名仍是 ASCII，宿主按名引用不受影响（已实测宿主全链通过）。
+- **`SuppressIldasm` 不写入配置**：实测 Obfuscar 2.2.50 不产出该模块属性（产物 `moduleAttrs` 为空），
+  写了不生效，故不保留假防线。
+
+### 验证
+
+- 库 Release 构建 + 自动混淆通过（`Kaleidoscope.dll` 产物内无 `KxSecurityNative.dll` / `KxNative` 明文）。
+- 宿主 RFIDPostPro 发布链全链通过：混淆后 golden 244/244、`LicenseNativeTests` 35/35、guard 篡改自校验 `-6`。
+
+### 版本
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.11.0 → 2.11.1`。
+
 ## V2.11.0（2026-12-23）本地加固基础设施入库：原生核去明文 + `-ReleaseGuard` 反调试/完整性签名链 + 通用加固工具链
 
 > 背景：授权核 `KxSecurityNative.dll`、`integrity.dat` 签名生成与库混淆指纹校验此前散落在各宿主

@@ -56,6 +56,12 @@
   <!-- 枚举不混淆（JSON/日志/文本 ToString 依赖名字） -->
   <Var name="SkipEnums" value="true" />
 
+  <!-- 改名用不可读 Unicode 字符：反编译工具里内部类型/成员名不可肉眼辨认。
+       KeepPublicApi=true 保证 LicenseGate 等公开名仍是 ASCII（宿主按名引用）。
+       注：SuppressIldasm 在本版 Obfuscar（2.2.50）不产出任何模块属性（实测 moduleAttrs 为空），
+       写了也不生效，故不写进来——不留假防线。 -->
+  <Var name="UseUnicodeNames" value="true" />
+
   <!-- 全局唯一名，避免不同类型同名成员导致反射/序列化歧义 -->
   <Var name="ReuseNames" value="false" />
 

@@ -104,7 +104,7 @@
   "KxLiquidGlassBar": {
     "category": "导航",
     "aliases": ["玻璃导航条", "底部导航", "侧边导航", "glass bar", "dock"],
-    "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊。"
+    "intent": "整块玻璃质感的导航条容器，选中项下方弹簧胶囊（所有子项 IsActive=false 时自动收起胶囊）。"
   },
 
   "KxDateTimePicker": {

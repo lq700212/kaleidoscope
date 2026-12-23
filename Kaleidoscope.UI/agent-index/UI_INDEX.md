@@ -1,6 +1,6 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.10.9｜类 66｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.11.2｜类 66｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
@@ -31,7 +31,7 @@
   `WPF/Views/KxIconButton.cs:84`
 - **KxImageStage** `Grid` — 相机画面舞台：网格背景+扫描线+占位态。｜别名：取像区 / 相机画面 / 图像显示 / 扫描线 / image stage  
   `WPF/Views/KxImageStage.cs:73`
-- **KxLiquidGlassBar** `Panel` — 整块玻璃质感的导航条容器，选中项下方弹簧胶囊。｜别名：玻璃导航条 / 底部导航 / 侧边导航 / glass bar / dock  
+- **KxLiquidGlassBar** `Panel` — 整块玻璃质感的导航条容器，选中项下方弹簧胶囊（所有子项 IsActive=false 时自动收起胶囊）。｜别名：玻璃导航条 / 底部导航 / 侧边导航 / glass bar / dock  
   `WPF/Views/KxLiquidGlassBar.cs:86`
 - **KxNavButton** `Button` — 命令式导航按钮，IsActive 表达选中态（胶囊底自动半圆）。｜别名：导航按钮 / 侧栏项 / 菜单项 / nav / 选中态导航  
   `WPF/Views/KxNavButton.cs:54`

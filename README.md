@@ -345,7 +345,8 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
 | `Tools/build-native.ps1` | native 三档构建：`-Configuration Debug\|Release`（plain）加 `-ReleaseGuard`（guard 档，启用 `KX_RELEASE_GUARD` 反调试 + `integrity.dat` 验签）；缺省输出 `bin/<Configuration>` 与 `bin/<Configuration>-guard`，互斥锁 + stamp 增量；`-OutDir` 可指定输出 |
 | `Tools/IntegritySigner/` | net472 签名 CLI（源码链接 `LicenseCodec.Full.cs` / `LicenseIssuerCore.cs`）：`IntegritySigner.exe <unsigned> <keyFile> <sigOut>`，ECDSA P-256 64 字节 `r|s`（支持 `KXLSK2:` DPAPI 与旧裸 Base64 私钥） |
 | `Tools/make-integrity.ps1` | 生成/校验 `integrity.dat`：`-TargetDir -Files <文件名列表> -KeyFile <私钥>` 生成；`-Verify -TargetDir` 复核 |
-| `Tools/harden-release.ps1` | 宿主发布链统一入口：自动补入 guard native → 扫描 native 明文 → 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版（无 `KX_DEV_LICENSE`） → 生成签名 `integrity.dat` → 立即 `-Verify` |
+| `Tools/obfuscate-host.ps1` | **宿主混淆统一入口**（V2.11.1）：替换配置模板占位符（`%IN_PATH%`/`%OUT_PATH%`/`%LOG_FILE%`/`%FRAMEWORK_PATH%`）→ Obfuscar 2.2.50 → 断言「敏感明文消失（ASCII + UTF-16LE 双偏移）/ 契约名保留 / 禁止名不存在」；宿主只维护自己的 `obfuscar.xml`（模块清单 + Skip 规则），脚本零改动复用 |
+| `Tools/harden-release.ps1` | 宿主发布链统一入口：自动补入 guard native → 扫描 native 明文 → 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版（无 `KX_DEV_LICENSE`） → 生成签名 `integrity.dat` → 立即 `-Verify`；`-SkipNative`（native 已自行构建并签名，防重编改哈希）/ `-AllowRenamedPublicApi`（宿主全量改名，跳过 `LicenseGate` 正向断言） |
 
 - **`integrity.dat` 格式**（native 固定）：首行 `RFIDPOSTPRO-INTEGRITY-V1`；每条受保护文件一行
   `<64位hex SHA256>  <文件名>`（两空格；拒含 `..`/`:` 的路径）；末尾 `\nSIG <base64>`（ECDSA P-256 64 字节 `r|s`
