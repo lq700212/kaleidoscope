@@ -1,5 +1,54 @@
 # 版本改动记录
 
+## V2.10.12（2026-12-23）Release 自动混淆落进库构建：`Kaleidoscope.Security` 内部实现与字符串隐藏
+
+> 背景：此前授权层的代码混淆只在个别宿主（RFIDPostPro）的发布链里用 Obfuscar 附带混淆
+> `Kaleidoscope.dll`，每个宿主各配一套且容易漏配（CureLine 的 ConfuserEx 配置就漏了
+> `Kaleidoscope.dll`）。用户拍板：库自己的 Release 构建直接产出混淆版，宿主引用即得。
+
+### 库内混淆链（新增 `Tools/` + `Kaleidoscope.csproj` 接入）
+
+- **`Tools/obfuscate.xml`**（新增）：Obfuscar 配置模板（占位符
+  `IN_PATH`/`OUT_PATH`/`LOG_FILE`/`FRAMEWORK_PATH`/`LIBS_PATH`/`BIN_PATH`/`MODULE_FILE`）。
+  `KeepPublicApi=true` + `HidePrivateApi=true` + `RenameProperties/Events/Fields=true` +
+  `HideStrings=true` + `SkipEnums=true` + `ReuseNames=false`；**只混淆 `Kaleidoscope.Security`
+  命名空间**，其余 10 个命名空间全部 `SkipNamespace` 原样保留；**保留 public API 名**
+  （宿主按名引用 `LicenseGate.*`/`LicenseCodec.*`/`LicenseBridges`，改名会断宿主编译），
+  隐藏并重命名内部/私有类型与成员（如 `KxNative` → `A.a`）、加密字符串常量
+  （`KxSecurityNative.dll`/注册表根/错误提示等不再明文出现在 IL 中）。
+- **`Tools/obfuscate-release.ps1`**（新增，UTF-8 BOM）：由 `Kaleidoscope.csproj` 的
+  `ObfuscateRelease` 目标（`AfterTargets="Build"`，仅 `Configuration=Release` 且非设计时构建）调用。
+  从 `obj\Release\Kaleidoscope.dll` 取未混淆输入，在临时目录 stage 后交给 Obfuscar 2.2.50，
+  校验通过才写 `bin\Release\Kaleidoscope.dll`（失败直接令构建失败且不污染 `bin`）。校验项：
+  `KxSecurityNative.dll`（ASCII/UTF-16LE 双偏移）与 `KxNative` 消失、`LicenseGate`/
+  `IsProductionAllowed` 保留、无 `KX_DEV_LICENSE`。工具缓存 `Tools\obfuscar\2.2.50\`
+  （已 gitignore），缺失自动从 nuget.org 下载 `obfuscar.2.2.50.nupkg` 解压；离线可用
+  `-ObfuscarExe` 指定现成工具。`obj\Release\obfuscate-release.stamp` 记录
+  plain/模板/输出三项哈希实现幂等，增量构建跳过不刷 `bin` 时间戳；`-Force` 强制重混淆。
+  本机 .NET Framework 4.7.2 引用程序集目录动态定位（`Reference Assemblies\...\v4.7.2`）。
+- **`Kaleidoscope/Kaleidoscope.csproj`**：追加 `ObfuscateRelease` 目标；Release 下设置
+  `CopyBuildOutputToOutputDirectory=false`（避免标准构建把 plain DLL 反复覆盖 bin 混淆版，
+  既造成每次增量重复混淆又刷新 DLL 时间戳引发宿主重编译）；`RegisterReleaseObfuscatedOutput`
+  目标（`BeforeTargets="_CleanGetCurrentAndPriorFileWrites"`）把 bin 混淆产物以绝对路径登记进
+  `FileWrites`，保证 `Clean`/`Rebuild` 能正常清掉旧混淆产物、随后重新生成。
+- **Debug 构建不混淆**：保留可读 IL/pdb 与 `#if DEBUG` 开发授权兜底；`Kaleidoscope.UI` 独立
+  版本线不受影响。
+
+### 宿主兼容与叠加
+
+- CureLine 等宿主按 `bin\$(Configuration)\Kaleidoscope.dll` 引用：Debug 拿 plain 版、Release
+  自动拿混淆版，编译期无需任何改动（public API 名保留）。
+- 宿主若需隐藏 public API 名，仍可把 `Kaleidoscope.dll` 与宿主程序集放进同一批 Obfuscar 全量
+  改名（如 RFIDPostPro 现有发布链），与库内混淆可叠加（本机已实测二次混淆 + 运行通过）。
+
+### 版本与验证
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.10.11 → 2.10.12`。
+- `README.md` 快速开始与「软件授权」节补充 Release 自动混淆说明。
+- 验证：库 Debug 构建 + 173 用例回归全 PASS；Release Rebuild/增量/Clean/plain 覆盖恢复
+  四种场景验证通过；混淆产物真机加载 `KxSecurityNative.dll` 探针通过
+  （`IsProductionAllowed=False`、`LastReason=授权记录文件缺失`、`TryGetFingerprint=True`）。
+
 ## V2.10.11（2026-12-23）授权产品表登记 AgingTestSystem（`0x4154` / `AGING-`）
 
 > 背景：AgingTestSystem（老化测试）接入同一套 ECDsa 授权，签发工具需要识别 `AGING-` 前缀的

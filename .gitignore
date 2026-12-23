@@ -1,6 +1,8 @@
 # ────────── 构建产物 ──────────
 bin/
 obj/
+# Obfuscar 工具缓存（Tools\obfuscate-release.ps1 缺工具时自动下载解压到这里，不入库）
+Tools/obfuscar/
 # WPF 构建临时工程（dotnet build 生成的中间 csproj，构建中断时可能残留）
 *_wpftmp.csproj
 

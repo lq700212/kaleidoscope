@@ -47,6 +47,11 @@
 #    依赖在 Kaleidoscope/libs/ 内本地引用，无需 NuGet restore，离线可编译）
 msbuild Kaleidoscope/Kaleidoscope.csproj /p:Configuration=Debug /p:Platform=AnyCPU /t:Build /nologo /v:m /m
 
+# ①b 发版构建（/p:Configuration=Release）：自动执行 Tools\obfuscate-release.ps1 用 Obfuscar 2.2.50
+#    混淆 Kaleidoscope.Security 并产出 bin\Release\Kaleidoscope.dll（V2.10.12 起，详见“软件授权”节）。
+#    首次需联网下载 Obfuscar 到 Tools\obfuscar\（已 gitignore），离线可用 -ObfuscarExe 指定现成工具。
+msbuild Kaleidoscope/Kaleidoscope.csproj /p:Configuration=Release /p:Platform=AnyCPU /t:Build /nologo /v:m /m
+
 # ② 构建后运行 Demo 测试台（引用库的 bin 输出；同样是 msbuild 构建 Demo/KaleidoscopeDemo.csproj）
 Demo\bin\Debug\KaleidoscopeDemo.exe
 
@@ -282,8 +287,38 @@ ThirdParty/kaleidoscope/Tools/LicenseIssuer/
 - 默认 **DPAPI(CurrentUser) 保护**：文件拷到别的 Windows 用户/机器解不开；旧明文私钥可用
   `--protect` 原地升级。备份/迁移用 `--export-key`（明文导出，须离线保管、用完即删）。
 - **防破解边界（诚实声明）**：主程序只有公钥，无私钥无法伪造激活码；签发工具不随主程序分发、
-  不内置私钥。不做反调试/反注入（易绕过、误伤售后）；主程序侧防"重打包绕过验签"依赖宿主发布链的
-  代码混淆 + 字符串加密。
+  不内置私钥。不做反调试/反注入（易绕过、误伤售后）；主程序侧防"重打包绕过验签"由库 Release
+  构建自带的 Obfuscar 混淆（下节）+ 宿主可选的整包二次混淆共同承担。
+
+### Release 自动混淆（V2.10.12 起，库内自带，宿主免配）
+
+- **触发方式**：`Kaleidoscope` 的 `Release` 构建在 `Build` 完成后自动调
+  `Tools\obfuscate-release.ps1`，按 `Tools\obfuscate.xml` 模板用 **Obfuscar 2.2.50** 处理
+  `obj\Release\Kaleidoscope.dll` 并写出 `bin\Release\Kaleidoscope.dll`；宿主直接引用
+  `bin\$(Configuration)\Kaleidoscope.dll` 即可，无需各自再配混淆。`Debug` 构建**不混淆**
+  （保留可读 IL/pdb 与 `#if DEBUG` 开发授权兜底，便于排障）。
+- **混淆范围与边界**：
+  - 只处理 **`Kaleidoscope.Security`** 命名空间；其余命名空间（Cameras/Configuration/Flowing/
+    Infer/Models/Reporting/Services/Stores/Threading/Utils）全部 `SkipNamespace` 原样保留
+    （设备/配置/视觉/数据契约涉及反射或序列化，改名会坏宿主行为）。
+  - `KeepPublicApi=true` + `HidePrivateApi=true`：**保留 public 类型/成员名**（`LicenseGate`、
+    `LicenseCodec`、`LicenseBridges` 等宿主按名引用的 API 不变），隐藏并重命名内部/私有类型、
+    方法、属性、事件、字段（如 `KxNative` → `A.a`）；`HideStrings=true` 加密字符串常量
+    （`KxSecurityNative.dll`、注册表根、错误提示等不再以明文出现在 IL 里）；`SkipEnums=true`
+    避免枚举 `ToString` 破坏；`ReuseNames=false` 不跨类型复用短名。
+  - 宿主若需要连 public API 名也隐藏，可在自己的发布链里把 `Kaleidoscope.dll` 与宿主程序集
+    放进同一批 Obfuscar 全量改名（如 RFIDPostPro 的整包混淆），与本层混淆可叠加，已实测兼容。
+- **工具获取与离线**：脚本优先用 `Tools\obfuscar\2.2.50\Obfuscar.Console.exe`（已 gitignore），
+  缺失时从 nuget.org 自动下载 `obfuscar.2.2.50.nupkg` 解压到该目录；离线环境可手工运行
+  `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\obfuscate-release.ps1 -ObfuscarExe <路径>`
+  （或直接放置工具缓存后正常构建）。需要本机装有 .NET Framework 4.7.2 Targeting Pack
+  （引用程序集目录）。
+- **幂等与安全阀**：`obj\Release\obfuscate-release.stamp` 记录「plain 输入哈希 + 模板哈希 +
+  输出哈希」，三项吻合则增量构建直接跳过、不刷新 `bin` 时间戳（不引发宿主无谓重编译）；
+  `-Force` 可强制重混淆，`Clean/Rebuild` 会正常清掉混淆产物并重新生成。混淆产物先在临时目录
+  校验通过才覆盖 `bin`——失败（如配置写错把 Security 跳过）直接令构建失败且不污染 `bin`。校验项：
+  产物中 `KxSecurityNative.dll`（ASCII + UTF-16LE 双偏移）与 `KxNative` 必须消失；
+  `LicenseGate`/`IsProductionAllowed` 公开名必须存在；Release 产物不得含 `KX_DEV_LICENSE`。
 
 ```powershell
 # 首次初始化（仅全新产品 / 确认泄漏必须换钥时执行；会让已发激活码全部失效）

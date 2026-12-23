@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  =============================================================================
+  Kaleidoscope.dll 库内混淆配置模板（V2.10.12 起，Release 构建自动执行）
+
+  执行入口：Tools\obfuscate-release.ps1（Kaleidoscope.csproj Release 构建
+            AfterTargets=Build 调用；脚本把下面 7 个 %...% 占位符替换成
+            本次构建的绝对路径后交给 Obfuscar）。
+
+  【为什么做在库里】
+    此前只有个别宿主（如 RFIDPostPro）在自己的发布链里用 Obfuscar 附带混淆
+    Kaleidoscope.dll 的 Kaleidoscope.Security，每个项目都要重复配一遍。
+    现在库 Release 构建直接产出混淆版 bin\Release\Kaleidoscope.dll，宿主
+    只要引用 bin\$(Configuration)\Kaleidoscope.dll 就自动拿到混淆版
+    （Debug 不混淆，便于开发排错）。
+
+  【为什么 KeepPublicApi=true（与宿主全量混淆的差别）】
+    库被多个宿主直接按类型/方法名引用（例如 CureLine 的 LicenseHost 直接写
+    LicenseGate.IsProductionAllowed()）。如果 public API 改名，宿主编译期就会
+    找不到类型；因此库内混淆保留 public 类型与成员名，只做三件事：
+      1. 重命名 internal/private 的类型、方法、属性、事件、字段
+         （例如内部 P/Invoke 封装 KxNative -> A.a，调用序号/委托全被改名）；
+      2. HideStrings=true：加密安全层内全部字符串常量（KxSecurityNative.dll
+         文件名、导出加载参数、错误提示、默认注册表根等）；
+      3. ReuseNames=false + SkipEnums=true：避免名字冲突与枚举 ToString 破坏。
+    宿主若把自己的程序集与 Kaleidoscope.dll 放进同一批 Obfuscar 全量改名
+    （RFIDPostPro 现做法），依旧可以进一步隐藏 public API 名，两者可叠加。
+
+  【只混淆 Kaleidoscope.Security 命名空间，其余全部 SkipNamespace】
+    其它命名空间承载设备/通讯/视觉/UI 契约（XAML、JSON、DataContract、反射
+    按名访问），改名或加密字符串会破坏各宿主既有行为；授权层是唯一需要隐藏
+    实现细节的攻击面，因此除 Security 外全部原样保留。
+
+  改配置前先看：
+    · KeepPublicApi=true 不能改成 false（会断所有宿主编译）；
+    · 新增 Security 以外的敏感命名空间才加进参与混淆范围（默认白名单思路）；
+    · Tools\obfuscate-release.ps1 会用 "KxSecurityNative.dll" 明文是否消失
+      校验混淆是否真的生效，配置写错导致 Security 被跳过时构建会直接失败。
+  =============================================================================
+-->
+<Obfuscator>
+  <Var name="InPath" value="%IN_PATH%" />
+  <Var name="OutPath" value="%OUT_PATH%" />
+  <Var name="LogFile" value="%LOG_FILE%" />
+
+  <!-- 保留 public API 名（宿主按名引用），隐藏并重命名 internal/private 实现 -->
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+
+  <!-- 字符串常量加密（LDSTR 改为运行时解密）：隐藏 KxSecurityNative.dll 等字样 -->
+  <Var name="HideStrings" value="true" />
+
+  <!-- 枚举不混淆（JSON/日志/文本 ToString 依赖名字） -->
+  <Var name="SkipEnums" value="true" />
+
+  <!-- 全局唯一名，避免不同类型同名成员导致反射/序列化歧义 -->
+  <Var name="ReuseNames" value="false" />
+
+  <!-- 依赖解析搜索路径（脚本按本机实际安装/构建位置替换）：
+       FRAMEWORK_PATH = .NET Framework 4.7.2 引用程序集目录
+       LIBS_PATH      = Kaleidoscope\libs（本地依赖 DLL）
+       BIN_PATH       = Kaleidoscope\bin\Release（本机构建输出依赖副本） -->
+  <AssemblySearchPath path="%FRAMEWORK_PATH%" />
+  <AssemblySearchPath path="%LIBS_PATH%" />
+  <AssemblySearchPath path="%BIN_PATH%" />
+
+  <Module file="%MODULE_FILE%">
+    <SkipNamespace name="Kaleidoscope.Cameras" />
+    <SkipNamespace name="Kaleidoscope.Configuration" />
+    <SkipNamespace name="Kaleidoscope.Flowing" />
+    <SkipNamespace name="Kaleidoscope.Infer" />
+    <SkipNamespace name="Kaleidoscope.Models" />
+    <SkipNamespace name="Kaleidoscope.Reporting" />
+    <SkipNamespace name="Kaleidoscope.Services" />
+    <SkipNamespace name="Kaleidoscope.Stores" />
+    <SkipNamespace name="Kaleidoscope.Threading" />
+    <SkipNamespace name="Kaleidoscope.Utils" />
+  </Module>
+</Obfuscator>
