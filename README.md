@@ -335,6 +335,36 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
 产品 ID 现登记：`HuaJiVision=0xFFFF`（HUAJI-）/ `CureLine=0x434C`（CURE-）/ `IrisVision=0x4952`（IRIS-）/
 `Rfid=0x5246`（RFID-）/ `AgingTestSystem=0x4154`（AGING-）。新增产品 = `LicenseCodec` 加一个常量 + 前缀 + 展示名，验签链路零改动。
 
+### 本地加固基础设施（V2.11.0 起，库内沉淀，宿主免配）
+
+> 授权核源码、反调试/完整性签名链与配套脚本全部收进本库；宿主只提供自身受保护文件清单和私钥路径。
+
+| 位置 | 作用 |
+| --- | --- |
+| `native/KxSecurityNative/` | 通用原生授权核（多产品共用，已含 AgingTestSystem）；常量去明文（编译期 XOR 滚动密钥 + 算术表），`/O2 /GL /LTCG /MT /guard:cf` 无 pdb |
+| `Tools/build-native.ps1` | native 三档构建：`-Configuration Debug\|Release`（plain）加 `-ReleaseGuard`（guard 档，启用 `KX_RELEASE_GUARD` 反调试 + `integrity.dat` 验签）；缺省输出 `bin/<Configuration>` 与 `bin/<Configuration>-guard`，互斥锁 + stamp 增量；`-OutDir` 可指定输出 |
+| `Tools/IntegritySigner/` | net472 签名 CLI（源码链接 `LicenseCodec.Full.cs` / `LicenseIssuerCore.cs`）：`IntegritySigner.exe <unsigned> <keyFile> <sigOut>`，ECDSA P-256 64 字节 `r|s`（支持 `KXLSK2:` DPAPI 与旧裸 Base64 私钥） |
+| `Tools/make-integrity.ps1` | 生成/校验 `integrity.dat`：`-TargetDir -Files <文件名列表> -KeyFile <私钥>` 生成；`-Verify -TargetDir` 复核 |
+| `Tools/harden-release.ps1` | 宿主发布链统一入口：自动补入 guard native → 扫描 native 明文 → 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版（无 `KX_DEV_LICENSE`） → 生成签名 `integrity.dat` → 立即 `-Verify` |
+
+- **`integrity.dat` 格式**（native 固定）：首行 `RFIDPOSTPRO-INTEGRITY-V1`；每条受保护文件一行
+  `<64位hex SHA256>  <文件名>`（两空格；拒含 `..`/`:` 的路径）；末尾 `\nSIG <base64>`（ECDSA P-256 64 字节 `r|s`
+  覆盖其前全部字节）；至少 1 条有效条目；公钥内置在 native 核（`kPubKeyB64`）。
+- **`-ReleaseGuard` 行为**：`KxLicIsAllowed` / `KxLicCheckFeature` / `KxLicSelfCheck` 均过 `GuardOk`
+  （反调试 `IsDebuggerPresent` / `CheckRemoteDebuggerPresent` / `NtQueryInformationProcess` 7/30/31 / `Dr0..3`
+  + `integrity.dat` 哈希与签名校验；5 分钟缓存、失败不粘滞）。`KxLicCheckFeature` 在 `KX_RELEASE_GUARD` 下校验失败
+  `SoftFailDelay()`（30s 节流 + 随机 200~800ms 延迟）返回 `KXLIC_ERR_INTEGRITY`(-6)；`KxLicSelfCheck` 强制重新校验。
+  **普通 Debug/Release 构建不含 guard**（恒通过、无需 `integrity.dat`），仅发布链使用 guard 档。
+- **宿主接入**：
+  1. 普通 `dotnet build` 引用库 Release 自动混淆版 `Kaleidoscope.dll`（见上一节），由宿主 csproj 调
+     `Tools/build-native.ps1 -Configuration $(Configuration)` 把 plain native 拷到输出目录（供单元测试/开发运行）；
+  2. 发布链在**最终定稿的已混淆文件**所在目录调
+     `Tools/harden-release.ps1 -TargetDir <目录> -Files <受保护文件列表> -KeyFile <宿主私钥路径>`，
+     生成并复核 `integrity.dat`；**生成后不得再改受保护文件**；
+  3. 宿主业务侧通过 `LicenseGate.IsProductionAllowed()` + `LicenseGate.CheckFeature(featureId)` 接入
+     （`1=启动采集 2=周期巡检 3=上报发送 4=导出记录 5=保存配置 6=诊断探针`）；`LicenseGate.Refresh()` 已纳入
+     `KxNative.SelfCheck()`，自校验失败强制回到 `NotActivated`。
+
 ## 设备对接速览
 
 | 设备 | 通讯方式 | 一句话要点 |

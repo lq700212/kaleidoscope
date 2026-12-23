@@ -1,5 +1,75 @@
 # 版本改动记录
 
+## V2.11.0（2026-12-23）本地加固基础设施入库：原生核去明文 + `-ReleaseGuard` 反调试/完整性签名链 + 通用加固工具链
+
+> 背景：授权核 `KxSecurityNative.dll`、`integrity.dat` 签名生成与库混淆指纹校验此前散落在各宿主
+> 仓库（CureLine / RFIDPostPro 各写一套脚本与 native 源码副本），每接一个宿主就要重做一遍且
+> 容易漏配。用户拍板：把与库强相关的加固脚本与原生核**沉淀入库**，宿主只提供自身文件清单和私钥路径。
+
+### 原生授权核迁入库（`native/KxSecurityNative/`）
+
+- **三件套入库**：`include/kx_license_api.h`（C API 常量/导出声明，头注释中性化为"通用授权核（多产品共用）"）、
+  `src/kx_security.cpp`、`KxSecurityNative.def`（15 个导出序号 1..15 `NONAME` 不变，宿主 `KxNative` 按序号绑定零改动）。
+- **多产品合一**：在既有 HUAJI/CURE/IRIS/RFID 基础上并入 **AgingTestSystem**（`kProdAging = 0x4154`、
+  设备码前缀 `AGING-`、展示名 `AgingTestSystem`），与托管 `LicenseCodec` 产品表一致；
+  指纹/设备码/激活码/状态机语义逐字节不变。
+- **去明文常量**：`static constexpr` 编译期 XOR 滚动密钥（`KX_STR`/`KX_WSTR` 宏 + `kx_obf::MakeNarrow/MakeWide`，
+  `__declspec(noinline)` 的 `Reveal*` + `volatile` 种子防 `/GL /LTCG` 折叠）。Hex 表改算术生成；
+  Base32 表、公钥、产品前缀/名称、注册表根、MachineGuid、WMI 查询、路径、`integrity.dat`/`SIG`/报文头、
+  `FPR=`/`ERA|`、中文错误文案全部不再以明文出现在二进制内（ASCII + UTF-16LE 双偏移扫描命中 0）。
+- **构建参数**：三档（Debug/Release/Release-guard）统一 `/O2 /GL /MT /GS /guard:cf /LD /EHsc /GR- /utf-8`
+  + `/LTCG /OPT:REF /OPT:ICF /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /GUARD:CF`（去明文一致性），不产 pdb。
+
+### `-ReleaseGuard` 加固档（`KX_RELEASE_GUARD` 宏，仅发布链使用）
+
+- **反调试**：`IsDebuggerPresent` / `CheckRemoteDebuggerPresent` / `NtQueryInformationProcess`
+  （`ProcessDebugPort=7` / `ProcessDebugObjectHandle=30` / `ProcessDebugFlags=31`） / `Dr0..Dr3` 硬件断点。
+- **完整性签名链**：`integrity.dat`（首行 `RFIDPOSTPRO-INTEGRITY-V1`，每行 `<64位hex SHA256>  <文件名>`，
+  末尾 `\nSIG <base64>`，ECDSA P-256 64 字节 `r|s` 覆盖其前全部字节；`..`/`:` 路径拒绝；至少 1 条有效条目；
+  公钥 `kPubKeyB64`）。校验结果 5 分钟缓存（`300000ULL`）且失败不粘滞。
+- **门禁接线**：`KxLicIsAllowed` / `KxLicCheckFeature` 先过 `GuardOk(false)`；`KxLicCheckFeature` 失败时
+  `SoftFailDelay()`（30s 节流日志 + `Sleep(200..800ms)`）返回 `KXLIC_ERR_INTEGRITY`（-6）；
+  `KxLicSelfCheck` 强制 `GuardOk(true)`；普通 Debug/Release 构建不含 guard（恒通过、无需 `integrity.dat`）。
+- **特性校验语义**：`KxLicCheckFeature(featureId, nonce, outToken, cap)` 成功写 16 字节不透明令牌
+  （`KxNative.CheckFeature` 公开封装见 `LicenseGate.CheckFeature`）；featureId 约定
+  `1=启动采集 2=周期巡检 3=上报发送 4=导出记录 5=保存配置 6=诊断探针`。
+
+### 库通用加固工具链（`Tools/`）
+
+- **`Tools/build-native.ps1`**（新增，UTF-8 with BOM）：通用 native 构建脚本；
+  `-Configuration Debug|Release`、`-ReleaseGuard`、`-OutDir`、`-Force`；互斥锁 `KaleidoscopeBuildNative`；
+  缺省输出分档隔离 `native/KxSecurityNative/bin/<Configuration>`（plain）与 `bin/<Configuration>-guard`（guard），
+  中间目录 `obj/obj-<variant>/`；源哈希 stamp 增量。
+- **`Tools/IntegritySigner/`**（新增，net472 控制台）：`IntegritySigner.exe <unsigned> <keyFile> <sigOut>`，
+  源码链接 `Kaleidoscope/Security/LicenseCodec.Full.cs` 与 `LicenseIssuerCore.cs`（私钥支持 `KXLSK2:` DPAPI 与旧裸 Base64），
+  只做 ECDSA 签名（64 字节 `r|s`），退出码 2/3/4。
+- **`Tools/make-integrity.ps1`**（新增，UTF-8 with BOM）：生成/校验 `integrity.dat`；
+  生成模式 `-TargetDir -Files <名列表> -KeyFile <私钥>`（自动 `dotnet build` IntegritySigner，写 `integrity.dat`）；
+  校验模式 `-Verify -TargetDir`（逐条比对哈希与签名）。
+- **`Tools/harden-release.ps1`**（新增，UTF-8 with BOM）：宿主发布链统一入口；
+  `-TargetDir <最终输出目录> -Files <受保护文件名> -KeyFile <私钥> [-Header] [-ForceNative] [-SkipLibraryCheck]`：
+  ① 按需构建 guard native 并补入目标目录；② 扫描 guard native 明文常量（命中即失败）；
+  ③ 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版且无 `KX_DEV_LICENSE`；
+  ④ 调 `make-integrity.ps1` 生成签名 `integrity.dat`；⑤ 立即 `-Verify` 复核。任何一项失败即非 0 退出。
+
+### 宿主接入说明
+
+- 宿主引用 `Kaleidoscope.dll` 即可，**无需再复制 native 源码或自写混淆/签名脚本**：
+  普通 `dotnet build` 自动调 `Tools/build-native.ps1` 产 plain native 拷贝到宿主输出；
+  发布链在最终混淆定稿目录上调用 `Tools/harden-release.ps1` 生成 `integrity.dat` 并附带 guard native。
+- `integrity.dat` 必须基于**最终定稿的已混淆文件**生成，生成后不得再改受保护文件。
+- `LicenseGate.CheckFeature(featureId)` 语义：Debug 兜底直接 true；native 未加载 false；否则 `SyncConfig()` +
+  nonce（`Interlocked.Increment` ^ `TickCount<<32`）+ native 16 字节令牌校验 `== Ok`。
+
+### 版本与验证
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.10.12 → 2.11.0`。
+- 验证：库 Debug MSBuild 构建 + 173 回归全 PASS（FAIL=0）；三档 native 全部编译通过（Debug/Release plain 272896 字节、
+  guard 285184 字节）；敏感明文扫描 hits=0；新旧 native 行为对比一致（既有产品设备码/指纹/文案/状态逐字节一致，
+  新增 `AGING-8FB153AB-2D9A5FBA-DA1F` 属预期）；guard 档 `KxLicSelfCheck` 实测：合法 `integrity.dat`=0、
+  篡改 `Kaleidoscope.dll` 1 字节=-6、缺 `integrity.dat`=-6、篡改 `SIG`=-6、还原后均恢复 0；
+  `harden-release.ps1` 端到端跑通（构建 guard → 扫描 → 库混淆指纹 → 补 DLL → 签名 `integrity.dat` → `-Verify` PASS）。
+
 ## V2.10.12（2026-12-23）Release 自动混淆落进库构建：`Kaleidoscope.Security` 内部实现与字符串隐藏
 
 > 背景：此前授权层的代码混淆只在个别宿主（RFIDPostPro）的发布链里用 Obfuscar 附带混淆

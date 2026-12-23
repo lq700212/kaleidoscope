@@ -1,0 +1,17 @@
+LIBRARY KxSecurityNative
+EXPORTS
+    KxLicInit                  @1  NONAME
+    KxLicRefresh               @2  NONAME
+    KxLicGetState              @3  NONAME
+    KxLicGetTrialExpiry        @4  NONAME
+    KxLicGetFingerprint        @5  NONAME
+    KxLicGetCpuSerial          @6  NONAME
+    KxLicNewChallenge          @7  NONAME
+    KxLicBuildDeviceCodeFor    @8  NONAME
+    KxLicGetDeviceCodePrefix   @9  NONAME
+    KxLicGetProductName        @10 NONAME
+    KxLicTryActivate           @11 NONAME
+    KxLicClearActivation       @12 NONAME
+    KxLicIsAllowed             @13 NONAME
+    KxLicCheckFeature          @14 NONAME
+    KxLicSelfCheck             @15 NONAME

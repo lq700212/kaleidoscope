@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- =========================================================================
+    IntegritySigner —— Release 完整性清单签名工具（厂商内部，构建期用）
+    · 用宿主提供的签发私钥对 integrity.dat 的 unsigned 部分签 ECDSA P-256 SHA256
+    · 私钥路径由命令行参数传入，工具本身不携带私钥、不随发布包分发
+    · 主程序 native 授权核内嵌同一公钥做验签（Tools\make-integrity.ps1 调用本工具）
+    ========================================================================= -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <RootNamespace>IntegritySigner</RootNamespace>
+    <AssemblyName>IntegritySigner</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 与库签发工具共用同一份签发核心（源码链接，单一事实源；不依赖 Kaleidoscope.dll） -->
+    <Compile Include="..\..\Kaleidoscope\Security\LicenseCodec.Full.cs" Link="Shared\LicenseCodec.Full.cs" />
+    <Compile Include="..\..\Kaleidoscope\Security\LicenseIssuerCore.cs" Link="Shared\LicenseIssuerCore.cs" />
+  </ItemGroup>
+</Project>
