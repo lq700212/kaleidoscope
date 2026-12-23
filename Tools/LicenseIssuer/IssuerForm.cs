@@ -9,7 +9,7 @@ namespace LicenseIssuer
     /// 授权签发工具主窗体（厂商内部专用；不随主程序 / 现场部署包分发）。
     ///
     /// 【做什么】把客户端发来的"设备码"粘进来 → 选永久/试用 → 一键签出"激活码"给客户。
-    ///   设备码 = IRIS-&lt;指纹8hex&gt;-&lt;挑战8hex&gt;-&lt;校验4hex&gt;（由主程序激活窗展示），
+    ///   设备码 = 前缀-&lt;指纹8hex&gt;-&lt;挑战8hex&gt;-&lt;校验4hex&gt;（如 AGING-…，由主程序激活窗展示），
     ///   激活码 = Base32(ECDsa 签名 + payload)，只有持私钥的本工具能生成。
     ///
     /// 【为什么长这样】签发是一次"抄码→粘贴→回传"的人工流程，界面目标只有三个：
@@ -298,7 +298,7 @@ namespace LicenseIssuer
             ushort pid; string fp8, ch8;
             if (!LicenseCodec.TryParseDeviceCode(text, out pid, out fp8, out ch8))
             {
-                _lblParsed.Text = "解析结果：格式不正确（应形如 IRIS-XXXXXXXX-XXXXXXXX-XXXX）";
+                _lblParsed.Text = "解析结果：格式不正确（应形如 前缀-XXXXXXXX-XXXXXXXX-XXXX）";
                 _lblParsed.ForeColor = WarnColor;
                 return;
             }

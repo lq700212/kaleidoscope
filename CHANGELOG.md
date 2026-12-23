@@ -1,5 +1,24 @@
 # 版本改动记录
 
+## V2.10.11（2026-12-23）授权产品表登记 AgingTestSystem（`0x4154` / `AGING-`）
+
+> 背景：AgingTestSystem（老化测试）接入同一套 ECDsa 授权，签发工具需要识别 `AGING-` 前缀的
+> 设备码并把产品 ID `0x4154` 写入激活码 payload；原产品表只登记了 4 个产品。
+
+### 授权核心（`Security/`）
+
+- **新增产品身份 `ProductAgingTestSystem = 0x4154`（ASCII 'A''T'）**：设备码前缀 `AGING-`、
+  展示名 `AgingTestSystem`；`LicenseCodec.Full.cs` 的 `GetDeviceCodePrefix` / `GetProductName` /
+  `TryParseDeviceCode` 三处同步；`LicenseCodec.cs`（主库薄封装）补同名常量。
+- **原生核产品表同步**：`KxSecurityNative.dll` 的产品表由各宿主仓库维护（AgingTestSystem 已在
+  `native/KxSecurityNative/src/kx_security.cpp` 登记同一产品身份），原生核与托管签发端保持一致。
+- **签发工具文案**：`LicenseIssuerCore` 设备码格式错误提示补 `RFID-` / `AGING-`；
+  `IssuerForm` 解析失败示例改为通用 `前缀-XXXXXXXX-XXXXXXXX-XXXX`。
+
+### 版本
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.10.10 → 2.10.11`。
+
 ## V2.10.10（2026-12-22）授权核下沉原生 DLL：`Kaleidoscope.Security` 改 P/Invoke 薄封装
 
 > 背景：原 `LicenseGate` / `LicenseCodec` 的验签/指纹/状态机/水位全在托管 IL 里，反编译可读、

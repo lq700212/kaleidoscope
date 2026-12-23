@@ -28,9 +28,11 @@ namespace Kaleidoscope.Security
     ///   HuaJiVision = 0xFFFF（历史原值，已签发激活码继续有效）
     ///   CureLine    = 0x434C（ASCII 'C''L'）
     ///   IrisVision  = 0x4952（ASCII 'I''R'）
+    ///   RFIDPostPro = 0x5246（ASCII 'R''F'）
+    ///   AgingTestSystem = 0x4154（ASCII 'A''T'）
     /// 主程序验签后必须再比对产品 ID（LicenseGate.HostProductId 负责——库内的新产品接入
     /// 这里只需一个覆盖点）：A 产品 (0xFFFF) 的码不能激活 B 产品 (0x434C)，反之亦然。
-    /// 设备码前缀同步区分（HUAJI / CURE）。
+    /// 设备码前缀同步区分（HUAJI / CURE / IRIS / RFID / AGING）。
     ///
     /// 【设备码格式】HUAJI-&lt;指纹8hex&gt;-&lt;挑战8hex&gt;-&lt;校验4hex&gt;（全部大写 hex）
     ///   指纹   = 机器多因子指纹 SHA256 的前 4 字节（采集逻辑在 LicenseGate，本文件不管）
@@ -39,7 +41,7 @@ namespace Kaleidoscope.Security
     ///            意义，跨档重放无效。原版 V4.4.362 由"每次开窗随机"改为 era 派生，
     ///            授权切换"永久↔限时"无需重开窗口重新抄码）
     ///   校验   = SHA256(前缀 + "1" + 指纹 + 挑战) 前 2 字节（HUAJI 前缀结果与旧版逐字节一致；
-    ///            CureLine 用 "CURE1"，两产品设备码互不冒用）
+    ///            其余产品用各自前缀，设备码互不冒用）
     ///
     /// 【激活码格式】Base32Crockford( payload[16B] + ECDsa签名[64B] ) → 128 字符，
     /// 按 5 字符一组用 '-' 分隔展示（粘贴时自动忽略分隔符/空白/大小写）。
@@ -48,7 +50,7 @@ namespace Kaleidoscope.Security
     ///   payload[8]     类型 0x50='P' 永久 / 0x54='T' 试用
     ///   payload[9]     试用天数 1..255（永久填 0）
     ///   payload[10..13] 签发起点的天数（自 2020-01-01 的 uint32 小端；到期=起点+天数）
-    ///   payload[14..15] 产品 ID（大端：HuaJiVision=0xFFFF / CureLine=0x434C）
+    ///   payload[14..15] 产品 ID（大端，取值见上方产品表）
     ///   试用期按"到期日 vs 本地今天"判定（配合 LicenseGate 防时钟回拨水位），不再用运行小时计数。
     ///
     /// 【Base32 选 Crockford 变体】字母表去掉 I/L/O/U（易与 1/0/手抄混淆），解码端把
@@ -83,15 +85,19 @@ namespace Kaleidoscope.Security
         public const ushort ProductIrisVision = 0x4952;
         /// <summary>产品 ID：RFIDPostPro（0x5246 = ASCII 'R''F'；RFID 产线数据采集，V2.6.0 起接入）。</summary>
         public const ushort ProductRfid = 0x5246;
+        /// <summary>产品 ID：AgingTestSystem（0x4154 = ASCII 'A''T'；老化测试，接入起）。</summary>
+        public const ushort ProductAgingTestSystem = 0x4154;
 
         /// <summary>HuaJiVision 设备码前缀（历史口径，勿改——改前缀会让现场旧设备码无法识别）。</summary>
         public const string DeviceCodePrefix = "HUAJI";
         /// <summary>CureLine 设备码前缀。</summary>
         public const string DeviceCodePrefixCureLine = "CURE";
-        /// <summary>IrisVision 设备码前缀（V2.18.4；三产品前缀互不为前缀，解析可任意顺序判定）。</summary>
+        /// <summary>IrisVision 设备码前缀（V2.18.4；各产品前缀互不为前缀，解析可任意顺序判定）。</summary>
         public const string DeviceCodePrefixIrisVision = "IRIS";
         /// <summary>RFIDPostPro 设备码前缀（V2.6.0；与 IRIS 首字母同 R 但第二字符 F≠I，互不为前缀）。</summary>
         public const string DeviceCodePrefixRfid = "RFID";
+        /// <summary>AgingTestSystem 设备码前缀（与其余产品前缀互不为前缀）。</summary>
+        public const string DeviceCodePrefixAging = "AGING";
 
         /// <summary>产品 ID → 设备码前缀；未知产品返回 null（调用方按非法处理）。</summary>
         public static string GetDeviceCodePrefix(ushort productId)
@@ -102,6 +108,7 @@ namespace Kaleidoscope.Security
                 case ProductCureLine: return DeviceCodePrefixCureLine;
                 case ProductIrisVision: return DeviceCodePrefixIrisVision;
                 case ProductRfid: return DeviceCodePrefixRfid;
+                case ProductAgingTestSystem: return DeviceCodePrefixAging;
                 default: return null;
             }
         }
@@ -115,6 +122,7 @@ namespace Kaleidoscope.Security
                 case ProductCureLine: return "CureLine";
                 case ProductIrisVision: return "IrisVision";
                 case ProductRfid: return "RFIDPostPro";
+                case ProductAgingTestSystem: return "AgingTestSystem";
                 default: return "未知产品";
             }
         }
@@ -255,7 +263,7 @@ namespace Kaleidoscope.Security
             return BuildDeviceCode(ProductHuaJiVision, fp8Hex, challenge8Hex);
         }
 
-        /// <summary>按产品拼装设备码（签发工具/双产品测试用；未知产品抛参数异常）。</summary>
+        /// <summary>按产品拼装设备码（签发工具/多产品测试用；未知产品抛参数异常）。</summary>
         public static string BuildDeviceCode(ushort productId, string fp8Hex, string challenge8Hex)
         {
             string prefix = GetDeviceCodePrefix(productId);
@@ -272,7 +280,7 @@ namespace Kaleidoscope.Security
 
         /// <summary>
         /// 设备码校验位：SHA256(产品前缀 + "1" + fp + ch) 前 2 字节大写 hex。
-        /// 前缀纳入哈希保证两产品设备码互不冒用；HUAJI 的结果与旧版逐字节一致。
+        /// 前缀纳入哈希保证各产品设备码互不冒用；HUAJI 的结果与旧版逐字节一致。
         /// </summary>
         public static string DeviceChecksum(ushort productId, string fp8Hex, string challenge8Hex)
         {
@@ -289,7 +297,7 @@ namespace Kaleidoscope.Security
         /// <summary>
         /// 解析设备码（宽容处理大小写/内部空白/手抄混淆字符：O→0、I/L→1——hex 无这三个字母，
         /// 还原安全；前缀 "HUAJI" 本身含字母 I，混淆还原只能做在 body 段上）。
-        /// 自动识别 HUAJI / CURE 两种前缀；本重载只回指纹/挑战（主程序侧够用）。
+        /// 自动识别各产品前缀（HUAJI / CURE / IRIS / RFID / AGING）；本重载只回指纹/挑战（主程序侧够用）。
         /// 返回 false = 格式错误或校验位不对（输入串明显不是本体系设备码 / 抄错了）。
         /// </summary>
         public static bool TryParseDeviceCode(string text, out string fp8Hex, out string challenge8Hex)
@@ -298,7 +306,7 @@ namespace Kaleidoscope.Security
             return TryParseDeviceCode(text, out productId, out fp8Hex, out challenge8Hex);
         }
 
-        /// <summary>解析设备码并带回产品 ID（签发工具双产品自动识别用）。</summary>
+        /// <summary>解析设备码并带回产品 ID（签发工具多产品自动识别用）。</summary>
         public static bool TryParseDeviceCode(string text, out ushort productId,
             out string fp8Hex, out string challenge8Hex)
         {
@@ -316,7 +324,7 @@ namespace Kaleidoscope.Security
             }
             string s = sb.ToString();
 
-            // 前缀识别（两个前缀互不包含，顺序无妨；新增产品在此加一行）
+            // 前缀识别（各前缀互不包含，顺序无妨；新增产品在此加一行）
             ushort matched;
             string prefix;
             if (s.StartsWith(DeviceCodePrefix + "-", StringComparison.Ordinal))
@@ -338,6 +346,11 @@ namespace Kaleidoscope.Security
             {
                 matched = ProductRfid;
                 prefix = DeviceCodePrefixRfid;
+            }
+            else if (s.StartsWith(DeviceCodePrefixAging + "-", StringComparison.Ordinal))
+            {
+                matched = ProductAgingTestSystem;
+                prefix = DeviceCodePrefixAging;
             }
             else return false;
 
@@ -374,7 +387,7 @@ namespace Kaleidoscope.Security
         }
 
         /// <summary>
-        /// 按产品拼装 payload（签发工具双产品用）。产品 ID 写 [14..15] 大端，
+        /// 按产品拼装 payload（签发工具多产品用）。产品 ID 写 [14..15] 大端，
         /// 主程序验签后比对产品 ID 实现隔离。
         /// </summary>
         public static byte[] BuildPayload(ushort productId, byte[] fp4, byte[] ch4, byte type, byte days, uint startDays)
@@ -409,7 +422,7 @@ namespace Kaleidoscope.Security
 
         /// <summary>
         /// 解析 16 字节 payload 并带回产品 ID。注意：本方法**不限制产品 ID**
-        /// （签发工具要解析两个产品），主程序侧必须显式比对 productId == HostProductId。
+        /// （签发工具要解析多个产品），主程序侧必须显式比对 productId == HostProductId。
         /// </summary>
         public static bool TryParsePayload(byte[] payload, out ushort productId, out byte[] fp4, out byte[] ch4,
             out byte type, out byte days, out uint startDays)

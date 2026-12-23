@@ -147,7 +147,7 @@ namespace Kaleidoscope.Security
         {
             if (!LicenseCodec.TryParseDeviceCode(deviceCode, out productId, out fp8Hex, out challenge8Hex))
                 throw new ArgumentException(
-                    "设备码格式不正确（应为 HUAJI- / CURE- / IRIS- 前缀的完整设备码，含 8-8-4 三段 hex）", "deviceCode");
+                    "设备码格式不正确（应为 HUAJI- / CURE- / IRIS- / RFID- / AGING- 前缀的完整设备码，含 8-8-4 三段 hex）", "deviceCode");
             if (LicenseCodec.GetDeviceCodePrefix(productId) == null)
                 throw new ArgumentException("未知产品 ID：0x" + productId.ToString("X4"), "deviceCode");
 

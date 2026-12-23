@@ -9,7 +9,7 @@ namespace Kaleidoscope.Security
     /// KxSecurityNative.dll（纯 native）；发布包反编译只能看到常量与 P/Invoke 转发。
     /// 完整托管编解码只保留在厂商签发工具（Security\LicenseCodec.Full.cs，不参与主库编译）。
     ///
-    /// 宿主侧常用：ProductRfid + BuildDeviceCode(HostProductId, fp8, challenge)。
+    /// 宿主侧常用：BuildDeviceCode(HostProductId, fp8, challenge)（产品 ID 见下方常量）。
     /// </summary>
     public static class LicenseCodec
     {
@@ -26,12 +26,15 @@ namespace Kaleidoscope.Security
         public const ushort ProductIrisVision = 0x4952;
         /// <summary>产品 ID：RFIDPostPro（0x5246 = ASCII 'R''F'）。</summary>
         public const ushort ProductRfid = 0x5246;
+        /// <summary>产品 ID：AgingTestSystem（0x4154 = ASCII 'A''T'）。</summary>
+        public const ushort ProductAgingTestSystem = 0x4154;
 
         /// <summary>设备码前缀（历史口径，勿改——改前缀会让现场旧设备码无法识别）。</summary>
         public const string DeviceCodePrefix = "HUAJI";
         public const string DeviceCodePrefixCureLine = "CURE";
         public const string DeviceCodePrefixIrisVision = "IRIS";
         public const string DeviceCodePrefixRfid = "RFID";
+        public const string DeviceCodePrefixAging = "AGING";
 
         /// <summary>产品 ID → 设备码前缀；未知产品返回 null。</summary>
         public static string GetDeviceCodePrefix(ushort productId)
