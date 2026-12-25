@@ -97,10 +97,14 @@ function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedH
     if ($sigBytes.Length -ne 64) { Fail ("SIG 长度应为 64 字节，实际 " + $sigBytes.Length) }
 
     # 验签：SHA256(unsigned 全字节) + CNG ECC 公钥 + ECDSA P-256（IEEE P1363 r||s 64 字节）
+    # 注意：签名覆盖的是 UTF-8 字节，不能拿字符索引 $unsignedEnd 直接当字节数。
+    # 清单文件名含中文（如 烧屏测试控制中心.exe）时一个汉字占 3 字节，字符索引会短于
+    # 实际 unsigned 字节数 → 验签必失败（库侧实测踩坑）。按字符串重编码回 UTF-8 字节最稳。
+    $unsignedText = $content.Substring(0, $unsignedEnd)
+    $unsignedBytes = $utf8.GetBytes($unsignedText)
     $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $unsignedBytes = New-Object byte[] $unsignedEnd
-        if ($unsignedEnd -gt 0) { [Array]::Copy($bytes, 0, $unsignedBytes, 0, $unsignedEnd) }
+    try
+    {
         $hash = $sha.ComputeHash($unsignedBytes)
     } finally {
         $sha.Dispose()
@@ -121,7 +125,7 @@ function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedH
     if (-not $sigOk) { Fail 'integrity.dat 签名验证不通过（unsigned 被改动或签名与公钥不匹配）' }
 
     # 解析条目（只解析 unsigned 部分；行尾 \r/空格容错与 native 相同）
-    $unsignedText = $content.Substring(0, $unsignedEnd)
+    # 注：$unsignedText 已在验签前按字符索引切好（$content.Substring(0, $unsignedEnd)）。
     $lines = $unsignedText.Split("`n")
     $first = $true
     $count = 0
