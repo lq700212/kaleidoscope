@@ -1,6 +1,6 @@
 ﻿<#
 =============================================================================
- 宿主 Release 混淆统一入口（库侧通用，V2.11.1 起，所有宿主共用）
+ 宿主 Release 混淆统一入口（库侧通用，V2.11.1 起，所有宿主共用；V2.11.3 加 -ProjectDir 约定模式）
 
  干什么：
    宿主发布链把「未混淆输出目录」交给 Obfuscar 之前，都要重复做四件事：
@@ -10,21 +10,43 @@
    Kaleidoscope.dll），断言经常漏写。这里收口成一份，宿主只维护自己的
    obfuscar.xml（模块清单 + Skip 规则）。
 
- 用法（宿主发布链）：
-   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\obfuscate-host.ps1 `
-       -Config <宿主 obfuscar.xml> -InPath <未混淆目录> -OutPath <混淆输出目录> `
-       -VerifyPlaintextGone 'TagPipeline,LicenseGate' -ForbidAscii 'KX_DEV_LICENSE'
+ 用法（宿主发布链，二选一）：
+   ① 约定模式（V2.11.3 起，推荐）——宿主工程根目录放一份改好的 obfuscar.xml：
+      powershell -NoProfile -ExecutionPolicy Bypass -File Tools\obfuscate-host.ps1 `
+          -ProjectDir <宿主工程根目录> `
+          -VerifyPlaintextGone 'TagPipeline,LicenseGate' -ForbidAscii 'KX_DEV_LICENSE'
+      默认取 <ProjectDir> 下的：
+          Config  = <ProjectDir>\obfuscar.xml
+          InPath  = <ProjectDir>\bin\Release
+          OutPath = <ProjectDir>\bin\Obfuscated
+      显式传 -Config / -InPath / -OutPath 时以显式值为准（可只覆盖其中一项）。
+   ② 显式模式（V2.11.1 起旧调用方式，完全兼容）：
+      powershell -NoProfile -ExecutionPolicy Bypass -File Tools\obfuscate-host.ps1 `
+          -Config <宿主 obfuscar.xml> -InPath <未混淆目录> -OutPath <混淆输出目录> `
+          -VerifyPlaintextGone 'TagPipeline,LicenseGate' -ForbidAscii 'KX_DEV_LICENSE'
+
+   接入三步：
+     1) 复制 Tools\obfuscate-host.template.xml 到宿主工程根目录改名为 obfuscar.xml，
+        按注释改模块清单 / Skip 规则（4 个占位符保留，不要写死路径）；
+     2) 宿主发布链构建 Release 后调用本脚本（约定模式或显式模式）；
+     3) 本脚本只混淆 Module 列出的程序集到「干净的 OutPath」并断言通过后，宿主
+        发布脚本再补拷不在 Module 里的未混淆依赖（Kaleidoscope.UI.WinForms.dll /
+        第三方 dll / KxSecurityNative.dll）与原生 interop、配置等。
 
    配置模板占位符（本脚本按本次实际路径替换后交给 Obfuscar）：
-     %IN_PATH%        未混淆输入目录
-     %OUT_PATH%       混淆输出目录（不存在自动创建）
+     %IN_PATH%        未混淆输入目录（V2.11.3 起模板必须包含）
+     %OUT_PATH%       混淆输出目录（不存在自动创建；V2.11.3 起模板必须包含）
      %LOG_FILE%       Obfuscar 日志文件（缺省临时目录）
      %FRAMEWORK_PATH% .NET Framework 引用程序集目录（自动定位 v4.7.2）
 
  参数：
-   -Config               宿主 Obfuscar 配置模板，必填
-   -InPath               未混淆输入目录，必填
-   -OutPath              混淆输出目录，必填
+   -Config               宿主 Obfuscar 配置模板（未传 -ProjectDir 时必填；
+                         传了 -ProjectDir 默认 <ProjectDir>\obfuscar.xml，显式值优先）
+   -InPath               未混淆输入目录（未传 -ProjectDir 时必填；
+                         传了 -ProjectDir 默认 <ProjectDir>\bin\Release，显式值优先）
+   -OutPath              混淆输出目录（未传 -ProjectDir 时必填；
+                         传了 -ProjectDir 默认 <ProjectDir>\bin\Obfuscated，显式值优先）
+   -ProjectDir           宿主工程根目录（V2.11.3 约定模式；只补未显式传的 Config/InPath/OutPath）
    -ObfuscarExe          指定现成 Obfuscar.Console.exe（离线环境用）；缺省用
                          Tools\obfuscar\2.2.50（缺失自动从 nuget.org 下载）
    -LogFile              日志文件覆盖（缺省放临时目录，不落仓库）
@@ -40,12 +62,10 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$Config,
-    [Parameter(Mandatory = $true)]
-    [string]$InPath,
-    [Parameter(Mandatory = $true)]
-    [string]$OutPath,
+    [string]$Config = '',
+    [string]$InPath = '',
+    [string]$OutPath = '',
+    [string]$ProjectDir = '',
     [string]$ObfuscarExe = '',
     [string]$LogFile = '',
     [string[]]$VerifyPlaintextGone = @(),
@@ -170,6 +190,29 @@ function Resolve-FrameworkPath {
     return $null
 }
 
+# ---------------------------------------------------------------- ProjectDir 约定模式（V2.11.3）
+# 传了 -ProjectDir 时只补齐「没显式传」的三项，显式传了的以显式值为准；
+# 这样宿主发布链最常见的「工程根目录 + 默认约定路径」一行就能跑，
+# 而旧调用方式（显式传 -Config / -InPath / -OutPath）行为完全不变。
+if ($ProjectDir) {
+    if (-not (Test-Path -LiteralPath $ProjectDir -PathType Container)) {
+        Fail ("-ProjectDir 指定的宿主工程目录不存在：" + $ProjectDir)
+    }
+    $projectFull = (Resolve-Path -LiteralPath $ProjectDir).Path
+    if (-not $Config) { $Config = Join-Path $projectFull 'obfuscar.xml' }
+    if (-not $InPath) { $InPath = Join-Path $projectFull 'bin\Release' }
+    if (-not $OutPath) { $OutPath = Join-Path $projectFull 'bin\Obfuscated' }
+    Write-Info ("约定模式 -ProjectDir：" + $projectFull)
+} else {
+    $missing = @()
+    if (-not $Config) { $missing += '-Config' }
+    if (-not $InPath) { $missing += '-InPath' }
+    if (-not $OutPath) { $missing += '-OutPath' }
+    if ($missing.Count -gt 0) {
+        Fail ("缺少必填参数 " + ($missing -join ' / ') + "：请传 -ProjectDir <宿主工程目录>（约定模式自动取 <目录>\obfuscar.xml、<目录>\bin\Release、<目录>\bin\Obfuscated），或显式传 -Config / -InPath / -OutPath 三项")
+    }
+}
+
 # ---------------------------------------------------------------- 输入校验
 if (-not (Test-Path -LiteralPath $Config -PathType Leaf)) { Fail ("找不到混淆配置模板：" + $Config) }
 if (-not (Test-Path -LiteralPath $InPath -PathType Container)) { Fail ("未混淆输入目录不存在：" + $InPath) }
@@ -195,6 +238,11 @@ try {
     New-Item -ItemType Directory -Force -Path $workRoot | Out-Null
 
     $text = [IO.File]::ReadAllText($configFull, [Text.Encoding]::UTF8)
+    # V2.11.3：模板必须用占位符引用输入/输出目录（写死路径会让约定模式与复用失效，
+    # 也容易漏改别的宿主路径）。缺占位符提前 Fail，并指向库内模板。
+    if ((-not $text.Contains('%IN_PATH%')) -or (-not $text.Contains('%OUT_PATH%'))) {
+        Fail ("混淆配置模板缺少必需占位符 %IN_PATH% 或 %OUT_PATH%：" + $configFull + "（请从 Tools\obfuscate-host.template.xml 复制后修改，路径一律用占位符）")
+    }
     $text = $text.Replace('%IN_PATH%', (ConvertTo-XmlAttribute $inFull))
     $text = $text.Replace('%OUT_PATH%', (ConvertTo-XmlAttribute $outFull))
     $text = $text.Replace('%LOG_FILE%', (ConvertTo-XmlAttribute $resolveLog))

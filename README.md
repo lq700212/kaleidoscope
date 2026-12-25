@@ -345,7 +345,8 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
 | `Tools/build-native.ps1` | native 三档构建：`-Configuration Debug\|Release`（plain）加 `-ReleaseGuard`（guard 档，启用 `KX_RELEASE_GUARD` 反调试 + `integrity.dat` 验签）；缺省输出 `bin/<Configuration>` 与 `bin/<Configuration>-guard`，互斥锁 + stamp 增量；`-OutDir` 可指定输出 |
 | `Tools/IntegritySigner/` | net472 签名 CLI（源码链接 `LicenseCodec.Full.cs` / `LicenseIssuerCore.cs`）：`IntegritySigner.exe <unsigned> <keyFile> <sigOut>`，ECDSA P-256 64 字节 `r|s`（支持 `KXLSK2:` DPAPI 与旧裸 Base64 私钥） |
 | `Tools/make-integrity.ps1` | 生成/校验 `integrity.dat`：`-TargetDir -Files <文件名列表> -KeyFile <私钥>` 生成；`-Verify -TargetDir` 复核 |
-| `Tools/obfuscate-host.ps1` | **宿主混淆统一入口**（V2.11.1）：替换配置模板占位符（`%IN_PATH%`/`%OUT_PATH%`/`%LOG_FILE%`/`%FRAMEWORK_PATH%`）→ Obfuscar 2.2.50 → 断言「敏感明文消失（ASCII + UTF-16LE 双偏移）/ 契约名保留 / 禁止名不存在」；宿主只维护自己的 `obfuscar.xml`（模块清单 + Skip 规则），脚本零改动复用 |
+| `Tools/obfuscate-host.ps1` | **宿主混淆统一入口**（V2.11.1；V2.11.3 加 `-ProjectDir` 约定模式）：替换配置模板占位符（`%IN_PATH%`/`%OUT_PATH%`/`%LOG_FILE%`/`%FRAMEWORK_PATH%`）→ Obfuscar 2.2.50 → 断言「敏感明文消失（ASCII + UTF-16LE 双偏移）/ 契约名保留 / 禁止名不存在」；传 `-ProjectDir <宿主工程根>` 时自动取 `<根>\obfuscar.xml`、`<根>\bin\Release`、`<根>\bin\Obfuscated`（显式 `-Config/-InPath/-OutPath` 优先），并校验模板含 `%IN_PATH%`/`%OUT_PATH%` |
+| `Tools/obfuscate-host.template.xml` | **宿主混淆配置模板**（V2.11.3）：4 占位符 + Module 清单示例（宿主 exe + 分层库 `Core`/`Stores`/`Hsl`/`Security`）+ 必保 Skip 规则（JSON 模型 `SkipNamespace`、按 `FullName` 判断的 `SkipType`）+ 不可混淆范围（`Kaleidoscope.UI.WinForms.dll` / 第三方 dll / 原生核）+ `HideStrings=true` 口径；宿主复制到工程根目录改名 `obfuscar.xml`，只改模块名与 Skip |
 | `Tools/harden-release.ps1` | 宿主发布链统一入口：自动补入 guard native → 扫描 native 明文 → 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版（无 `KX_DEV_LICENSE`） → 生成签名 `integrity.dat` → 立即 `-Verify`；`-SkipNative`（native 已自行构建并签名，防重编改哈希）/ `-AllowRenamedPublicApi`（宿主全量改名，跳过 `LicenseGate` 正向断言） |
 
 - **`integrity.dat` 格式**（native 固定）：首行 `RFIDPOSTPRO-INTEGRITY-V1`；每条受保护文件一行
@@ -365,6 +366,57 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
   3. 宿主业务侧通过 `LicenseGate.IsProductionAllowed()` + `LicenseGate.CheckFeature(featureId)` 接入
      （`1=启动采集 2=周期巡检 3=上报发送 4=导出记录 5=保存配置 6=诊断探针`）；`LicenseGate.Refresh()` 已纳入
      `KxNative.SelfCheck()`，自校验失败强制回到 `NotActivated`。
+
+### 宿主接入混淆发布链（`Tools/obfuscate-host.ps1`）
+
+> 本节写给**发布链要把宿主 exe 与库程序集一起混淆**的宿主。V2.10.12 的「Release 自动混淆」只挂在完整
+> `Kaleidoscope.csproj` 上、且只混淆 `Kaleidoscope.Security`；**分层引用宿主**（分别引用
+> `Kaleidoscope.Core` / `Stores` / `Security` / `Hsl` 四个 csproj，如 IrisVision）没有库内自动混淆目标，
+> 必须由宿主发布链调 `Tools\obfuscate-host.ps1` 把宿主 exe 与所引分层 dll 放进同一批 Obfuscar。
+
+**先分清宿主是哪种引用形状，再决定 Module 清单**：
+
+| 引用形状 | 库里已有保护 | `obfuscar.xml` 的 Module 怎么写 |
+| --- | --- | --- |
+| **分层引用**（`Core`/`Stores`/`Security`/`Hsl` 四个 csproj 引用） | 无（分层 csproj 不带 Release 混淆目标） | 宿主 exe + 每个实际引用的分层 dll 全部列入同一批；`Core` 必须 `<SkipNamespace name="Kaleidoscope.Models*" />`（JSON 字段名） |
+| **完整库引用**（单个 `Kaleidoscope.dll`，`ProjectReference` 完整 `Kaleidoscope.csproj`） | Release 构建自动混淆 `Kaleidoscope.Security`（`KeepPublicApi=true`，见上一节） | 可直接用库自动混淆产物、宿主无需再列 `Kaleidoscope.dll`；若要与宿主 exe 一起全量改名叠加二次保护，再把 `Kaleidoscope.dll` 列入 Module（接 `harden-release.ps1` 时传 `-AllowRenamedPublicApi`） |
+
+**不可混淆范围**（不进 Module，断言通过后由宿主发布脚本原样补拷）：
+
+- `Kaleidoscope.UI.WinForms.dll`：宿主会按控件类型名/命名空间做主题过滤、查找外壳控件等，混淆会破坏约定；
+- 第三方 dll（`Newtonsoft.Json` / `NModbus` / `HslCommunication` / `System.Data.SQLite` 等）与原生 `KxSecurityNative.dll`；
+- 宿主自己按 `FullName`/类型名字符串判断的类型必须 `<SkipType>` 或 `<SkipNamespace>`；所有 JSON/配置模型命名空间
+  （`宿主*.Models*`、`Kaleidoscope.Models*`）必须 `SkipNamespace`（属性名即 JSON 字段名）。
+
+**三步接入（顺序不能反）**：
+
+1. 复制 [`Tools/obfuscate-host.template.xml`](Tools/obfuscate-host.template.xml) 到宿主工程根目录、改名 `obfuscar.xml`，
+   按注释改 Module 清单与 Skip 规则。**保留 4 个占位符**（`%IN_PATH%` / `%OUT_PATH%` / `%LOG_FILE%` /
+   `%FRAMEWORK_PATH%`），不要写死路径——脚本会按当次实际目录替换。
+2. 宿主构建 Release 后，**先只把 Module 列出的程序集混淆到干净的 `bin\Obfuscated`**（推荐约定模式，
+   显式传 `-Config` / `-InPath` / `-OutPath` 的旧方式仍完全兼容、可只覆盖其中一项）：
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File <kaleidoscope>\Tools\obfuscate-host.ps1 `
+       -ProjectDir <宿主工程根目录> `
+       -VerifyPlaintextGone '内部类型A,内部字符串B' -RequireAscii 'YourHost.Models' -ForbidAscii 'KX_DEV_LICENSE'
+   ```
+
+   约定模式默认取 `<ProjectDir>\obfuscar.xml`、`<ProjectDir>\bin\Release`、`<ProjectDir>\bin\Obfuscated`；
+   脚本对 `OutPath` **顶层全部 `.dll`/`.exe`** 做 ASCII + UTF-16LE（U0/U1 双偏移）字节视图断言：
+   `-VerifyPlaintextGone` 必须消失、`-RequireAscii` 必须保留、`-ForbidAscii` 必须不存在。
+3. 断言 PASS 后，宿主发布脚本再补拷不在 Module 里的未混淆依赖（`Kaleidoscope.UI.WinForms.dll`、第三方 dll）、
+   原生核 `KxSecurityNative.dll`、`x64|x86\SQLite.Interop.dll` 与配置文件。
+   **为什么 OutPath 必须先干净**：断言扫的是 `OutPath` 顶层所有 dll/exe，提前把未混淆文件拷进去既可能让
+   「明文消失」断言误报，也无法证明混淆真的生效。
+
+**发布前两道硬验证**（改混淆器版本 / 模板 / Skip 规则后必跑）：
+
+- **全量 JIT 探针**：对每个混淆产物程序集 `Assembly.LoadFrom` 后对所有方法调 `RuntimeHelpers.PrepareMethod`，
+  要求 `BAD_METHODS=0`。`HideStrings=true` 必须配 Obfuscar **2.2.50**（脚本内置缓存版本）：旧版 2.2.010716
+  曾写坏 IL（现场 S7RelayService 连上即崩的事故，参考 IrisVision 的 `tools/Check-ObfuscatedIl.ps1`）。
+- **端到端冒烟**：用 mock 或真实链路跑一遍混淆产物（协议握手、授权状态、报表落库、归档等），
+  未混淆 Debug/Release 全绿不代表混淆产物能跑。
 
 ## 设备对接速览
 

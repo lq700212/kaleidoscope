@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ============================================================
+     宿主混淆配置模板（Obfuscar 2.2.50，配套 Tools\obfuscate-host.ps1）
+
+     用法：复制本文件到宿主工程根目录、改名为 obfuscar.xml，
+     把下面 Module 清单与 Skip 规则改成宿主的模块名/契约名，然后二选一运行库统一入口：
+
+       ① 约定模式（V2.11.3 起，推荐）：
+            powershell -NoProfile -ExecutionPolicy Bypass -File `
+                <kaleidoscope>\Tools\obfuscate-host.ps1 -ProjectDir <宿主工程根目录>
+          默认取：Config = <ProjectDir>\obfuscar.xml
+                  InPath = <ProjectDir>\bin\Release
+                  OutPath = <ProjectDir>\bin\Obfuscated
+          显式传 -Config / -InPath / -OutPath 时以显式值为准、可只覆盖其中一项。
+
+       ② 显式模式（V2.11.1 起的旧调用方式，完全兼容）：
+            powershell -NoProfile -ExecutionPolicy Bypass -File Tools\obfuscate-host.ps1 `
+                -Config <宿主 obfuscar.xml> -InPath <未混淆目录> -OutPath <混淆输出目录>
+
+     占位符（由 obfuscate-host.ps1 按当次实际路径替换，不要写死路径）：
+       %IN_PATH%        未混淆输入目录（发布链刚构建完的 Release 输出）
+       %OUT_PATH%       混淆输出目录（脚本要求至少含 %IN_PATH% 与 %OUT_PATH% 两个占位符）
+       %LOG_FILE%       Obfuscar 日志（开头含重命名对照表，建议宿主另存为 Mapping.log）
+       %FRAMEWORK_PATH% .NET Framework 4.7.2 引用程序集目录（脚本自动定位）
+
+     接入步骤（顺序不能反）：
+       1) 构建 Release 后先只混淆 Module 列出的程序集到「干净的」OutPath；
+       2) 脚本对 OutPath 顶层 .dll / .exe 做字节视图断言（ASCII + UTF-16LE 双偏移）；
+       3) 断言通过后，再由宿主发布脚本补拷「不在 Module 里」的未混淆依赖与原生核。
+     为什么 OutPath 必须先干净：断言扫的是 OutPath 顶层全部 dll/exe，提前把未混淆依赖
+     （UI 控件库 / 第三方 dll / 原生核）拷进去，既可能让 -VerifyPlaintextGone 误报，
+     也无法证明混淆真的生效。
+
+     哪些程序集不要放进 Module（不可混淆范围，断言通过后原样补拷）：
+       - Kaleidoscope.UI.WinForms.dll：宿主按控件类型名/命名空间做过滤或反射
+         （圆角约定、找 KxPillShell、主题跳过库命名空间等），混淆会破坏约定。
+       - 第三方 dll（Newtonsoft.Json / NModbus / HslCommunication / System.Data.SQLite 等）
+         与原生 KxSecurityNative.dll：内部有反射或原生调用，混淆必崩。
+       - 注：WPF 控件库 Kaleidoscope.UI（同名程序集）同理只在宿主按类型名/资源名
+         访问时也属于不可混淆范围，按宿主引用形状保留原样。
+
+     库模块怎么列（按宿主引用形状二选一）：
+       A. 分层引用（Core / Stores / Security / Hsl 四个分层 csproj，IrisVision 用）：
+          —— 分层库没有库内自动混淆，发布链必须把宿主 exe 与实际引用的每个分层 dll
+             放进同一批 Obfuscar 全量改名（下面示例默认启用 Core，其余按引用取消注释）。
+       B. 完整库引用（单个 Kaleidoscope.dll）：
+          —— 库 Release 构建已自动混淆 Kaleidoscope.Security 命名空间（KeepPublicApi=true），
+             宿主可直接用；若要把 Kaleidoscope.dll 与宿主 exe 放进同一批全量改名叠加
+             二次保护，额外加 <Module file="%IN_PATH%\Kaleidoscope.dll" />（注意接
+             harden-release.ps1 时要带 -AllowRenamedPublicApi）。
+
+     铁律【必须保留的契约】：
+       1) 参与 JSON/配置序列化的模型命名空间必须 SkipNamespace（宿主 XXX.Models*、
+          Kaleidoscope.Models*）：属性名即 JSON 字段名，改名后旧配置读不回、新配置字段错乱。
+       2) 宿主按字符串 FullName/Name 判断的类型必须 SkipType 或 SkipNamespace
+          （主题按类型名跳过上色、按控件类型名查找等；示例见下）。
+       3) 宿主/库公开 API：KeepPublicApi=false 时 public 类型与方法也会改名；若宿主有
+          外部插件、脚本或跨程序集按名字符串反射的入口，改 KeepPublicApi=true 保留公开名。
+
+     混淆口径（与库 Tools\obfuscate.xml 一致）：
+       - KeepPublicApi=false + HidePrivateApi=true + RenameProperties/Events/Fields=true：
+         全量改名（含 public），隐藏内部实现。
+       - HideStrings=true：加密字符串常量（防 IP / 相机指令 / 内部路径被 strings 直接搜出）。
+         必须用 Obfuscar 2.2.50（obfuscate-host.ps1 内置缓存版本）：旧版 2.2.010716 的
+         HideStrings 曾写坏 IL（2026-12-02 现场事故，坏掉 S7RelayService.FullRewriteNoLock
+         等 8 个方法，连上即崩）。2.2.50 下实测 5 个模块全量 JIT 无坏方法（BAD_METHODS=0）。
+       - UseUnicodeNames=true：改名用难读 Unicode 字符；SkipEnums=true 避免枚举 ToString
+         破坏；ReuseNames=false 不同实体不共用短名（崩溃栈好辨认）。
+       - 改混淆器版本 / 本模板 / Skip 规则后，发布前必须过全量 JIT 探针
+         （RuntimeHelpers.PrepareMethod，BAD_METHODS=0，参考 IrisVision/tools/Check-ObfuscatedIl.ps1）
+         与端到端冒烟（mock 或真实链路），不能只看未混淆的 Debug/Release 测试。
+     ============================================================ -->
+<Obfuscator>
+  <Var name="InPath" value="%IN_PATH%" />
+  <Var name="OutPath" value="%OUT_PATH%" />
+  <Var name="LogFile" value="%LOG_FILE%" />
+
+  <!-- 全量改名 + 字符串加密口径（按宿主需要调整，说明见上方注释） -->
+  <Var name="KeepPublicApi" value="false" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Var name="HideStrings" value="true" />
+  <Var name="SkipEnums" value="true" />
+  <Var name="UseUnicodeNames" value="true" />
+  <Var name="ReuseNames" value="false" />
+
+  <!-- 引用程序集解析目录（由 obfuscate-host.ps1 自动定位 .NET Framework 4.7.2） -->
+  <AssemblySearchPath path="%FRAMEWORK_PATH%" />
+
+  <!-- ===== 模块清单：把下面示例替换成本宿主实际输出文件名 ===== -->
+
+  <!-- 宿主 exe：配置模型保留 JSON 字段名；按 FullName 判定的类型保留全名（没有就删掉该行） -->
+  <Module file="%IN_PATH%\YourHost.exe">
+    <SkipNamespace name="YourHost.Models*" />
+    <SkipType name="YourHost.Controls.YourSpecialControl" />
+  </Module>
+
+  <!-- 分层库引用示例：按宿主实际引用的分层取消注释 / 删掉未引用的层。
+       Core 含配置模型 Kaleidoscope.Models*，必须 SkipNamespace 保留 JSON 字段名。 -->
+  <Module file="%IN_PATH%\Kaleidoscope.Core.dll">
+    <SkipNamespace name="Kaleidoscope.Models*" />
+  </Module>
+  <!--
+  <Module file="%IN_PATH%\Kaleidoscope.Stores.dll" />
+  <Module file="%IN_PATH%\Kaleidoscope.Hsl.dll" />
+  <Module file="%IN_PATH%\Kaleidoscope.Security.dll" />
+  -->
+
+  <!-- 完整库引用示例（只引单个 Kaleidoscope.dll 时使用；已随库 Release 自动混淆过，同批叠加可选）：
+  <Module file="%IN_PATH%\Kaleidoscope.dll" />
+  -->
+</Obfuscator>

@@ -1,5 +1,42 @@
 # 版本改动记录
 
+## V2.11.3（2026-12-25）宿主混淆模板 + `obfuscate-host.ps1` `-ProjectDir` 约定模式 + 接入文档
+
+### 新增
+
+- **`Tools/obfuscate-host.template.xml`**（UTF-8）：宿主混淆配置模板（Obfuscar 2.2.50），配套 `Tools/obfuscate-host.ps1`。
+  含 4 个占位符（`%IN_PATH%` / `%OUT_PATH%` / `%LOG_FILE%` / `%FRAMEWORK_PATH%`）、模块清单示例（宿主 exe +
+  库分层 `Core`/`Stores`/`Hsl`/`Security`）、必须 `SkipNamespace`/`SkipType` 的契约（JSON 模型、按 `FullName` 判断的控件）、
+  不可混淆范围（`Kaleidoscope.UI.WinForms.dll` / 第三方 dll / 原生 `KxSecurityNative.dll`）与 `HideStrings=true` 口径
+  （注明旧版 2.2.010716 写坏 IL 的历史与 2.2.50 可用结论）。宿主复制后只改模块名/Skip 即可接入。
+- **`Tools/obfuscate-host.ps1` 新增 `-ProjectDir` 约定模式**：传 `-ProjectDir <宿主工程根目录>` 时默认取
+  `Config=<ProjectDir>\obfuscar.xml`、`InPath=<ProjectDir>\bin\Release`、`OutPath=<ProjectDir>\bin\Obfuscated`；
+  显式传 `-Config/-InPath/-OutPath` 时以显式值为准（旧调用方式零破坏，三参不再标 `Mandatory`，缺参改为清晰中文报错）。
+  读取模板后校验至少包含 `%IN_PATH%` 与 `%OUT_PATH%` 两个占位符，缺失提前 `Fail` 并提示从模板复制。
+- **文档**：`README.md` 新增「宿主接入混淆发布链（`Tools/obfuscate-host.ps1`）」小节（区分完整库引用与分层库引用、
+  三步接入、先混淆到干净目录再断言后补拷、JIT 探针与端到端冒烟、更新加固基础设施表中的脚本行）；
+  `使用说明.md` 新增「十二、发布与混淆接入」精简章节与目录项。
+
+### 为什么
+
+- V2.10.12 的库 Release 自动混淆只挂在完整 `Kaleidoscope.csproj` 上、且只混淆 `Kaleidoscope.Security`；
+  分层引用（Core / Stores / Hsl / Security 四个 csproj）没有混淆目标，分层宿主（如 IrisVision）误以为
+  「宿主免配」已生效，发布包里仍是可读 IL。库侧此前又缺宿主模板与接入文档，宿主只能自备配置手填路径与断言名单。
+- 本次补齐模板 + 约定模式 + 文档后，分层宿主只需维护一份 `obfuscar.xml`、一行 `-ProjectDir` 调用即可接入。
+
+### 验证
+
+- 临时最小宿主（模板复制改写模块名，`-ProjectDir` 约定模式）：Obfuscar 2.2.50 混淆 7 个模块成功，
+  `-VerifyPlaintextGone` / `-RequireAscii` / `-ForbidAscii` 三类断言 PASS、产物可运行；
+  缺任何必填参数与模板缺 `%IN_PATH%` 两个错误分支均 ExitCode=1 且给出中文提示；
+  显式覆盖 `-OutPath` 生效（只补齐未显式传的路径）。
+- 宿主 IrisVision 发布链（继续显式传三参 + `-LogFile`，模板 4 占位符）：5 模块混淆、
+  IL 探针 `BAD_METHODS=0 TOTAL_METHODS=4997`、端到端 mock（含 S7）46/46 PASS、zip 15 项且不含 Mapping。
+
+### 版本
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.11.2 → 2.11.3`。
+
 ## V2.11.2（2026-12-23）修复 KxLiquidGlassBar 在「所有子项都取消选中」时胶囊残留
 
 ### 修复
