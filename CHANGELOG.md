@@ -1,5 +1,38 @@
 # 版本改动记录
 
+## V2.11.4（2026-12-25）授权核协议核心下沉 + 令牌真消费 + 自校验/反调试加固 + 独立完整性密钥/ConfuserEx 入口
+
+### 新增
+
+- **协议核心下沉 `KxSecurityNative.dll`（新增导出序号 16~24）**：`KxLicMesRender` / `KxLicMesAppendLineEnding` /
+  `KxLicMesClassifyReply` / `KxLicMesParseEcho` / `KxLicChecksum` / `KxLicFrameParse` / `KxLicFrameBuild` /
+  `KxLicTagClassify` / `KxLicTagParse`。所有入口先过 `GuardOk`（完整性 + 自身代码页 + 反调试）；实现与托管
+  `MesMessageCodec`/`ReaderFrame`/`FrameChecksum`/`TagReplyParser` 逐字节一致（宿主 golden 375 用例全过）。
+- **令牌真消费**：`KxLicCheckFeature` 产出的 16 字节令牌现在与 `nonce` 一起由 `KxLicMesRender(featureId=3)`
+  校验并一次性消费（HMAC 混入进程纪元/状态/指纹/完整性标记）；同一 nonce 二次使用被拒，托管层只判 bool
+  不再能绕过上报组帧。新增 `LicenseGate.TryCheckFeatureWithToken(featureId, out nonce, out token)`。
+- **`kTokenKey` 编译期去明文**（XOR 密文表 + 运行期栈上还原用完清零）。
+- **自校验/反调试加固（ReleaseGuard）**：反调试增加 PEB `BeingDebugged`/`NtGlobalFlag`、内核调试器
+  `NtQuerySystemInformation(35)`、已知注入工具模块（frida/SbieDll）；新增自身导出/关键函数入口 32 字节与
+  磁盘 DLL 比对（防 inline hook）；自校验缓存 300s 固定窗口改为 15~60s 随机；清单支持 `VERSION` 行与子目录
+  相对路径（如 `x64\SQLite.Interop.dll`）；版本水位 `MaxVersion`（ini+注册表取高值，低于即判 Expired，防降级）。
+- **完整性验签密钥分离**：`build-native.ps1` 新增 `-IntegrityPubKeyB64` / `-RequireIntegrityVersion`
+  （生成构建期头 `kx_integrity_build.h`，不注入时回落激活公钥保持兼容）；`make-integrity.ps1` 新增
+  `-PubKeyB64` / `-Version`；`harden-release.ps1` 透传同参数。`IntegritySigner` 新增 `keygen <keyFile>`
+  模式（生成独立 DPAPI 保护的完整性密钥对并打印公钥）。
+- **`Tools/confuse-host.ps1`**：宿主第二层加固统一入口（ConfuserEx 1.6.0：anti tamper + constants +
+  ctrl flow + anti ildasm，不改名）；工具目录 `Tools/ConfuserEx/` 已加入库 .gitignore。
+- **手工控制流平坦化 + 不透明谓词**：`VerifyAndConsumeFeatureTokenLocked` / `StateAllowedLocked` 改成 switch
+  状态机（无 LLVM/OLLVM 工具链下的源码级替代，不改变任何功能语义）。
+
+### 修复/注意
+
+- `make-integrity.ps1` 生成/校验清单允许子目录相对路径（拒绝 `..`/盘符/前导分隔符）。
+- 清单 `VERSION` 行存在时必须与宿主 exe FileVersion（major.minor.build）一致，`KX_INTEGRITY_REQUIRE_VERSION`
+  下缺失也判失败。
+- 其它宿主升级本库后：若未传 `-IntegrityPubKeyB64`/`-PubKeyB64` 仍按原激活公钥校验；如需使用 updated
+  `make-integrity.ps1 -Version`，请同步在 native 构建时加 `-RequireIntegrityVersion`。
+
 ## V2.11.3（2026-12-25）宿主混淆模板 + `obfuscate-host.ps1` `-ProjectDir` 约定模式 + 接入文档
 
 ### 新增

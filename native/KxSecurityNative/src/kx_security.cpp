@@ -21,8 +21,16 @@
 #include <cstring>
 #include <cstdint>
 #include <climits>
+#include <utility>
 
 #include "include/kx_license_api.h"
+
+// 可选构建期配置头（由 Tools/build-native.ps1 生成）：独立完整性验签公钥 / 清单版本行要求。
+#if defined(__has_include)
+#  if __has_include("kx_integrity_build.h")
+#    include "kx_integrity_build.h"
+#  endif
+#endif
 
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "crypt32.lib")
@@ -30,6 +38,7 @@
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "wbemuuid.lib")
+#pragma comment(lib, "version.lib")
 
 namespace {
 
@@ -90,6 +99,26 @@ __declspec(noinline) std::wstring RevealWide(const WideSecret<N>& s, unsigned ch
     return out;
 }
 
+template <size_t N>
+struct ByteSecret { unsigned char b[N]; };
+
+template <size_t N>
+constexpr ByteSecret<N> MakeBytes(const unsigned char (&s)[N], unsigned char seed)
+{
+    ByteSecret<N> r{};
+    for (size_t i = 0; i < N; ++i)
+        r.b[i] = (unsigned char)(s[i] ^ (unsigned char)(seed + (unsigned char)(i * 31)));
+    return r;
+}
+
+template <size_t N>
+__declspec(noinline) void RevealBytes(const ByteSecret<N>& s, unsigned char seed, unsigned char* out)
+{
+    volatile unsigned char vs = seed;
+    for (size_t i = 0; i < N; ++i)
+        out[i] = (unsigned char)(s.b[i] ^ (unsigned char)((unsigned char)vs + (unsigned char)(i * 31)));
+}
+
 } // namespace kx_obf
 
 #define KX_STR(lit) ([]{ static constexpr auto _kxEnc = kx_obf::MakeNarrow(lit, (unsigned char)0x5A); return kx_obf::RevealNarrow(_kxEnc, (unsigned char)0x5A); }())
@@ -108,11 +137,18 @@ const unsigned char kTypeTrial     = 0x54;
 const int  kChallengeEraDays = 30;
 const long long kRollbackToleranceMinutes = 60;
 
-// 多点特性令牌 HMAC 密钥（只用于给独立 feature 判定产出不透明令牌）
-const unsigned char kTokenKey[32] = {
+// 多点特性令牌 HMAC 密钥（只用于给独立 feature 判定产出不透明令牌）。
+// 不在二进制中留明文：编译期 XOR 成密文表，运行期在栈上临时还原、用完清零。
+// ⚠ 改了初始明文会让所有 CheckFeature 令牌口径变化（令牌不持久化，无需兼容）。
+constexpr kx_obf::ByteSecret<32> kTokenKeySecret = kx_obf::MakeBytes({
     0x7A, 0x3C, 0xD1, 0x59, 0xE2, 0x8B, 0x44, 0x16, 0x9F, 0x0D, 0xC7, 0x63, 0x21, 0xA8, 0x5E, 0xB4,
     0x0E, 0x72, 0x9A, 0xF1, 0x35, 0xC0, 0x6D, 0x88, 0x19, 0xB7, 0x4F, 0xD3, 0x62, 0x27, 0xAC, 0xE0
-};
+}, (unsigned char)0x9D);
+
+__declspec(noinline) void RevealTokenKey(unsigned char key[32])
+{
+    kx_obf::RevealBytes(kTokenKeySecret, (unsigned char)0x9D, key);
+}
 
 // ---- 全局状态 ----
 std::recursive_mutex g_mu;
@@ -134,7 +170,14 @@ std::wstring g_fpError;
 bool          g_integrityChecked = false;
 bool          g_integrityOk = false;
 unsigned long long g_integrityTick = 0;
+unsigned long long g_integrityInterval = 30000;   // 自校验间隔（每次校验后随机化为 15~60s）
 unsigned long long g_lastTamperTick = 0;
+unsigned long long g_guardEpoch = 0;              // 进程级随机纪元，混入特性令牌防跨进程重放
+
+// 已消费的一次性令牌 nonce（环形表；防同一令牌重复使用）
+struct UsedNonceEntry { int valid; int featureId; unsigned long long nonce; };
+UsedNonceEntry g_usedNonces[64] = {};
+int g_usedNoncePos = 0;
 
 // ============================================================================
 // 基础工具
@@ -324,10 +367,10 @@ bool Sha256(const void* data, size_t len, unsigned char out[32])
     return ok;
 }
 
-bool EcdsaVerifyP256(const unsigned char* data, size_t len, const unsigned char* sig, size_t sigLen)
+bool EcdsaVerifyP256WithKey(const unsigned char* data, size_t len,
+                            const unsigned char* sig, size_t sigLen, const std::string& pubKey)
 {
-    if (!data || sigLen != 64) return false;
-    std::string pubKey = KX_STR("RUNTMSAAAAC3yK15WAS0/x4zoT3NM94LQKUXUxO5vURNnZqQGf04ADsYST7M/vzG/5bm9mf4IqCyGREKBPZAis1I5uEp93k4");
+    if (!data || sigLen != 64 || pubKey.empty()) return false;
     unsigned char pubBlob[128];
     DWORD pubBlobLen = (DWORD)sizeof(pubBlob);
     if (!CryptStringToBinaryA(pubKey.c_str(), (DWORD)pubKey.size(), CRYPT_STRING_BASE64, pubBlob, &pubBlobLen, nullptr, nullptr))
@@ -349,6 +392,25 @@ bool EcdsaVerifyP256(const unsigned char* data, size_t len, const unsigned char*
         BCryptCloseAlgorithmProvider(alg, 0);
     }
     return ok;
+}
+
+// 激活码验签公钥（与 LicenseCodec.PubKeyB64 同值；所有产品共用激活信任根）
+bool EcdsaVerifyP256(const unsigned char* data, size_t len, const unsigned char* sig, size_t sigLen)
+{
+    std::string pubKey = KX_STR("RUNTMSAAAAC3yK15WAS0/x4zoT3NM94LQKUXUxO5vURNnZqQGf04ADsYST7M/vzG/5bm9mf4IqCyGREKBPZAis1I5uEp93k4");
+    return EcdsaVerifyP256WithKey(data, len, sig, sigLen, pubKey);
+}
+
+// 完整性清单验签公钥（与激活码签发私钥分离：构建期可用 KX_INTEGRITY_PUBKEY_B64 注入独立公钥；
+// 未注入时回落激活公钥，保持其他宿主兼容）
+bool EcdsaVerifyIntegrityP256(const unsigned char* data, size_t len, const unsigned char* sig, size_t sigLen)
+{
+#ifdef KX_INTEGRITY_PUBKEY_B64
+    std::string pubKey = KX_STR(KX_INTEGRITY_PUBKEY_B64);
+#else
+    std::string pubKey = KX_STR("RUNTMSAAAAC3yK15WAS0/x4zoT3NM94LQKUXUxO5vURNnZqQGf04ADsYST7M/vzG/5bm9mf4IqCyGREKBPZAis1I5uEp93k4");
+#endif
+    return EcdsaVerifyP256WithKey(data, len, sig, sigLen, pubKey);
 }
 
 std::string HexUpper(const unsigned char* b, size_t len)
@@ -498,6 +560,121 @@ void HmacSha256(const unsigned char* key, size_t keyLen, const unsigned char* ms
     for (int i = 0; i < 64; ++i) outer[i] = (unsigned char)(k[i] ^ 0x5C);
     memcpy(outer + 64, innerHash, 32);
     Sha256(outer, sizeof(outer), out);
+}
+
+unsigned long long EnsureGuardEpoch()
+{
+    if (g_guardEpoch == 0)
+    {
+        LARGE_INTEGER qpc;
+        QueryPerformanceCounter(&qpc);
+        unsigned long long v = (unsigned long long)qpc.QuadPart
+            ^ ((unsigned long long)GetCurrentProcessId() << 32)
+            ^ (unsigned long long)GetTickCount64();
+        if (v == 0) v = 0x9E3779B97F4A7C15ULL;
+        g_guardEpoch = v;
+    }
+    return g_guardEpoch;
+}
+
+// 特性令牌 = HMAC-SHA256(key, featureId(LE32)||nonce(LE64)||state(LE32)||fp8(32,零填充)||epoch(LE64)||guardFlags(LE32))[0..15]
+// guardFlags 把「完整性/反调试是否通过」混进令牌：令牌只在完整、安全的环境下产出且验证口径一致。
+__declspec(noinline) void ComputeFeatureTokenLocked(int featureId, unsigned long long nonce, unsigned char out16[16])
+{
+    unsigned char msg[64];
+    memset(msg, 0, sizeof(msg));
+    msg[0] = (unsigned char)(featureId & 0xFF);
+    msg[1] = (unsigned char)((featureId >> 8) & 0xFF);
+    msg[2] = (unsigned char)((featureId >> 16) & 0xFF);
+    msg[3] = (unsigned char)((featureId >> 24) & 0xFF);
+    for (int i = 0; i < 8; ++i) msg[4 + i] = (unsigned char)((nonce >> (i * 8)) & 0xFF);
+    msg[12] = (unsigned char)(g_state & 0xFF);
+    msg[13] = (unsigned char)((g_state >> 8) & 0xFF);
+    msg[14] = (unsigned char)((g_state >> 16) & 0xFF);
+    msg[15] = (unsigned char)((g_state >> 24) & 0xFF);
+    std::string fp = Utf8(g_fp8);
+    size_t fpLen = fp.size() < 32 ? fp.size() : 32;
+    if (fpLen > 0) memcpy(msg + 16, fp.data(), fpLen);
+    unsigned long long epoch = EnsureGuardEpoch();
+    for (int i = 0; i < 8; ++i) msg[48 + i] = (unsigned char)((epoch >> (i * 8)) & 0xFF);
+    unsigned int flags = g_integrityOk ? 0x600D5AFEU : 0u;
+    msg[56] = (unsigned char)(flags & 0xFF);
+    msg[57] = (unsigned char)((flags >> 8) & 0xFF);
+    msg[58] = (unsigned char)((flags >> 16) & 0xFF);
+    msg[59] = (unsigned char)((flags >> 24) & 0xFF);
+
+    unsigned char key[32];
+    RevealTokenKey(key);
+    unsigned char mac[32];
+    HmacSha256(key, sizeof(key), msg, sizeof(msg), mac);
+    SecureZeroMemory(key, sizeof(key));
+    memcpy(out16, mac, 16);
+}
+
+// 不透明谓词：连续整数乘积恒为偶数，运行期永远返回 true；volatile 读取防止 /O2 常量折叠。
+// 配合下面的手工控制流平坦化（工具链无 LLVM/OLLVM，见 Docs/01），抬高静态阅读难度；
+// 不改变任何功能语义，命中失败分支也只会返回安全结果（拒绝）。
+__declspec(noinline) bool OpaqueAlwaysTrue()
+{
+    volatile unsigned int x = (unsigned int)GetTickCount();
+    return ((x * (x + 1u)) & 1u) == 0u;
+}
+
+bool NonceConsumeLocked(int featureId, unsigned long long nonce)
+{
+    for (int i = 0; i < 64; ++i)
+    {
+        if (g_usedNonces[i].valid && g_usedNonces[i].featureId == featureId && g_usedNonces[i].nonce == nonce)
+            return false;
+    }
+    g_usedNonces[g_usedNoncePos].valid = 1;
+    g_usedNonces[g_usedNoncePos].featureId = featureId;
+    g_usedNonces[g_usedNoncePos].nonce = nonce;
+    g_usedNoncePos = (g_usedNoncePos + 1) % 64;
+    return true;
+}
+
+// 验证并消费一次性令牌（调用方需持有 g_mu，且已确认 GuardOk / 授权态可用）。
+// 手工控制流平坦化（switch 状态机 + 不透明谓词）：关键判定不在入口线性的 if 链里，
+// 反汇编时需还原状态流转才能看出校验顺序。
+__declspec(noinline) bool VerifyAndConsumeFeatureTokenLocked(int featureId, unsigned long long nonce,
+                                        const unsigned char* token, int tokenLen)
+{
+    volatile int st = 0;
+    unsigned char expect[16] = { 0 };
+    unsigned char diff = 0;
+    int result = 0;
+    int loops = 0;
+    while (st != 9 && loops++ < 32)
+    {
+        switch (st)
+        {
+        case 0:
+            if (!OpaqueAlwaysTrue()) return false;
+            st = (nonce == 0 || !token || tokenLen != 16) ? 9 : 1;
+            break;
+        case 1:
+            ComputeFeatureTokenLocked(featureId, nonce, expect);
+            st = 2;
+            break;
+        case 2:
+            diff = 0;
+            for (int i = 0; i < 16; ++i) diff |= (unsigned char)(token[i] ^ expect[i]);
+            st = 3;
+            break;
+        case 3:
+            st = (diff != 0) ? 9 : 4;
+            break;
+        case 4:
+            result = NonceConsumeLocked(featureId, nonce) ? 1 : 0;
+            st = 9;
+            break;
+        default:
+            st = 9;
+            break;
+        }
+    }
+    return result != 0;
 }
 
 // ============================================================================
@@ -944,15 +1121,37 @@ std::wstring RuntimeReason(const wchar_t* s)
     return std::wstring(s ? s : L"");
 }
 
-bool StateAllowedLocked()
+// 手工控制流平坦化（switch 状态机 + 不透明谓词）：判定顺序不再是一条可见的 if 链。
+__declspec(noinline) bool StateAllowedLocked()
 {
-    if (g_state == 2) return true; // Permanent
-    if (g_state == 1)              // Trial
+    volatile int st = 0;
+    int result = 0;
+    int loops = 0;
+    while (st != 4 && loops++ < 16)
     {
-        if (!g_hasTrialExpiry) return false;
-        return TodayDaysLocal() <= g_trialExpiryDay;
+        switch (st)
+        {
+        case 0:
+            if (!OpaqueAlwaysTrue()) return false;
+            st = (g_state == 2) ? 3 : 1;
+            if (st == 3) result = 1;
+            break;
+        case 1:
+            st = (g_state == 1 && g_hasTrialExpiry) ? 2 : 4;
+            break;
+        case 2:
+            result = TodayDaysLocal() <= g_trialExpiryDay ? 1 : 0;
+            st = 4;
+            break;
+        case 3:
+            st = 4;
+            break;
+        default:
+            st = 4;
+            break;
+        }
     }
-    return false;
+    return result != 0;
 }
 
 bool UpdateWaterMarkLocked(bool& rolledBack)
@@ -1101,14 +1300,126 @@ void RefreshCoreLocked()
 }
 
 // ============================================================================
-// 自校验（integrity.dat 清单签名 + 文件哈希）与反调试（仅 KX_RELEASE_GUARD）
+// 版本水位（防降级：记录历史运行过的最高版本，低于它直接判过期）
+// ============================================================================
+
+bool ReadExeVersionString(std::wstring& out)
+{
+    EnsureExePaths();
+    out.clear();
+    DWORD dummy = 0;
+    DWORD size = GetFileVersionInfoSizeW(g_exePath.c_str(), &dummy);
+    if (size == 0) return false;
+    std::vector<unsigned char> buf(size);
+    if (!GetFileVersionInfoW(g_exePath.c_str(), 0, size, buf.data())) return false;
+    VS_FIXEDFILEINFO* fi = nullptr;
+    UINT len = 0;
+    if (!VerQueryValueW(buf.data(), KX_WSTR(L"\\").c_str(), (void**)&fi, &len) ||
+        !fi || len < sizeof(VS_FIXEDFILEINFO))
+        return false;
+    unsigned major = HIWORD(fi->dwFileVersionMS);
+    unsigned minor = LOWORD(fi->dwFileVersionMS);
+    unsigned build = HIWORD(fi->dwFileVersionLS);
+    if (major == 0 && minor == 0 && build == 0) return false;
+    wchar_t s[64];
+    swprintf_s(s, L"%u.%u.%u", major, minor, build);
+    out = s;
+    return true;
+}
+
+bool ParseVersionTriple(const std::wstring& s, int v[3])
+{
+    v[0] = v[1] = v[2] = 0;
+    std::wstring t = TrimW(s);
+    return swscanf_s(t.c_str(), L"%d.%d.%d", &v[0], &v[1], &v[2]) == 3;
+}
+
+int CompareVersionTriple(const int a[3], const int b[3])
+{
+    for (int i = 0; i < 3; ++i)
+        if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+    return 0;
+}
+
+std::wstring RegReadNamedValue(const std::wstring& valueName)
+{
+    HKEY h = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, g_regRoot.c_str(), 0, KEY_READ, &h) != ERROR_SUCCESS) return std::wstring();
+    wchar_t buf[256];
+    DWORD size = sizeof(buf);
+    DWORD type = 0;
+    LONG r = RegQueryValueExW(h, valueName.c_str(), nullptr, &type, (LPBYTE)buf, &size);
+    RegCloseKey(h);
+    if (r != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ)) return std::wstring();
+    size_t chars = size / sizeof(wchar_t);
+    if (chars > 0 && buf[chars - 1] == L'\0') --chars;
+    return std::wstring(buf, chars);
+}
+
+void RegWriteNamedValue(const std::wstring& valueName, const std::wstring& value)
+{
+    HKEY h = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, g_regRoot.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &h, nullptr) != ERROR_SUCCESS)
+        return;
+    RegSetValueExW(h, valueName.c_str(), 0, REG_SZ, (const BYTE*)value.c_str(),
+        (DWORD)((value.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(h);
+}
+
+// 版本水位：ini [License] MaxVersion + 注册表 MaxVersion 取高值；当前版本低于高值 → 视为降级（Expired）。
+// 只增不减；ClearActivation 不清水位（清激活不能把版本水位一起清零，否则可借降级回旧版）。
+void EnforceVersionWatermarkLocked()
+{
+    std::wstring cur;
+    if (!ReadExeVersionString(cur)) return;
+    int curV[3];
+    if (!ParseVersionTriple(cur, curV)) return;
+
+    std::wstring iniMark;
+    if (IniReadValue(g_iniPath, KX_WSTR(L"License"), KX_WSTR(L"MaxVersion"), iniMark) != INI_FOUND)
+        iniMark.clear();
+    std::wstring regMark = RegReadNamedValue(KX_WSTR(L"MaxVersion"));
+
+    int maxV[3] = { 0, 0, 0 };
+    bool hasMax = false;
+    int t[3];
+    if (ParseVersionTriple(iniMark, t) && (!hasMax || CompareVersionTriple(t, maxV) > 0))
+    {
+        memcpy(maxV, t, sizeof(maxV));
+        hasMax = true;
+    }
+    if (ParseVersionTriple(regMark, t) && (!hasMax || CompareVersionTriple(t, maxV) > 0))
+    {
+        memcpy(maxV, t, sizeof(maxV));
+        hasMax = true;
+    }
+
+    if (hasMax && CompareVersionTriple(curV, maxV) < 0)
+    {
+        wchar_t maxStr[64];
+        swprintf_s(maxStr, L"%d.%d.%d", maxV[0], maxV[1], maxV[2]);
+        g_state = 3; // Expired
+        g_reason = KX_WSTR(L"检测到程序版本回退（当前 ") + cur + KX_WSTR(L"，历史最高 ") + maxStr
+            + KX_WSTR(L"），已按过期处理");
+        return;
+    }
+    if (!hasMax || CompareVersionTriple(curV, maxV) > 0)
+    {
+        IniWriteValue(g_iniPath, KX_WSTR(L"License"), KX_WSTR(L"MaxVersion"), cur);
+        RegWriteNamedValue(KX_WSTR(L"MaxVersion"), cur);
+    }
+}
+
+// ============================================================================
+// 自校验（integrity.dat 清单签名 + 文件哈希 + 自身代码页比对）与反调试（仅 KX_RELEASE_GUARD）
 // ============================================================================
 
 #ifdef KX_RELEASE_GUARD
 
 typedef LONG (NTAPI *NtQueryInformationProcessFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+typedef LONG (NTAPI *NtQuerySystemInformationFn)(ULONG, PVOID, ULONG, PULONG);
 
-bool DebuggerDetected()
+__declspec(noinline) bool DebuggerDetected()
 {
     if (IsDebuggerPresent()) return true;
     BOOL remote = FALSE;
@@ -1137,6 +1448,29 @@ bool DebuggerDetected()
                 debugFlags == 0)
                 return true;
         }
+
+        // 内核调试器（SystemKernelDebuggerInformation = 35）
+        std::string qsiName = KX_STR("NtQuerySystemInformation");
+        NtQuerySystemInformationFn qsi =
+            (NtQuerySystemInformationFn)GetProcAddress(ntdll, qsiName.c_str());
+        if (qsi)
+        {
+            struct KxKernelDebugInfo { unsigned char enabled; unsigned char notPresent; } kdbg = { 0, 0 };
+            ULONG ret = 0;
+            if (qsi(35, &kdbg, (ULONG)sizeof(kdbg), &ret) == 0 && kdbg.enabled && !kdbg.notPresent)
+                return true;
+        }
+    }
+
+    // PEB.BeingDebugged / PEB.NtGlobalFlag（x64：PEB 在 gs:[0x60]，NtGlobalFlag 偏移 0xBC）
+    const unsigned char* peb = (const unsigned char*)(uintptr_t)__readgsqword(0x60);
+    if (peb)
+    {
+        if (peb[2] != 0) return true;
+        // 只认调试堆标志位（FLG_HEAP_ENABLE_TAIL_CHECK/FREE_CHECK/VALIDATE_PARAMETERS = 0x70）；
+        // 机器上其它 gflags（如 0x4000，现场/开发机常见）不应误报成调试器。
+        DWORD ntGlobalFlag = *(const DWORD*)(peb + 0xBC);
+        if ((ntGlobalFlag & 0x70u) != 0) return true;
     }
 
     alignas(16) CONTEXT ctx;
@@ -1146,10 +1480,78 @@ bool DebuggerDetected()
     {
         if (ctx.Dr0 || ctx.Dr1 || ctx.Dr2 || ctx.Dr3) return true;
     }
+
+    // 明确的调试/注入工具模块（保守清单，避免杀软/系统组件误报）
+    if (GetModuleHandleW(KX_WSTR(L"frida-agent.dll").c_str()) != nullptr) return true;
+    if (GetModuleHandleW(KX_WSTR(L"frida-agent-64.dll").c_str()) != nullptr) return true;
+    if (GetModuleHandleW(KX_WSTR(L"frida-gadget.dll").c_str()) != nullptr) return true;
+    if (GetModuleHandleW(KX_WSTR(L"SbieDll.dll").c_str()) != nullptr) return true;
     return false;
 }
 
-bool CheckIntegrityFresh()
+__declspec(noinline) bool CheckIntegrityFresh();
+
+// 自身函数入口字节与磁盘 DLL 同位置比对：磁盘文件哈希已由 integrity.dat 签过名，
+// 内存首字节不一致 = 被 inline hook / 运行期补丁（只拦对授权核自身代码的改动，不碰系统 API）。
+bool CheckFunctionPrologueIntact(const void* fn)
+{
+    if (!fn) return false;
+    HMODULE mod = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            (LPCWSTR)(uintptr_t)fn, &mod) || !mod)
+        return false;
+    wchar_t path[1024];
+    DWORD n = GetModuleFileNameW(mod, path, (DWORD)(sizeof(path) / sizeof(path[0])));
+    if (n == 0 || n >= (DWORD)(sizeof(path) / sizeof(path[0]))) return false;
+
+    std::vector<unsigned char> file;
+    if (!ReadFileBytes(path, file) || file.size() < 0x100) return false;
+    if (file[0] != 'M' || file[1] != 'Z') return false;
+    DWORD e_lfanew = *(const DWORD*)(file.data() + 0x3C);
+    if ((size_t)e_lfanew + 24 + 2 > file.size()) return false;
+    if (memcmp(file.data() + e_lfanew, "PE\0\0", 4) != 0) return false;
+    unsigned short numSections = *(const unsigned short*)(file.data() + e_lfanew + 6);
+    unsigned short optSize = *(const unsigned short*)(file.data() + e_lfanew + 20);
+    size_t secStart = (size_t)e_lfanew + 24 + optSize;
+
+    size_t rva = (size_t)((const unsigned char*)fn - (const unsigned char*)mod);
+    const int checkLen = 32;
+    for (unsigned short i = 0; i < numSections; ++i)
+    {
+        size_t s = secStart + (size_t)i * 40;
+        if (s + 40 > file.size()) return false;
+        DWORD virtualSize = *(const DWORD*)(file.data() + s + 8);
+        DWORD virtualAddr = *(const DWORD*)(file.data() + s + 12);
+        DWORD rawSize = *(const DWORD*)(file.data() + s + 16);
+        DWORD rawPtr = *(const DWORD*)(file.data() + s + 20);
+        DWORD span = virtualSize > rawSize ? virtualSize : rawSize;
+        if (rva >= virtualAddr && rva < (size_t)virtualAddr + span)
+        {
+            DWORD inSec = (DWORD)(rva - virtualAddr);
+            if (inSec + (DWORD)checkLen > rawSize) return false;
+            size_t off = (size_t)rawPtr + inSec;
+            if (off + checkLen > file.size()) return false;
+            const unsigned char* disk = file.data() + off;
+            const unsigned char* mem = (const unsigned char*)fn;
+            unsigned char diff = 0;
+            for (int k = 0; k < checkLen; ++k) diff |= (unsigned char)(disk[k] ^ mem[k]);
+            return diff == 0;
+        }
+    }
+    return false;
+}
+
+__declspec(noinline) bool CheckSelfPrologue()
+{
+    return CheckFunctionPrologueIntact((const void*)&KxLicCheckFeature)
+        && CheckFunctionPrologueIntact((const void*)&KxLicIsAllowed)
+        && CheckFunctionPrologueIntact((const void*)&KxLicSelfCheck)
+        && CheckFunctionPrologueIntact((const void*)&KxLicMesRender)
+        && CheckFunctionPrologueIntact((const void*)&DebuggerDetected)
+        && CheckFunctionPrologueIntact((const void*)&CheckIntegrityFresh);
+}
+
+__declspec(noinline) bool CheckIntegrityFresh()
 {
     EnsureExePaths();
     std::vector<unsigned char> bytes;
@@ -1173,13 +1575,29 @@ bool CheckIntegrityFresh()
     if (!CryptStringToBinaryA(b64.c_str(), (DWORD)b64.size(), CRYPT_STRING_BASE64, sig, &sigLen, nullptr, nullptr))
         return false;
     if (sigLen != 64) return false;
-    if (!EcdsaVerifyP256(bytes.data(), unsignedEnd, sig, 64)) return false;
+    if (!EcdsaVerifyIntegrityP256(bytes.data(), unsignedEnd, sig, 64)) return false;
 
-    // 校验条目
+    // 当前进程 exe 的文件名（用于判断清单里的 VERSION 行该不该与它比对：
+    // 生产入口 RFIDPostPro.exe 在清单里 → 必须一致；测试/诊断入口（Tests.exe）不在清单里 → 跳过版本比对）
+    std::wstring exePathW;
+    {
+        wchar_t exeBuf[1024];
+        DWORD exeN = GetModuleFileNameW(nullptr, exeBuf, (DWORD)(sizeof(exeBuf) / sizeof(exeBuf[0])));
+        if (exeN > 0 && exeN < (DWORD)(sizeof(exeBuf) / sizeof(exeBuf[0]))) exePathW.assign(exeBuf, exeN);
+    }
+    std::wstring exeBaseW = exePathW;
+    size_t lastSep = exeBaseW.find_last_of(L"\\/");
+    if (lastSep != std::wstring::npos) exeBaseW = exeBaseW.substr(lastSep + 1);
+    std::string exeBaseA = Utf8(exeBaseW);
+
+    // 校验条目（可选 VERSION 行：防「旧清单配新文件」；KX_INTEGRITY_REQUIRE_VERSION 下必须存在）
     std::string unsignedPart((const char*)bytes.data(), unsignedEnd);
     size_t lineStart = 0;
     int entries = 0;
     bool first = true;
+    bool hasVersionLine = false;
+    bool exeProtected = false;
+    std::string versionLine;
     while (lineStart < unsignedPart.size())
     {
         size_t lineEnd = unsignedPart.find('\n', lineStart);
@@ -1194,13 +1612,21 @@ bool CheckIntegrityFresh()
             continue;
         }
         if (line.empty()) continue;
+        if (line.compare(0, 8, KX_STR("VERSION ")) == 0)
+        {
+            hasVersionLine = true;
+            versionLine = line.substr(8);
+            continue;
+        }
         if (line.size() < 64 + 3) return false;
         std::string hex = line.substr(0, 64);
         if (line[64] != ' ' || line[65] != ' ') return false;
         std::string name = line.substr(66);
         if (name.empty()) return false;
-        // 拒绝路径穿越：只允许纯文件名（或子目录路径也拒绝 ..）
+        if (name[0] == '\\' || name[0] == '/' || name[0] == ':') return false;
+        // 拒绝路径穿越：允许子目录相对路径（如 x64\SQLite.Interop.dll），拒绝 .. / :
         if (name.find("..") != std::string::npos || name.find(':') != std::string::npos) return false;
+        if (!exeBaseA.empty() && EqualsNoCaseA(name, exeBaseA)) exeProtected = true;
         std::vector<unsigned char> fb;
         std::wstring wname = Utf16(name);
         if (!ReadFileBytes(g_exeDir + L"\\" + wname, fb)) return false;
@@ -1209,7 +1635,19 @@ bool CheckIntegrityFresh()
         if (!EqualsNoCaseA(HexUpper(fh, 32), hex)) return false;
         ++entries;
     }
-    return entries > 0;
+    if (entries <= 0) return false;
+
+    std::wstring curVer;
+    bool hasCurVer = ReadExeVersionString(curVer);
+    if (hasVersionLine && exeProtected)
+    {
+        if (!hasCurVer) return false;
+        if (!EqualsNoCaseA(versionLine, Utf8(curVer))) return false;
+    }
+#ifdef KX_INTEGRITY_REQUIRE_VERSION
+    if (!hasVersionLine) return false;
+#endif
+    return true;
 }
 
 void SoftFailDelay()
@@ -1228,14 +1666,18 @@ bool EnsureIntegrity(bool force)
 {
 #ifdef KX_RELEASE_GUARD
     ULONGLONG now = GetTickCount64();
-    if (!force && g_integrityChecked && now - g_integrityTick < 300000ULL)
+    if (!force && g_integrityChecked && now - g_integrityTick < g_integrityInterval)
         return g_integrityOk;
-    // 不设粘滞失败：杀软短暂占用/读盘抖动造成的失败允许下次 Refresh/5 分钟重试恢复
+    // 不设粘滞失败：杀软短暂占用/读盘抖动造成的失败允许下次 Refresh/随机窗口重试恢复
     //（篡改态的签名/哈希校验本身不会因重试通过；安全不降级，只避免工业现场误锁死）。
-    bool ok = CheckIntegrityFresh();
+    bool ok = CheckIntegrityFresh() && CheckSelfPrologue();
     g_integrityOk = ok;
     g_integrityChecked = true;
     g_integrityTick = now;
+    // 自校验窗口随机化（15~60 秒）：不让攻击者摸清固定检查节拍后替换文件
+    unsigned long long seed = now ^ ((unsigned long long)GetCurrentProcessId() << 16)
+        ^ EnsureGuardEpoch() ^ (unsigned long long)(uintptr_t)&now;
+    g_integrityInterval = 15000ULL + (seed % 45000ULL);
     return ok;
 #else
     (void)force;
@@ -1243,9 +1685,10 @@ bool EnsureIntegrity(bool force)
 #endif
 }
 
-bool GuardOk(bool forceIntegrity)
+__declspec(noinline) bool GuardOk(bool forceIntegrity)
 {
 #ifdef KX_RELEASE_GUARD
+    if (!OpaqueAlwaysTrue()) return false;
     if (DebuggerDetected()) return false;
     if (!EnsureIntegrity(forceIntegrity)) return false;
     return true;
@@ -1275,6 +1718,7 @@ int __stdcall KxLicInit(const wchar_t* stateIniPath, const wchar_t* regRoot,
     g_regRoot = r;
     g_productId = productId;
     g_builtOn = b;
+    EnsureGuardEpoch();
     if (changed)
     {
         g_state = 0;
@@ -1293,6 +1737,7 @@ int __stdcall KxLicRefresh(void)
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (g_iniPath.empty()) KxLicInit(nullptr, nullptr, kProdHuaJi, nullptr);
     RefreshCoreLocked();
+    EnforceVersionWatermarkLocked();
     return KXLIC_OK;
 }
 
@@ -1511,23 +1956,8 @@ int __stdcall KxLicCheckFeature(int featureId, uint64_t nonce, unsigned char* ou
         return g_state == 3 ? KXLIC_ERR_EXPIRED : KXLIC_ERR_NOT_ACTIVATED;
     if (!outToken || tokenCap < 16) return KXLIC_ERR_INVALID_ARG;
 
-    // token = HMAC-SHA256(key, featureId(LE32)||nonce(LE64)||state(LE32)||fp8)[0..15]
-    unsigned char msg[4 + 8 + 4 + 32];
-    memset(msg, 0, sizeof(msg));
-    msg[0] = (unsigned char)(featureId & 0xFF);
-    msg[1] = (unsigned char)((featureId >> 8) & 0xFF);
-    msg[2] = (unsigned char)((featureId >> 16) & 0xFF);
-    msg[3] = (unsigned char)((featureId >> 24) & 0xFF);
-    for (int i = 0; i < 8; ++i) msg[4 + i] = (unsigned char)((nonce >> (i * 8)) & 0xFF);
-    msg[12] = (unsigned char)(g_state & 0xFF);
-    msg[13] = (unsigned char)((g_state >> 8) & 0xFF);
-    msg[14] = (unsigned char)((g_state >> 16) & 0xFF);
-    msg[15] = (unsigned char)((g_state >> 24) & 0xFF);
-    std::string fp = Utf8(g_fp8);
-    size_t fpLen = fp.size() < 32 ? fp.size() : 32;
-    if (fpLen > 0) memcpy(msg + 16, fp.data(), fpLen);
     unsigned char mac[32];
-    HmacSha256(kTokenKey, sizeof(kTokenKey), msg, 16 + fpLen, mac);
+    ComputeFeatureTokenLocked(featureId, nonce, mac);
     memcpy(outToken, mac, 16);
     return KXLIC_OK;
 }
@@ -1536,4 +1966,737 @@ int __stdcall KxLicSelfCheck(void)
 {
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     return GuardOk(true) ? KXLIC_OK : KXLIC_ERR_INTEGRITY;
+}
+
+// ============================================================================
+// 协议核心（MES 文本协议 / 帧校验 / 帧拆装 / 标签解析）
+// 说明：这些算法原先在托管 Domain.Protocols（反编译逻辑完整可读）。下沉 native 后：
+//   ① 协议实现只剩 native 一份（托管只留薄包装与本地化文案），抬高「重写协议绕授权」成本；
+//   ② 所有入口先过 GuardOk（完整性 + 自身代码页 + 反调试），改托管 DLL 会让协议功能直接失效；
+//   ③ 上报组帧 KxLicMesRender(featureId=3) 额外要求消耗一次 CheckFeature 令牌（授权绑定）。
+// ============================================================================
+namespace {
+
+bool IsWhiteCharW(wchar_t c)
+{
+    return c == L' ' || c == L'\t' || c == L'\r' || c == L'\n' || c == 0x0B || c == 0x0C ||
+           c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
+           c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
+}
+
+bool IsWhiteSpaceOrEmptyW(const std::wstring& s)
+{
+    for (size_t i = 0; i < s.size(); ++i) if (!IsWhiteCharW(s[i])) return false;
+    return true;
+}
+
+std::wstring TrimStartW(const std::wstring& s)
+{
+    size_t i = 0;
+    while (i < s.size() && IsWhiteCharW(s[i])) ++i;
+    return s.substr(i);
+}
+
+std::wstring TrimEndW(const std::wstring& s)
+{
+    size_t n = s.size();
+    while (n > 0 && IsWhiteCharW(s[n - 1])) --n;
+    return s.substr(0, n);
+}
+
+std::wstring TrimBothW(const std::wstring& s) { return TrimStartW(TrimEndW(s)); }
+
+wchar_t FoldAsciiW(wchar_t c)
+{
+    if (c >= L'A' && c <= L'Z') return (wchar_t)(c - L'A' + L'a');
+    return c;
+}
+
+bool StartsWithNoCaseW(const std::wstring& s, const wchar_t* prefix)
+{
+    size_t n = wcslen(prefix);
+    if (s.size() < n) return false;
+    for (size_t i = 0; i < n; ++i)
+        if (FoldAsciiW(s[i]) != FoldAsciiW(prefix[i])) return false;
+    return true;
+}
+
+bool EqualsNoCaseWStr(const std::wstring& a, const std::wstring& b)
+{
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (FoldAsciiW(a[i]) != FoldAsciiW(b[i])) return false;
+    return true;
+}
+
+int IndexOfNoCaseW(const std::wstring& hay, const std::wstring& needle)
+{
+    if (needle.empty()) return 0;
+    if (hay.size() < needle.size()) return -1;
+    for (size_t i = 0; i + needle.size() <= hay.size(); ++i)
+    {
+        bool m = true;
+        for (size_t j = 0; j < needle.size(); ++j)
+        {
+            if (FoldAsciiW(hay[i + j]) != FoldAsciiW(needle[j])) { m = false; break; }
+        }
+        if (m) return (int)i;
+    }
+    return -1;
+}
+
+bool EndsWithExactW(const std::wstring& s, const std::wstring& suffix)
+{
+    if (suffix.empty()) return true;
+    if (s.size() < suffix.size()) return false;
+    return wmemcmp(s.data() + s.size() - suffix.size(), suffix.data(), suffix.size()) == 0;
+}
+
+bool IsHexDigitW(wchar_t c)
+{
+    return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F');
+}
+
+int HexValW(wchar_t c)
+{
+    if (c <= L'9') return (int)(c - L'0');
+    return (c <= L'F' ? (int)(c - L'A') : (int)(c - L'a')) + 10;
+}
+
+std::vector<std::wstring> ParseListW(const std::wstring& text)
+{
+    std::vector<std::wstring> parts;
+    if (IsWhiteSpaceOrEmptyW(text)) return parts;
+    std::wstring cur;
+    for (size_t i = 0; i < text.size(); ++i)
+    {
+        wchar_t c = text[i];
+        if (c == L';' || c == L',' || c == 0xFF1B || c == 0xFF0C || c == L'\r' || c == L'\n' || c == L'\t' || c == L' ')
+        {
+            if (!cur.empty()) { parts.push_back(cur); cur.clear(); }
+        }
+        else cur.push_back(c);
+    }
+    if (!cur.empty()) parts.push_back(cur);
+    return parts;
+}
+
+std::wstring StripBannerW(const std::wstring& text)
+{
+    if (text.empty()) return text;
+    std::wstring s = TrimBothW(text);
+    std::wstring banner = KX_WSTR(L"Connect Success!");
+    while (s.size() >= banner.size() && StartsWithNoCaseW(s, banner.c_str()))
+        s = TrimStartW(s.substr(banner.size()));
+    return s;
+}
+
+bool ContainsAnyW(const std::wstring& text, const std::wstring& keywords)
+{
+    if (keywords.empty()) return false;
+    std::vector<std::wstring> parts = ParseListW(keywords);
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (IndexOfNoCaseW(text, parts[i]) >= 0) return true;
+    return false;
+}
+
+std::wstring RenderTemplateW(const std::wstring& tmpl,
+                             const std::vector<std::pair<std::wstring, std::wstring>>& vars)
+{
+    if (tmpl.empty()) return std::wstring();
+    std::wstring sb;
+    sb.reserve(tmpl.size() + 32);
+    for (size_t i = 0; i < tmpl.size(); ++i)
+    {
+        wchar_t c = tmpl[i];
+        if (c == L'\\' && i + 1 < tmpl.size())
+        {
+            wchar_t next = tmpl[i + 1];
+            if (next == L'r') { sb.push_back(L'\r'); ++i; continue; }
+            if (next == L'n') { sb.push_back(L'\n'); ++i; continue; }
+            if (next == L't') { sb.push_back(L'\t'); ++i; continue; }
+            if (next == L'\\') { sb.push_back(L'\\'); ++i; continue; }
+            if (next == L'x' && i + 3 < tmpl.size() && IsHexDigitW(tmpl[i + 2]) && IsHexDigitW(tmpl[i + 3]))
+            {
+                sb.push_back((wchar_t)(HexValW(tmpl[i + 2]) * 16 + HexValW(tmpl[i + 3])));
+                i += 3;
+                continue;
+            }
+        }
+        if (c != L'{')
+        {
+            sb.push_back(c);
+            continue;
+        }
+        size_t close = tmpl.find(L'}', i + 1);
+        if (close == std::wstring::npos)
+        {
+            sb.append(tmpl.substr(i));
+            break;
+        }
+        std::wstring name = tmpl.substr(i + 1, close - i - 1);
+        bool replaced = false;
+        if (!name.empty())
+        {
+            for (size_t k = 0; k < vars.size(); ++k)
+            {
+                if (vars[k].first == name) { sb.append(vars[k].second); replaced = true; break; }
+            }
+        }
+        if (!replaced) sb.append(tmpl.substr(i, close - i + 1));
+        i = close;
+    }
+    return sb;
+}
+
+std::wstring ResolveLineEndingW(const std::wstring& raw)
+{
+    if (raw.empty()) return std::wstring();
+    if (raw.find(L'\r') != std::wstring::npos || raw.find(L'\n') != std::wstring::npos) return raw;
+    std::wstring t = TrimBothW(raw);
+    if (t.size() >= 4 && StartsWithNoCaseW(t, L"HEX:"))
+    {
+        // 与 HexTemplate.TryParseBytes 同口径：去掉 0x/0X 前缀，只保留十六进制字符，必须偶数个
+        std::wstring body = t.substr(4);
+        std::wstring noPrefix;
+        for (size_t i = 0; i < body.size();)
+        {
+            if (i + 1 < body.size() && body[i] == L'0' && (body[i + 1] == L'x' || body[i + 1] == L'X'))
+            {
+                i += 2;
+                continue;
+            }
+            noPrefix.push_back(body[i++]);
+        }
+        std::wstring hex;
+        for (size_t i = 0; i < noPrefix.size(); ++i)
+            if (IsHexDigitW(noPrefix[i])) hex.push_back(noPrefix[i]);
+        if (hex.empty() || (hex.size() & 1) != 0) return std::wstring();
+        std::wstring out;
+        for (size_t i = 0; i < hex.size(); i += 2)
+        {
+            int v = (HexValW(hex[i]) << 4) | HexValW(hex[i + 1]);
+            // Encoding.ASCII.GetChars(bytes)：0~127 原样，128~255 变成 '?'
+            out.push_back((wchar_t)(v <= 0x7F ? v : (int)L'?'));
+        }
+        return out;
+    }
+    std::vector<std::pair<std::wstring, std::wstring>> noVars;
+    return RenderTemplateW(t, noVars);
+}
+
+std::wstring FormatSeqD6(long long seq)
+{
+    wchar_t buf[32];
+    swprintf_s(buf, L"%06lld", seq);
+    return std::wstring(buf);
+}
+
+// 旧格式回显解析（对应 MesMessageCodec.ParseEcho 的私有解析部分）
+bool ParseEchoCoreW(const std::wstring& line, int& result, bool& hasIds,
+                    std::wstring& carrier, std::wstring& station, std::wstring& raw)
+{
+    result = 0;
+    hasIds = false;
+    carrier.clear();
+    station.clear();
+    raw.clear();
+    if (IsWhiteSpaceOrEmptyW(line)) return false;
+    std::wstring s = TrimEndW(StripBannerW(line));
+    if (s.empty()) return false;
+    int bodyStart;
+    if (StartsWithNoCaseW(s, L"REC")) { result = 1; bodyStart = 3; }
+    else if (StartsWithNoCaseW(s, L"ERR")) { result = 2; bodyStart = 3; }
+    else return false;
+    if (bodyStart < (int)s.size() && s[bodyStart] == L'@') ++bodyStart;
+    if (bodyStart < (int)s.size() && (s[bodyStart] == L'X' || s[bodyStart] == L'x')) ++bodyStart;
+    std::wstring body = s.substr((size_t)bodyStart);
+    raw = s;
+    size_t amp = body.find(L'&');
+    if (amp == std::wstring::npos || amp == 0) return true;
+    std::wstring rest = body.substr(amp + 1);
+    size_t colon = rest.find(L':');
+    std::wstring stationPart = colon == std::wstring::npos ? rest : rest.substr(0, colon);
+    carrier = TrimBothW(body.substr(0, amp));
+    station = TrimBothW(stationPart);
+    hasIds = true;
+    return true;
+}
+
+bool WriteUtf8ToBuffer(const std::wstring& s, char* buf, int cap, int* outLen)
+{
+    std::string u = Utf8(s);
+    if (outLen) *outLen = (int)u.size();
+    if (!buf || cap <= 0)
+    {
+        if (buf && cap > 0) buf[0] = 0;
+        if (cap <= 0) return u.empty();
+        return false;
+    }
+    if ((int)u.size() >= cap)
+    {
+        buf[0] = 0;
+        return false;
+    }
+    if (!u.empty()) memcpy(buf, u.data(), u.size());
+    buf[u.size()] = 0;
+    return true;
+}
+
+bool ParseVarsBlob(const unsigned char* blob, int len,
+                   std::vector<std::pair<std::wstring, std::wstring>>& out)
+{
+    out.clear();
+    if (!blob || len <= 0) return true;
+    if (len < 4) return false;
+    int pos = 0;
+    auto readLE32 = [&](unsigned int& v) -> bool
+    {
+        if (pos + 4 > len) return false;
+        v = (unsigned int)blob[pos] | ((unsigned int)blob[pos + 1] << 8)
+            | ((unsigned int)blob[pos + 2] << 16) | ((unsigned int)blob[pos + 3] << 24);
+        pos += 4;
+        return true;
+    };
+    unsigned int count = 0;
+    if (!readLE32(count) || count > 64) return false;
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        unsigned int nl = 0;
+        if (!readLE32(nl) || nl > 4096 || pos + (int)nl > len) return false;
+        std::string name((const char*)blob + pos, nl);
+        pos += (int)nl;
+        unsigned int vl = 0;
+        if (!readLE32(vl) || vl > 65536 || pos + (int)vl > len) return false;
+        std::string val((const char*)blob + pos, vl);
+        pos += (int)vl;
+        out.push_back(std::make_pair(Utf16(name), Utf16(val)));
+    }
+    return true;
+}
+
+int ComputeChecksumRaw(int algo, const unsigned char* data, int offset, int count, unsigned char outTwo[2])
+{
+    if (!data && count > 0) return 0;
+    switch (algo)
+    {
+    case 0:
+    {
+        unsigned int sum = 0;
+        for (int i = 0; i < count; ++i) sum += data[offset + i];
+        outTwo[0] = (unsigned char)((~sum + 1) & 0xFF);
+        return 1;
+    }
+    case 1:
+    {
+        unsigned int sum = 0;
+        for (int i = 0; i < count; ++i) sum += data[offset + i];
+        outTwo[0] = (unsigned char)(sum & 0xFF);
+        return 1;
+    }
+    case 2:
+    {
+        unsigned char x = 0;
+        for (int i = 0; i < count; ++i) x ^= data[offset + i];
+        outTwo[0] = x;
+        return 1;
+    }
+    case 3:
+        outTwo[0] = 0;
+        return 1;
+    case 4:
+    {
+        unsigned short crc = 0xFFFF;
+        for (int i = 0; i < count; ++i)
+        {
+            crc ^= data[offset + i];
+            for (int bit = 0; bit < 8; ++bit)
+            {
+                if ((crc & 0x0001) != 0) crc = (unsigned short)((crc >> 1) ^ 0xA001);
+                else crc >>= 1;
+            }
+        }
+        outTwo[0] = (unsigned char)(crc & 0xFF);
+        outTwo[1] = (unsigned char)(crc >> 8);
+        return 2;
+    }
+    case 5:
+    {
+        unsigned short crc = 0xFFFF;
+        for (int i = 0; i < count; ++i)
+        {
+            crc ^= data[offset + i];
+            for (int bit = 0; bit < 8; ++bit)
+            {
+                if ((crc & 0x0001) != 0) crc = (unsigned short)((crc >> 1) ^ 0x8408);
+                else crc >>= 1;
+            }
+        }
+        outTwo[0] = (unsigned char)(crc & 0xFF);
+        outTwo[1] = (unsigned char)(crc >> 8);
+        return 2;
+    }
+    default:
+        return 0;
+    }
+}
+
+int ComputeTagEpcLength(const unsigned char* data, int dataLen, int lead, int tail,
+                        int epcFromPc, int pcByte, int& offset)
+{
+    offset = lead;
+    int length;
+    if (epcFromPc)
+    {
+        if (pcByte < 0 || pcByte + 1 >= dataLen || !data) return -1;
+        int pc = (data[pcByte] << 8) | data[pcByte + 1];
+        length = ((pc >> 11) & 0x1F) * 2;
+    }
+    else
+    {
+        length = dataLen - lead - tail;
+    }
+    if (length < 2 || offset < 0 || offset + length > dataLen) return -1;
+    return length;
+}
+
+bool ContainsInt(const int* arr, int count, int value)
+{
+    for (int i = 0; i < count; ++i) if (arr[i] == value) return true;
+    return false;
+}
+
+bool GuardFeatureTokenAllowedLocked(int featureId, unsigned long long nonce,
+                                    const unsigned char* token, int tokenLen)
+{
+    if (!StateAllowedLocked())
+    {
+        // 调用方按返回值区分错误码时再看 g_state；这里只返回 false
+        return false;
+    }
+    return VerifyAndConsumeFeatureTokenLocked(featureId, nonce, token, tokenLen);
+}
+
+} // namespace
+
+int __stdcall KxLicMesRender(int featureId, unsigned long long nonce,
+    const unsigned char* token, int tokenLen,
+    const char* templateUtf8, const unsigned char* varsBlob, int varsLen,
+    char* outUtf8, int outCap, int* outLen)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outUtf8 || outCap <= 0 || !outLen) return KXLIC_ERR_INVALID_ARG;
+    if (featureId > 0)
+    {
+        if (!StateAllowedLocked())
+            return g_state == 3 ? KXLIC_ERR_EXPIRED : KXLIC_ERR_NOT_ACTIVATED;
+        if (!VerifyAndConsumeFeatureTokenLocked(featureId, nonce, token, tokenLen))
+            return KXLIC_ERR_NOT_ACTIVATED;
+    }
+
+    std::wstring tmpl = templateUtf8 ? Utf16(std::string(templateUtf8)) : std::wstring();
+    if (IsWhiteSpaceOrEmptyW(tmpl)) tmpl = KX_WSTR(L"@X{carrier}&{station}:OK");
+
+    std::vector<std::pair<std::wstring, std::wstring>> vars;
+    if (!ParseVarsBlob(varsBlob, varsLen, vars)) return KXLIC_ERR_INVALID_ARG;
+
+    std::wstring rendered = RenderTemplateW(tmpl, vars);
+    if (!WriteUtf8ToBuffer(rendered, outUtf8, outCap, outLen)) return KXLIC_ERR_INVALID_ARG;
+    return KXLIC_OK;
+}
+
+int __stdcall KxLicMesAppendLineEnding(const char* lineUtf8, const char* lineEndingRaw,
+    char* outUtf8, int outCap, int* outLen)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outUtf8 || outCap <= 0 || !outLen) return KXLIC_ERR_INVALID_ARG;
+    std::wstring line = lineUtf8 ? Utf16(std::string(lineUtf8)) : std::wstring();
+    if (line.empty())
+    {
+        WriteUtf8ToBuffer(line, outUtf8, outCap, outLen);
+        return KXLIC_OK;
+    }
+    std::wstring ending = ResolveLineEndingW(lineEndingRaw ? Utf16(std::string(lineEndingRaw)) : std::wstring());
+    std::wstring out;
+    if (ending.empty() || EndsWithExactW(line, ending)) out = line;
+    else out = line + ending;
+    if (!WriteUtf8ToBuffer(out, outUtf8, outCap, outLen)) return KXLIC_ERR_INVALID_ARG;
+    return KXLIC_OK;
+}
+
+int __stdcall KxLicMesClassifyReply(const char* lineUtf8,
+    const char* successKeywords, const char* failureKeywords, int echoMode,
+    int hasInFlight, long long inFlightSeq,
+    const char* inFlightCarrier, const char* inFlightStation,
+    int* outResult, int* outHasIds,
+    char* outCarrier, int carrierCap, char* outStation, int stationCap,
+    char* outRaw, int rawCap, int* outRawLen)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outResult) return KXLIC_ERR_INVALID_ARG;
+    *outResult = 0;
+    if (outHasIds) *outHasIds = 0;
+    if (outCarrier && carrierCap > 0) outCarrier[0] = 0;
+    if (outStation && stationCap > 0) outStation[0] = 0;
+    if (outRaw && rawCap > 0) outRaw[0] = 0;
+    if (outRawLen) *outRawLen = 0;
+
+    std::wstring line = lineUtf8 ? Utf16(std::string(lineUtf8)) : std::wstring();
+    line = StripBannerW(line);
+    if (line.empty()) return KXLIC_OK;
+
+    std::wstring s = TrimBothW(line);
+    if (s.empty()) return KXLIC_OK;
+
+    std::wstring failKW = failureKeywords ? Utf16(std::string(failureKeywords)) : std::wstring();
+    std::wstring successKW = successKeywords ? Utf16(std::string(successKeywords)) : std::wstring();
+
+    int result;
+    if (ContainsAnyW(s, failKW)) result = 2;
+    else if (IsWhiteSpaceOrEmptyW(successKW) || ContainsAnyW(s, successKW)) result = 1;
+    else return KXLIC_OK;
+
+    std::wstring inCar = inFlightCarrier ? Utf16(std::string(inFlightCarrier)) : std::wstring();
+    std::wstring inSta = inFlightStation ? Utf16(std::string(inFlightStation)) : std::wstring();
+
+    if (echoMode == 1) // Sequence
+    {
+        if (!hasInFlight) return KXLIC_OK;
+        if (IndexOfNoCaseW(s, FormatSeqD6(inFlightSeq)) < 0) return KXLIC_OK;
+    }
+    else if (echoMode == 0) // CarrierStation
+    {
+        if (!hasInFlight) return KXLIC_OK;
+        int eResult = 0;
+        bool eHasIds = false;
+        std::wstring eCar, eSta, eRaw;
+        bool echoFound = ParseEchoCoreW(s, eResult, eHasIds, eCar, eSta, eRaw);
+        if (echoFound && !eCar.empty() && !eSta.empty())
+        {
+            if (!EqualsNoCaseWStr(eCar, inCar)) return KXLIC_OK;
+            if (!EqualsNoCaseWStr(eSta, inSta)) return KXLIC_OK;
+        }
+        else
+        {
+            if (IndexOfNoCaseW(s, inCar) < 0) return KXLIC_OK;
+            if (IndexOfNoCaseW(s, inSta) < 0) return KXLIC_OK;
+        }
+    }
+
+    *outResult = result;
+    if (!WriteUtf8ToBuffer(s, outRaw, rawCap, outRawLen)) return KXLIC_ERR_INVALID_ARG;
+
+    if (hasInFlight)
+    {
+        if (!WriteUtf8ToBuffer(inCar, outCarrier, carrierCap, nullptr)) return KXLIC_ERR_INVALID_ARG;
+        if (!WriteUtf8ToBuffer(inSta, outStation, stationCap, nullptr)) return KXLIC_ERR_INVALID_ARG;
+        if (outHasIds) *outHasIds = 1;
+    }
+    else
+    {
+        int eResult = 0;
+        bool eHasIds = false;
+        std::wstring eCar, eSta, eRaw;
+        bool echoFound = ParseEchoCoreW(s, eResult, eHasIds, eCar, eSta, eRaw);
+        if (echoFound)
+        {
+            if (eHasIds)
+            {
+                if (!WriteUtf8ToBuffer(eCar, outCarrier, carrierCap, nullptr)) return KXLIC_ERR_INVALID_ARG;
+                if (!WriteUtf8ToBuffer(eSta, outStation, stationCap, nullptr)) return KXLIC_ERR_INVALID_ARG;
+                if (outHasIds) *outHasIds = 1;
+            }
+            else
+            {
+                if (outCarrier && carrierCap > 0) outCarrier[0] = 0;
+                if (outStation && stationCap > 0) outStation[0] = 0;
+            }
+        }
+    }
+    return KXLIC_OK;
+}
+
+int __stdcall KxLicMesParseEcho(const char* lineUtf8, int* outResult, int* outHasIds,
+    char* outCarrier, int carrierCap, char* outStation, int stationCap,
+    char* outRaw, int rawCap, int* outRawLen)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outResult) return KXLIC_ERR_INVALID_ARG;
+    *outResult = 0;
+    if (outHasIds) *outHasIds = 0;
+    if (outCarrier && carrierCap > 0) outCarrier[0] = 0;
+    if (outStation && stationCap > 0) outStation[0] = 0;
+    if (outRaw && rawCap > 0) outRaw[0] = 0;
+    if (outRawLen) *outRawLen = 0;
+    std::wstring line = lineUtf8 ? Utf16(std::string(lineUtf8)) : std::wstring();
+    int result = 0;
+    bool hasIds = false;
+    std::wstring carrier, station, raw;
+    if (!ParseEchoCoreW(line, result, hasIds, carrier, station, raw)) return KXLIC_OK;
+    *outResult = result;
+    if (!WriteUtf8ToBuffer(raw, outRaw, rawCap, outRawLen)) return KXLIC_ERR_INVALID_ARG;
+    if (hasIds)
+    {
+        if (!WriteUtf8ToBuffer(carrier, outCarrier, carrierCap, nullptr)) return KXLIC_ERR_INVALID_ARG;
+        if (!WriteUtf8ToBuffer(station, outStation, stationCap, nullptr)) return KXLIC_ERR_INVALID_ARG;
+        if (outHasIds) *outHasIds = 1;
+    }
+    return KXLIC_OK;
+}
+
+int __stdcall KxLicChecksum(int algo, const unsigned char* data, int offset, int count,
+    unsigned char* outTwo)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outTwo || offset < 0 || count < 0) return KXLIC_ERR_INVALID_ARG;
+    if (count > 0 && !data) return KXLIC_ERR_INVALID_ARG;
+    unsigned char buf[2] = { 0, 0 };
+    int sz = ComputeChecksumRaw(algo, data, offset, count, buf);
+    if (sz <= 0) return KXLIC_ERR_INVALID_ARG;
+    outTwo[0] = buf[0];
+    if (sz > 1) outTwo[1] = buf[1];
+    return sz;
+}
+
+int __stdcall KxLicFrameParse(const unsigned char* frame, int frameLen,
+    const unsigned char* headerSet, int headerSetLen, int hasHeader,
+    int lengthIndex, int lengthOffset, int commandIndex, int addressIndex,
+    int prefixLength, int checksumSize, int minFrameLength,
+    int* outLength, int* outAddress, int* outCommand,
+    unsigned char* outData, int dataCap, int* outDataLen,
+    unsigned char* outChecksum, int checksumCap)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!frame || frameLen <= 0 || !outLength || !outAddress || !outCommand ||
+        !outData || !outDataLen || !outChecksum)
+        return KXLIC_ERR_INVALID_ARG;
+    if (frameLen < minFrameLength) return 1;
+    if (hasHeader)
+    {
+        bool found = false;
+        for (int i = 0; i < headerSetLen; ++i)
+            if (headerSet && headerSet[i] == frame[0]) { found = true; break; }
+        if (!found) return 1;
+    }
+    if (lengthIndex < 0 || lengthIndex >= frameLen) return 1;
+    int total = (int)frame[lengthIndex] + lengthOffset;
+    if (total != frameLen) return 1;
+    int dataLen = total - prefixLength - checksumSize;
+    if (dataLen < 0 || dataLen > dataCap) return 1;
+    if (checksumSize < 0 || checksumSize > checksumCap) return 1;
+    if (commandIndex < 0 || commandIndex >= frameLen) return 1;
+    if (addressIndex >= frameLen) return 1;
+
+    *outLength = frame[lengthIndex];
+    *outAddress = addressIndex >= 0 ? frame[addressIndex] : 0;
+    *outCommand = frame[commandIndex];
+    if (dataLen > 0) memcpy(outData, frame + prefixLength, (size_t)dataLen);
+    *outDataLen = dataLen;
+    if (checksumSize > 0) memcpy(outChecksum, frame + total - checksumSize, (size_t)checksumSize);
+    return 0;
+}
+
+int __stdcall KxLicFrameBuild(int address, int command,
+    const unsigned char* data, int dataLen,
+    int hasHeader, int header, int lengthIndex, int lengthOffset,
+    int commandIndex, int addressIndex, int prefixLength, int checksumStart,
+    int checksumSize, int algo, unsigned char* out, int outCap, int* outLen)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!out || !outLen || dataLen < 0 || prefixLength < 0 || checksumSize < 1 || checksumSize > 2)
+        return KXLIC_ERR_INVALID_ARG;
+    int algoSize = (algo == 4 || algo == 5) ? 2 : 1;
+    if (algoSize != checksumSize) return KXLIC_ERR_INVALID_ARG;
+    int total = prefixLength + dataLen + checksumSize;
+    if (total <= 0 || total > outCap) return KXLIC_ERR_INVALID_ARG;
+    if (lengthIndex < 0 || lengthIndex >= total) return KXLIC_ERR_INVALID_ARG;
+    if (commandIndex < 0 || commandIndex >= total) return KXLIC_ERR_INVALID_ARG;
+    if (hasHeader && total < 1) return KXLIC_ERR_INVALID_ARG;
+    if (addressIndex >= total) return KXLIC_ERR_INVALID_ARG;
+    if (dataLen > 0 && !data) return KXLIC_ERR_INVALID_ARG;
+    if (checksumStart < 0) return KXLIC_ERR_INVALID_ARG;
+    int bodyLen = total - checksumSize - checksumStart;
+    if (bodyLen < 0) return KXLIC_ERR_INVALID_ARG;
+
+    memset(out, 0, (size_t)total);
+    if (hasHeader) out[0] = (unsigned char)header;
+    out[lengthIndex] = (unsigned char)(total - lengthOffset);
+    if (addressIndex >= 0) out[addressIndex] = (unsigned char)address;
+    out[commandIndex] = (unsigned char)command;
+    if (dataLen > 0) memcpy(out + prefixLength, data, (size_t)dataLen);
+
+    unsigned char chk[2] = { 0, 0 };
+    int sz = ComputeChecksumRaw(algo, out, checksumStart, bodyLen, chk);
+    if (sz != checksumSize) return KXLIC_ERR_INVALID_ARG;
+    memcpy(out + total - checksumSize, chk, (size_t)checksumSize);
+    *outLen = total;
+    return KXLIC_OK;
+}
+
+int __stdcall KxLicTagClassify(const unsigned char* data, int dataLen,
+    int command, int replyXor, int leadBytes, int tailBytes, int epcFromPc, int pcByte,
+    int minTagLen, int tagLenEven,
+    const int* endLens, int endCnt, const int* errLens, int errCnt,
+    int inventoryCmd, int fastCmd, int* outKind)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outKind) return KXLIC_ERR_INVALID_ARG;
+    *outKind = 0;
+    int rxor = replyXor & 0xFF;
+    int cmd = command & 0xFF;
+    bool isInv =
+        (inventoryCmd >= 0 && cmd == (((unsigned char)inventoryCmd) ^ rxor))
+        || (fastCmd >= 0 && cmd == (((unsigned char)fastCmd) ^ rxor));
+    if (!isInv) { *outKind = 0; return KXLIC_OK; }
+    int len = dataLen < 0 ? 0 : dataLen;
+    bool tagLenOk = len >= minTagLen && (!tagLenEven || (len & 1) == 0);
+    int off = 0;
+    if (tagLenOk && ComputeTagEpcLength(data, len, leadBytes, tailBytes, epcFromPc, pcByte, off) >= 2)
+    {
+        *outKind = 1;
+        return KXLIC_OK;
+    }
+    if (ContainsInt(endLens, endCnt, len)) { *outKind = 2; return KXLIC_OK; }
+    if (ContainsInt(errLens, errCnt, len)) { *outKind = 3; return KXLIC_OK; }
+    *outKind = 4;
+    return KXLIC_OK;
+}
+
+int __stdcall KxLicTagParse(const unsigned char* data, int dataLen,
+    int leadBytes, int tailBytes, int epcFromPc, int pcByte,
+    int antennaByte, int antennaMask, int antennaOffset,
+    int rssiByte, int rssiHighBit, int rssiBase,
+    int currentAntenna,
+    char* outEpcHex, int epcCap,
+    int* outAntenna, int* outRssi)
+{
+    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outEpcHex || epcCap <= 0 || !outAntenna || !outRssi) return KXLIC_ERR_INVALID_ARG;
+    outEpcHex[0] = 0;
+    int off = 0;
+    int epcLen = ComputeTagEpcLength(data, dataLen, leadBytes, tailBytes, epcFromPc, pcByte, off);
+    if (epcLen < 2) return -1;
+
+    int rssiRaw = -1;
+    int rssiIndex = (rssiByte == -1) ? (dataLen - 1) : rssiByte; // -2 => no rssi (index -2 won't hit)
+    if (rssiByte != -2 && rssiIndex >= 0 && rssiIndex < dataLen) rssiRaw = data[rssiIndex];
+
+    int antenna = currentAntenna;
+    if (antennaByte >= 0 && antennaByte < dataLen)
+    {
+        antenna = (data[antennaByte] & antennaMask) + antennaOffset;
+        if (rssiHighBit && (rssiRaw & 0x80) != 0) antenna += 4;
+    }
+    if (antenna < 0 || antenna > 7) antenna = currentAntenna;
+
+    int rssi = INT_MIN;
+    if (rssiRaw != -1) rssi = (rssiRaw & 0x7F) - rssiBase;
+
+    std::string hex = HexUpper(data + off, (size_t)epcLen);
+    if ((int)hex.size() + 1 > epcCap) return KXLIC_ERR_INVALID_ARG;
+    memcpy(outEpcHex, hex.c_str(), hex.size() + 1);
+    *outAntenna = antenna;
+    *outRssi = rssi;
+    return KXLIC_OK;
 }

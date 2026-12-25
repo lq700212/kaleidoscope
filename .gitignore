@@ -55,3 +55,5 @@ __pycache__/
 # ────────── 本地代码索引 / harness 工作区（不进库）──────────
 .codegraph/
 agent-harness/
+# ConfuserEx 工具缓存（Tools\confuse-host.ps1 使用，缺工具时按提示从镜像下载解压到这里，不入库）
+Tools/ConfuserEx/

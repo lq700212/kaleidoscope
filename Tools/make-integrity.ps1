@@ -4,10 +4,15 @@
 # 干什么：
 #   对发布目录里的「受保护文件」计算 SHA256，生成 unsigned 文本：
 #     首行 = header（缺省 RFIDPOSTPRO-INTEGRITY-V1，与 native 校验核约定一致）
-#     每行 = "<64位小写hex>  <文件名>"（两个空格）
+#     可选第二行 = "VERSION <版本号>"（传 -Version 时生成；native 与 exe 文件版本比对，防旧清单配新文件）
+#     每行 = "<64位小写hex>  <文件名>"（两个空格；允许 x64\SQLite.Interop.dll 这类子目录相对路径）
 #   再用宿主提供的签发私钥（ECDSA P-256 / SHA256）签 unsigned 全部字节，
 #   输出 integrity.dat = unsigned + "SIG <base64 签名>\n"（UTF-8 无 BOM）。
 #   native 授权核在 KX_RELEASE_GUARD 构建下读 exe 同目录 integrity.dat 验签 + 逐文件核哈希。
+#
+# 【密钥分离】完整性验签公钥由 -PubKeyB64 传入（缺省沿用旧激活公钥保持兼容）。
+#   宿主应使用独立的完整性签发私钥（如 tools/IntegrityKey/）与对应 -PubKeyB64，与激活码私钥分开；
+#   native 侧用 build-native.ps1 -IntegrityPubKeyB64 注入同一把公钥。
 #
 # 【红线】integrity.dat 必须基于最终定稿（已混淆）的受保护文件生成；
 #   生成之后受保护文件一个字节都不能再改（复制到别处不影响）。
@@ -16,15 +21,17 @@
 #   # 生成并自检
 #   powershell -ExecutionPolicy Bypass -File Tools\make-integrity.ps1 `
 #       -TargetDir <发布目录> -Files 'App.exe,Core.dll,Kaleidoscope.dll,KxSecurityNative.dll' `
-#       -KeyFile <LicenseSignKey.dat 路径>
+#       -KeyFile <私钥路径> [-PubKeyB64 <公钥>] [-Version 0.0.76]
 #   # 只校验已有 integrity.dat（验签 + 全部条目哈希复核）
-#   powershell -ExecutionPolicy Bypass -File Tools\make-integrity.ps1 -Verify -TargetDir <发布目录>
+#   powershell -ExecutionPolicy Bypass -File Tools\make-integrity.ps1 -Verify -TargetDir <发布目录> [-PubKeyB64 <公钥>] [-Version 0.0.76]
 #
 # 参数：
 #   -TargetDir  目标目录（exe / dll / integrity.dat 所在目录），必填
-#   -Files      受保护文件名列表（逗号或分号分隔；只允许目录内纯文件名，不能含路径）
+#   -Files      受保护文件名列表（逗号或分号分隔；只允许目录内相对路径，可带子目录，不能含 .. 或盘符）
 #   -KeyFile    签发私钥文件路径（仅生成模式需要；支持 KXLSK2: DPAPI 保护格式）
 #   -Header     清单首行 header（缺省 RFIDPOSTPRO-INTEGRITY-V1，勿随意改）
+#   -PubKeyB64  验签公钥 Base64（缺省 = 激活公钥，兼容旧宿主；分离密钥时传完整性专用公钥）
+#   -Version    写入清单的 VERSION 行（生产版本号，如 0.0.76）；校验模式传相同值会核对
 #   -Verify     只做校验，不生成
 #   -SkipSignerBuild 跳过自动构建 IntegritySigner（已构建过时用）
 #
@@ -37,6 +44,8 @@ param(
     [string]$Files = '',
     [string]$KeyFile = '',
     [string]$Header = 'RFIDPOSTPRO-INTEGRITY-V1',
+    [string]$PubKeyB64 = 'RUNTMSAAAAC3yK15WAS0/x4zoT3NM94LQKUXUxO5vURNnZqQGf04ADsYST7M/vzG/5bm9mf4IqCyGREKBPZAis1I5uEp93k4',
+    [string]$Version = '',
     [switch]$Verify,
     [switch]$SkipSignerBuild
 )
@@ -46,8 +55,8 @@ $toolsDir = $PSScriptRoot
 $signerProj = Join-Path $toolsDir 'IntegritySigner\IntegritySigner.csproj'
 $signerExe = Join-Path $toolsDir 'IntegritySigner\bin\Release\IntegritySigner.exe'
 
-# 公开验签公钥（与 LicenseCodec.PubKeyB64 / native 去明文常量同值；公钥非机密）
-$pubKeyB64 = 'RUNTMSAAAAC3yK15WAS0/x4zoT3NM94LQKUXUxO5vURNnZqQGf04ADsYST7M/vzG/5bm9mf4IqCyGREKBPZAis1I5uEp93k4'
+# 公开验签公钥默认值（旧宿主兼容，与激活公钥同值）；分离密钥时由 -PubKeyB64 覆盖
+$defaultPubKeyB64 = $PubKeyB64
 
 function Write-Info([string]$Message) {
     Write-Host ("  [integrity] " + $Message)
@@ -70,7 +79,7 @@ function Test-Hex64([string]$Text) {
 #   1) 切分 unsigned / SIG base64（最后一行 "\nSIG <b64>"）
 #   2) 用公开公钥对 unsigned 全部字节做 ECDSA P-256 SHA256 验签
 #   3) 逐条核对文件名合法、文件存在、SHA256 一致、至少 1 条有效条目
-function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedHeader) {
+function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedHeader, [string]$ExpectedVersion) {
     if (-not (Test-Path -LiteralPath $IntegrityPath -PathType Leaf)) {
         Fail ("找不到完整性清单：" + $IntegrityPath)
     }
@@ -112,7 +121,7 @@ function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedH
     $cngKey = $null
     $ecdsa = $null
     try {
-        $pubBlob = [Convert]::FromBase64String($pubKeyB64)
+        $pubBlob = [Convert]::FromBase64String($defaultPubKeyB64)
         $cngKey = [System.Security.Cryptography.CngKey]::Import($pubBlob, [System.Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob)
         $ecdsa = New-Object System.Security.Cryptography.ECDsaCng($cngKey)
         $sigOk = $ecdsa.VerifyHash($hash, $sigBytes)
@@ -129,6 +138,7 @@ function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedH
     $lines = $unsignedText.Split("`n")
     $first = $true
     $count = 0
+    $seenVersion = $false
     foreach ($rawLine in $lines) {
         $line = $rawLine.TrimEnd("`r", ' ')
         if ($first) {
@@ -139,6 +149,16 @@ function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedH
             continue
         }
         if ($line -eq '') { continue }
+        if ($line.StartsWith('VERSION ')) {
+            $ver = $line.Substring(8).Trim()
+            if (-not $ver) { Fail '清单 VERSION 行为空' }
+            if ($seenVersion) { Fail '清单出现重复 VERSION 行' }
+            if ($ExpectedVersion -and ($ver -ne $ExpectedVersion)) {
+                Fail ("清单 VERSION 不匹配：期望 " + $ExpectedVersion + "，实际 " + $ver)
+            }
+            $seenVersion = $true
+            continue
+        }
         if ($line.Length -lt 67) { Fail ("清单条目格式非法：" + $line) }
         $hex = $line.Substring(0, 64)
         if (-not (Test-Hex64 $hex)) { Fail ("清单条目哈希非法：" + $line) }
@@ -147,10 +167,10 @@ function Test-Integrity([string]$Dir, [string]$IntegrityPath, [string]$ExpectedH
         }
         $name = $line.Substring(66)
         if (-not $name) { Fail '清单条目缺少文件名' }
-        if ($name.Contains('..') -or $name.Contains(':')) {
+        if ($name.Contains('..') -or $name.Contains(':') -or $name.StartsWith('\') -or $name.StartsWith('/')) {
             Fail ("清单条目拒绝路径穿越/绝对路径：" + $name)
         }
-        $filePath = Join-Path $Dir $name
+        $filePath = Join-Path $Dir ($name.Replace('/', '\'))
         if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
             Fail ("清单文件不存在：" + $name)
         }
@@ -174,7 +194,7 @@ $integrityPath = Join-Path $targetFull 'integrity.dat'
 
 # ---------------------------------------------------------------- 校验模式
 if ($Verify) {
-    $count = Test-Integrity $targetFull $integrityPath $Header
+    $count = Test-Integrity $targetFull $integrityPath $Header $Version
     Write-Info ("校验 PASS：integrity.dat 签名有效，共 " + $count + " 个受保护文件哈希一致（" + $targetFull + "）")
     exit 0
 }
@@ -202,22 +222,24 @@ if (-not (Test-Path -LiteralPath $signerExe -PathType Leaf)) {
     Fail ("找不到 IntegritySigner.exe：" + $signerExe)
 }
 
-# 组装 unsigned（去重保序；只允许目录内纯文件名）
+# 组装 unsigned（去重保序；允许目录内相对子路径，如 x64\SQLite.Interop.dll）
 $entries = New-Object System.Collections.Generic.List[string]
 $entries.Add($Header)
+if ($Version) { $entries.Add('VERSION ' + $Version.Trim()) }
 $seen = @{}
 foreach ($f in $fileList) {
-    if ($seen.ContainsKey($f)) { continue }
-    $seen[$f] = $true
-    if ($f.Contains('..') -or $f.Contains(':') -or $f.Contains('\') -or $f.Contains('/')) {
-        Fail ("受保护文件名非法（只允许目录内纯文件名）：" + $f)
+    $norm = $f.Replace('/', '\')
+    if ($seen.ContainsKey($norm)) { continue }
+    $seen[$norm] = $true
+    if ($norm.Contains('..') -or $norm.Contains(':') -or $norm.StartsWith('\') -or $norm.EndsWith('\')) {
+        Fail ("受保护文件名非法（只允许目录内相对路径，不能含 .. 或盘符）：" + $f)
     }
-    $p = Join-Path $targetFull $f
+    $p = Join-Path $targetFull $norm
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
         Fail ("受保护文件不存在：" + $f + "（" + $targetFull + "）")
     }
     $h = Get-Sha256Hex $p
-    $entries.Add(($h + '  ' + $f))
+    $entries.Add(($h + '  ' + $norm))
 }
 if ($entries.Count -lt 2) { Fail '受保护文件列表为空' }
 $unsignedText = ($entries -join "`n") + "`n"
@@ -244,6 +266,6 @@ try {
 }
 
 # 生成后立刻按 native 同口径自检一遍，避免写坏清单流入发布目录
-$count = Test-Integrity $targetFull $integrityPath $Header
+$count = Test-Integrity $targetFull $integrityPath $Header $Version
 Write-Info ("已生成并校验 PASS：" + $integrityPath + "（" + $count + " 个受保护文件）")
 exit 0

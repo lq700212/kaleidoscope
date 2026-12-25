@@ -258,15 +258,38 @@ namespace Kaleidoscope.Security
         /// </summary>
         public static bool CheckFeature(int featureId)
         {
+            ulong nonce;
+            byte[] token;
+            return CheckFeatureCore(featureId, out nonce, out token);
+        }
+
+        /// <summary>
+        /// 多点特性校验并取出不透明令牌（16 字节）与对应 nonce。
+        /// <para>关键动作（MES 上报组帧）必须把令牌回传给 native 消费：native 校验 HMAC
+        /// 且保证同一 nonce 只用一次；绕过托管判定拿不到合法令牌，也就拼不出上报报文。</para>
+        /// </summary>
+        public static bool TryCheckFeatureWithToken(int featureId, out ulong nonce, out byte[] token)
+        {
+            return CheckFeatureCore(featureId, out nonce, out token);
+        }
+
+        private static bool CheckFeatureCore(int featureId, out ulong nonce, out byte[] token)
+        {
+            nonce = 0;
+            token = null;
 #if DEBUG
             if (mDebugTrialApplied) return true;
 #endif
             if (!KxNative.IsLoaded) return false;
             SyncConfig();
             long n = Interlocked.Increment(ref s_nonce);
-            byte[] token = new byte[16];
-            ulong nonce = unchecked((ulong)n ^ ((ulong)Environment.TickCount << 32));
-            return KxNative.CheckFeature(featureId, nonce, token) == KxNative.Ok;
+            ulong nv = unchecked((ulong)n ^ ((ulong)Environment.TickCount << 32));
+            byte[] buf = new byte[16];
+            int rc = KxNative.CheckFeature(featureId, nv, buf);
+            if (rc != KxNative.Ok) return false;
+            nonce = nv;
+            token = buf;
+            return true;
         }
 
         /// <summary>状态中文文案（激活窗状态行/日志/弹窗统一用）。</summary>

@@ -36,6 +36,10 @@
 #                IsProductionAllowed 必须保留」两条正向断言（这两个名字会被二次改名）；
 #                负向断言（无 KxSecurityNative.dll 明文 / 无 KxNative / 无 KX_DEV_LICENSE）
 #                照旧生效。
+#   -PubKeyB64   完整性清单验签公钥（与宿主 -KeyFile 配对的独立完整性公钥；缺省=激活公钥）
+#   -Version     写入清单的 VERSION 行（如 0.0.76；native 与 exe 文件版本比对防旧清单配新文件）
+#   -IntegrityPubKeyB64  非 -SkipNative 时传给 build-native.ps1 的完整性验签公钥（嵌入 native 常量）
+#   -RequireIntegrityVersion 非 -SkipNative 时传给 build-native.ps1：清单必须有 VERSION 行
 # =============================================================================
 [CmdletBinding()]
 param(
@@ -49,7 +53,11 @@ param(
     [switch]$ForceNative,
     [switch]$SkipLibraryCheck,
     [switch]$SkipNative,
-    [switch]$AllowRenamedPublicApi
+    [switch]$AllowRenamedPublicApi,
+    [string]$PubKeyB64 = '',
+    [string]$Version = '',
+    [string]$IntegrityPubKeyB64 = '',
+    [switch]$RequireIntegrityVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -107,6 +115,8 @@ if ($SkipNative) {
     $nativeArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $buildNative,
         '-Configuration', 'Release', '-ReleaseGuard', '-OutDir', $targetFull)
     if ($ForceNative) { $nativeArgs += '-Force' }
+    if ($IntegrityPubKeyB64) { $nativeArgs += @('-IntegrityPubKeyB64', $IntegrityPubKeyB64) }
+    if ($RequireIntegrityVersion) { $nativeArgs += '-RequireIntegrityVersion' }
     & powershell @nativeArgs
     if ($LASTEXITCODE -ne 0) { Fail ('build-native.ps1 失败（退出码 ' + $LASTEXITCODE + '）') }
     if (-not (Test-Path -LiteralPath $nativeDll -PathType Leaf)) {
@@ -135,6 +145,10 @@ $secretNeedles = @(
     'RFIDPostPro.exe',
     'ntdll.dll'
 )
+if ($PubKeyB64) {
+    $needleLen = [Math]::Min(18, $PubKeyB64.Length)
+    if ($needleLen -gt 0) { $secretNeedles += $PubKeyB64.Substring(0, $needleLen) }
+}
 $leaks = New-Object System.Collections.Generic.List[string]
 foreach ($needle in $secretNeedles) {
     if (Test-BytesContainText $nativeBytes $needle) { $leaks.Add($needle) }
@@ -186,12 +200,18 @@ Write-Step ('生成并签名 integrity.dat（受保护文件 ' + $fileList.Count
 $fileArg = ($fileList -join ',')
 $miArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $makeIntegrity,
     '-TargetDir', $targetFull, '-Files', $fileArg, '-KeyFile', $KeyFile, '-Header', $Header)
+if ($PubKeyB64) { $miArgs += @('-PubKeyB64', $PubKeyB64) }
+if ($Version) { $miArgs += @('-Version', $Version) }
 & powershell @miArgs
 if ($LASTEXITCODE -ne 0) { Fail ('make-integrity.ps1 生成失败（退出码 ' + $LASTEXITCODE + '）') }
 
 # ---------------------------------------------------------------- 5. 复核
 Write-Step '复核 integrity.dat（验签 + 全部条目哈希）'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $makeIntegrity -Verify -TargetDir $targetFull -Header $Header
+$verifyArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $makeIntegrity,
+    '-Verify', '-TargetDir', $targetFull, '-Header', $Header)
+if ($PubKeyB64) { $verifyArgs += @('-PubKeyB64', $PubKeyB64) }
+if ($Version) { $verifyArgs += @('-Version', $Version) }
+& powershell @verifyArgs
 if ($LASTEXITCODE -ne 0) { Fail ('make-integrity.ps1 -Verify 失败（退出码 ' + $LASTEXITCODE + '）') }
 
 $integrityPath = Join-Path $targetFull 'integrity.dat'

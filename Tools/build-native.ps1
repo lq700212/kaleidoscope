@@ -32,7 +32,9 @@ param(
     [string]$Configuration = 'Debug',
     [switch]$ReleaseGuard,
     [string]$OutDir = '',
-    [switch]$Force
+    [switch]$Force,
+    [string]$IntegrityPubKeyB64 = '',
+    [switch]$RequireIntegrityVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,7 +69,7 @@ try {
     $h1 = (Get-FileHash $src -Algorithm SHA256).Hash
     $h2 = (Get-FileHash $hdr -Algorithm SHA256).Hash
     $h3 = (Get-FileHash $def -Algorithm SHA256).Hash
-    $digest = "$variant|$h1|$h2|$h3"
+    $digest = "$variant|$h1|$h2|$h3|$IntegrityPubKeyB64|$RequireIntegrityVersion"
 
     # 增量判定必须同时核对「产物内容」，不能只信 stamp：
     # 宿主常把 Debug/Release 两档输出到同一个 -OutDir（如 00_ExeBuild），后一档构建会把
@@ -102,11 +104,23 @@ try {
     New-Item -ItemType Directory -Force -Path $objDir | Out-Null
     if (Test-Path $outDll) { Remove-Item -Force $outDll -ErrorAction SilentlyContinue }
 
+    # 构建期配置头（可选）：完整性与激活码验签公钥分离 / 强制清单 VERSION 行。
+    # 写进中间目录并加入 /I，避免命令行引号转义问题，也不污染源码树。
+    $buildHeaderLines = @('#pragma once')
+    if ($IntegrityPubKeyB64) {
+        $buildHeaderLines += ('#define KX_INTEGRITY_PUBKEY_B64 "' + $IntegrityPubKeyB64 + '"')
+    }
+    if ($RequireIntegrityVersion) {
+        $buildHeaderLines += '#define KX_INTEGRITY_REQUIRE_VERSION 1'
+    }
+    $buildHeader = Join-Path $objDir 'kx_integrity_build.h'
+    [IO.File]::WriteAllLines($buildHeader, [string[]]$buildHeaderLines, (New-Object Text.ASCIIEncoding))
+
     $define = if ($ReleaseGuard) { '/DKX_RELEASE_GUARD' } else { '' }
     $clArgs = @(
         '/nologo', '/utf-8', '/std:c++17', '/O2', '/MT', '/GS', '/guard:cf', '/GL', '/Gy',
         '/LD', '/EHsc', '/GR-', '/DUNICODE', '/D_UNICODE', '/DNDEBUG', $define,
-        "/I`"$nativeDir`"", "/Fo`"$objDir\\`"", "/Fe`"$outDll`"", "`"$src`"",
+        "/I`"$nativeDir`"", "/I`"$objDir`"", "/Fo`"$objDir\\`"", "/Fe`"$outDll`"", "`"$src`"",
         '/link', '/LTCG', '/OPT:REF', '/OPT:ICF', '/DYNAMICBASE', '/HIGHENTROPYVA', '/NXCOMPAT', '/GUARD:CF',
         "/DEF:`"$def`"", "/OUT:`"$outDll`"", "/IMPLIB:`"$objDir\KxSecurityNative.lib`""
     ) | Where-Object { $_ -ne '' }

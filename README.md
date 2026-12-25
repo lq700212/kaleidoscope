@@ -242,6 +242,8 @@ hub.ApplyConfig(newConfig);
 | `LicenseStateIni` | 授权状态独立文件 `MainSetting\LicenseState.ini`（不写宿主主配置） | ✅ 运行时生成 |
 | `LicenseIssuerCore` | **签发核心**：设备码 → payload → ECDsa 签名 → 激活码；私钥 DPAPI 保护 | ❌ 厂商内部 |
 | `Tools/LicenseIssuer` | 签发工具（GUI + CLI，源码链接上面两个文件，单 exe 零 DLL） | ❌ 厂商内部 |
+| `native/KxSecurityNative` | 原生授权核（纯 C++ x64 DLL，序号 1..24：授权/指纹/验签/状态机/水位/完整性/反调试 + 协议核心与令牌消费） | ✅ 运行时必须 |
+| `Tools/{build-native,obfuscate-host,confuse-host,make-integrity,harden-release,IntegritySigner}` | 宿主加固工具链：native 构建 / Obfuscar / ConfuserEx 第二层 / 完整性清单（支持独立公钥与 VERSION 行）/ 一键加固与 `IntegritySigner keygen` 独立密钥生成 | ❌ 构建期工具 |
 
 ### 主程序接入（四步）
 

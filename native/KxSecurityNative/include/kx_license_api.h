@@ -77,6 +77,84 @@ int __stdcall KxLicCheckFeature(int featureId, uint64_t nonce, unsigned char* ou
 /* 综合自检：0 正常；KXLIC_ERR_INTEGRITY = 清单/签名/内存篡改或检测到调试器 */
 int __stdcall KxLicSelfCheck(void);
 
+/* ============================================================================
+ * v0.0.76 协议核心下沉（P0：授权令牌真消费 + 协议算法 native 化）
+ * 设计口径：
+ *   - 所有函数入口先做 GuardOk（ReleaseGuard 下 = integrity.dat 自校验 + 自身代码页
+ *     完整性 + 反调试）；不通过返回 KXLIC_ERR_INTEGRITY(-6)。
+ *   - featureId > 0 的函数额外要求「已授权 + 消耗一次 CheckFeature 令牌」：
+ *     令牌 = HMAC(kTokenKey, featureId||nonce||state||fp8||guardEpoch||guardFlags)[0..15]，
+ *     同一 (featureId, nonce) 只能用一次；令牌密钥只在 native 内（编译期去明文）。
+ *   - 输出缓冲均为调用方分配，UTF-8 文本（不含/含 NUL 按参数约定）。
+ * ============================================================================ */
+
+/* MES 上行模板渲染（featureId=0 只做 GuardOk；featureId=3 需上报令牌）。
+ * varsBlob 布局：LE32 count + 每项 LE32 nameLen + name(UTF-8) + LE32 valLen + val(UTF-8)。
+ * templateUtf8 为 NULL/空/全空白时使用默认模板 @X{carrier}&{station}:OK。*/
+int __stdcall KxLicMesRender(int featureId, uint64_t nonce,
+    const unsigned char* token, int tokenLen,
+    const char* templateUtf8, const unsigned char* varsBlob, int varsLen,
+    char* outUtf8, int outCap, int* outLen);
+
+/* 追加行结束符：按 MesSettings.LineEnding 口径解析（真实控制字符 / HEX:xx / \r\n 转义），
+ * 留空不追加、已带不重复。outUtf8 输出 UTF-8 正文。*/
+int __stdcall KxLicMesAppendLineEnding(const char* lineUtf8, const char* lineEndingRaw,
+    char* outUtf8, int outCap, int* outLen);
+
+/* MES 下行应答判定：result 0=无法判定/无关,1=Rec,2=Err；hasIds=1 时 carrier/station 有效。
+ * echoMode: 0=CarrierStation, 1=Sequence, 2=None（与 Domain.Configuration.EchoMode 一致）。*/
+int __stdcall KxLicMesClassifyReply(const char* lineUtf8,
+    const char* successKeywords, const char* failureKeywords, int echoMode,
+    int hasInFlight, long long inFlightSeq,
+    const char* inFlightCarrier, const char* inFlightStation,
+    int* outResult, int* outHasIds,
+    char* outCarrier, int carrierCap, char* outStation, int stationCap,
+    char* outRaw, int rawCap, int* outRawLen);
+
+/* 旧格式回显解析：REC@X<carrier>&<station>:OK / ERR@...；result 0=不是回显格式。*/
+int __stdcall KxLicMesParseEcho(const char* lineUtf8, int* outResult, int* outHasIds,
+    char* outCarrier, int carrierCap, char* outStation, int stationCap,
+    char* outRaw, int rawCap, int* outRawLen);
+
+/* 帧校验算法：algo 与 ChecksumAlgorithm 枚举一致（0=NegSum8,1=Sum8,2=Xor8,
+ * 3=None,4=Crc16Modbus,5=Crc16Mcrf4xx）。返回校验字节数 1/2，负值=错误。*/
+int __stdcall KxLicChecksum(int algo, const unsigned char* data, int offset, int count,
+    unsigned char* outTwo);
+
+/* 读写器帧拆解（对应 ReaderFrame.Parse）：返回 0=成功（out* 已填），1=不合法/帧头不符，
+ * 负值=Guard 失败或参数错误。headerSet 为允许的帧头字节数组。*/
+int __stdcall KxLicFrameParse(const unsigned char* frame, int frameLen,
+    const unsigned char* headerSet, int headerSetLen, int hasHeader,
+    int lengthIndex, int lengthOffset, int commandIndex, int addressIndex,
+    int prefixLength, int checksumSize, int minFrameLength,
+    int* outLength, int* outAddress, int* outCommand,
+    unsigned char* outData, int dataCap, int* outDataLen,
+    unsigned char* outChecksum, int checksumCap);
+
+/* 读写器帧组装（对应 ReaderFrame.Build）：自动写帧头/LEN/地址/命令/数据与校验位。*/
+int __stdcall KxLicFrameBuild(int address, int command,
+    const unsigned char* data, int dataLen,
+    int hasHeader, int header, int lengthIndex, int lengthOffset,
+    int commandIndex, int addressIndex, int prefixLength, int checksumStart,
+    int checksumSize, int algo, unsigned char* out, int outCap, int* outLen);
+
+/* 盘存应答分类（对应 TagReplyParser.Classify）：outKind 0=NotInventory,1=Tag,2=End,3=Error,4=Unknown。*/
+int __stdcall KxLicTagClassify(const unsigned char* data, int dataLen,
+    int command, int replyXor, int leadBytes, int tailBytes, int epcFromPc, int pcByte,
+    int minTagLen, int tagLenEven,
+    const int* endLens, int endCnt, const int* errLens, int errCnt,
+    int inventoryCmd, int fastCmd, int* outKind);
+
+/* 盘存标签解析（对应 TagReplyParser.TryParseTag）：返回 0=成功，-1=算不出合法 EPC 长度，
+ * 其他负值=Guard 失败/参数错误。outEpcHex 为紧凑大写十六进制；outRssi 为 INT_MIN 表示无 RSSI。*/
+int __stdcall KxLicTagParse(const unsigned char* data, int dataLen,
+    int leadBytes, int tailBytes, int epcFromPc, int pcByte,
+    int antennaByte, int antennaMask, int antennaOffset,
+    int rssiByte, int rssiHighBit, int rssiBase,
+    int currentAntenna,
+    char* outEpcHex, int epcCap,
+    int* outAntenna, int* outRssi);
+
 #ifdef __cplusplus
 }
 #endif

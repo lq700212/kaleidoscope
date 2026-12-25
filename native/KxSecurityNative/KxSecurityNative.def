@@ -15,3 +15,12 @@ EXPORTS
     KxLicIsAllowed             @13 NONAME
     KxLicCheckFeature          @14 NONAME
     KxLicSelfCheck             @15 NONAME
+    KxLicMesRender             @16 NONAME
+    KxLicMesAppendLineEnding   @17 NONAME
+    KxLicMesClassifyReply      @18 NONAME
+    KxLicMesParseEcho          @19 NONAME
+    KxLicChecksum              @20 NONAME
+    KxLicFrameParse            @21 NONAME
+    KxLicFrameBuild            @22 NONAME
+    KxLicTagClassify           @23 NONAME
+    KxLicTagParse              @24 NONAME
