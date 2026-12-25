@@ -187,6 +187,15 @@ namespace Kaleidoscope.Security
         /// </summary>
         public static void Refresh()
         {
+            string guardErr;
+            if (!IntegrityGuard.VerifyFull(out guardErr))
+            {
+                CurrentState = LicenseState.NotActivated;
+                LastReason = "授权校验未通过（程序完整性校验失败" +
+                    (string.IsNullOrEmpty(guardErr) ? "" : "：" + guardErr) + "）";
+                try { LogHelper.Info("[License] 托管完整性校验未通过：" + (guardErr ?? "未知原因")); } catch { }
+                return;
+            }
             if (!EnsureNative()) return;
             SyncConfig();
 #if DEBUG
@@ -196,17 +205,22 @@ namespace Kaleidoscope.Security
             if (rc != KxNative.Ok)
             {
                 CurrentState = LicenseState.NotActivated;
-                LastReason = "授权判定异常";
+                LastReason = rc == KxNative.ErrIntegrity
+                    ? "授权校验未通过（程序完整性校验失败或运行环境异常）"
+                    : "授权判定异常";
                 return;
             }
 
             int state;
             int trialDays;
             string reason;
-            if (KxNative.GetState(out state, out trialDays, out reason) != KxNative.Ok)
+            int gs = KxNative.GetState(out state, out trialDays, out reason);
+            if (gs != KxNative.Ok)
             {
                 CurrentState = LicenseState.NotActivated;
-                LastReason = "授权判定异常";
+                LastReason = gs == KxNative.ErrIntegrity
+                    ? "授权校验未通过（程序完整性校验失败或运行环境异常）"
+                    : "授权判定异常";
                 return;
             }
             CurrentState = (LicenseState)state;
@@ -247,6 +261,8 @@ namespace Kaleidoscope.Security
 #endif
             if (!KxNative.IsLoaded) return false;
             SyncConfig();
+            string guardErr;
+            if (!IntegrityGuard.VerifyFast(out guardErr)) return false;
             if (KxNative.IsAllowed() == 0) return false;
             return CurrentState == LicenseState.Permanent || CurrentState == LicenseState.Trial;
         }
@@ -282,6 +298,8 @@ namespace Kaleidoscope.Security
 #endif
             if (!KxNative.IsLoaded) return false;
             SyncConfig();
+            string guardErr;
+            if (!IntegrityGuard.VerifyFast(out guardErr)) return false;
             long n = Interlocked.Increment(ref s_nonce);
             ulong nv = unchecked((ulong)n ^ ((ulong)Environment.TickCount << 32));
             byte[] buf = new byte[16];
@@ -313,8 +331,13 @@ namespace Kaleidoscope.Security
         {
             if (!KxNative.IsLoaded) return "授权组件不可用，请联系厂商";
             SyncConfig();
+            string guardErr;
+            if (!IntegrityGuard.VerifyFast(out guardErr))
+                return "程序完整性校验未通过，无法激活" + (string.IsNullOrEmpty(guardErr) ? "" : "：" + guardErr);
             string error;
             int rc = KxNative.TryActivate(codeText ?? "", currentChallenge ?? "", out error);
+            if (rc == KxNative.ErrIntegrity)
+                return "授权校验未通过（程序完整性校验失败或运行环境异常）";
             if (rc != KxNative.Ok)
                 return string.IsNullOrEmpty(error) ? "激活失败，请核对激活码" : error;
             Refresh(); // 同步包装层状态/自校验结果

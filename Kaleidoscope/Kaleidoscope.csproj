@@ -178,6 +178,7 @@
     <Compile Include="Services\KeyenceScannerReader.cs" />
     <!-- 授权体系（V0.9.56 下沉；v0.0.63 起全部判定下沉 KxSecurityNative.dll，这里只剩薄封装） -->
     <Compile Include="Security\KxNative.cs" />
+    <Compile Include="Security\IntegrityGuard.cs" />
     <Compile Include="Security\LicenseCodec.cs" />
     <Compile Include="Security\LicenseGate.cs" />
     <Compile Include="Security\LicenseBridges.cs" />

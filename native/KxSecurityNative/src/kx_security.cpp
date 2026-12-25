@@ -1491,66 +1491,6 @@ __declspec(noinline) bool DebuggerDetected()
 
 __declspec(noinline) bool CheckIntegrityFresh();
 
-// 自身函数入口字节与磁盘 DLL 同位置比对：磁盘文件哈希已由 integrity.dat 签过名，
-// 内存首字节不一致 = 被 inline hook / 运行期补丁（只拦对授权核自身代码的改动，不碰系统 API）。
-bool CheckFunctionPrologueIntact(const void* fn)
-{
-    if (!fn) return false;
-    HMODULE mod = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            (LPCWSTR)(uintptr_t)fn, &mod) || !mod)
-        return false;
-    wchar_t path[1024];
-    DWORD n = GetModuleFileNameW(mod, path, (DWORD)(sizeof(path) / sizeof(path[0])));
-    if (n == 0 || n >= (DWORD)(sizeof(path) / sizeof(path[0]))) return false;
-
-    std::vector<unsigned char> file;
-    if (!ReadFileBytes(path, file) || file.size() < 0x100) return false;
-    if (file[0] != 'M' || file[1] != 'Z') return false;
-    DWORD e_lfanew = *(const DWORD*)(file.data() + 0x3C);
-    if ((size_t)e_lfanew + 24 + 2 > file.size()) return false;
-    if (memcmp(file.data() + e_lfanew, "PE\0\0", 4) != 0) return false;
-    unsigned short numSections = *(const unsigned short*)(file.data() + e_lfanew + 6);
-    unsigned short optSize = *(const unsigned short*)(file.data() + e_lfanew + 20);
-    size_t secStart = (size_t)e_lfanew + 24 + optSize;
-
-    size_t rva = (size_t)((const unsigned char*)fn - (const unsigned char*)mod);
-    const int checkLen = 32;
-    for (unsigned short i = 0; i < numSections; ++i)
-    {
-        size_t s = secStart + (size_t)i * 40;
-        if (s + 40 > file.size()) return false;
-        DWORD virtualSize = *(const DWORD*)(file.data() + s + 8);
-        DWORD virtualAddr = *(const DWORD*)(file.data() + s + 12);
-        DWORD rawSize = *(const DWORD*)(file.data() + s + 16);
-        DWORD rawPtr = *(const DWORD*)(file.data() + s + 20);
-        DWORD span = virtualSize > rawSize ? virtualSize : rawSize;
-        if (rva >= virtualAddr && rva < (size_t)virtualAddr + span)
-        {
-            DWORD inSec = (DWORD)(rva - virtualAddr);
-            if (inSec + (DWORD)checkLen > rawSize) return false;
-            size_t off = (size_t)rawPtr + inSec;
-            if (off + checkLen > file.size()) return false;
-            const unsigned char* disk = file.data() + off;
-            const unsigned char* mem = (const unsigned char*)fn;
-            unsigned char diff = 0;
-            for (int k = 0; k < checkLen; ++k) diff |= (unsigned char)(disk[k] ^ mem[k]);
-            return diff == 0;
-        }
-    }
-    return false;
-}
-
-__declspec(noinline) bool CheckSelfPrologue()
-{
-    return CheckFunctionPrologueIntact((const void*)&KxLicCheckFeature)
-        && CheckFunctionPrologueIntact((const void*)&KxLicIsAllowed)
-        && CheckFunctionPrologueIntact((const void*)&KxLicSelfCheck)
-        && CheckFunctionPrologueIntact((const void*)&KxLicMesRender)
-        && CheckFunctionPrologueIntact((const void*)&DebuggerDetected)
-        && CheckFunctionPrologueIntact((const void*)&CheckIntegrityFresh);
-}
-
 __declspec(noinline) bool CheckIntegrityFresh()
 {
     EnsureExePaths();
@@ -1660,9 +1600,109 @@ void SoftFailDelay()
     }
 }
 
+bool EnsureIntegrity(bool force);
+
+// 模块代码段 + 函数入口完整性（P0）：
+//   一次读入磁盘上的 KxSecurityNative.dll，既比对整段 .text（防运行期内存 patch /
+//   inline hook），又比对全部导出入口 + 关键内部函数入口前 32 字节（防只改某个函数
+//   返回 true 的单点绕过）。磁盘文件本身的哈希/签名由 CheckIntegrityFresh 负责。
+__declspec(noinline) bool CheckModuleCodeIntact()
+{
+    HMODULE mod = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            (LPCWSTR)(uintptr_t)&KxLicCheckFeature, &mod) || !mod)
+        return false;
+    wchar_t path[1024];
+    DWORD n = GetModuleFileNameW(mod, path, (DWORD)(sizeof(path) / sizeof(path[0])));
+    if (n == 0 || n >= (DWORD)(sizeof(path) / sizeof(path[0]))) return false;
+
+    std::vector<unsigned char> file;
+    if (!ReadFileBytes(path, file) || file.size() < 0x100) return false;
+    if (file[0] != 'M' || file[1] != 'Z') return false;
+    DWORD e_lfanew = *(const DWORD*)(file.data() + 0x3C);
+    if ((size_t)e_lfanew + 24 + 2 > file.size()) return false;
+    if (memcmp(file.data() + e_lfanew, "PE\0\0", 4) != 0) return false;
+    unsigned short numSections = *(const unsigned short*)(file.data() + e_lfanew + 6);
+    unsigned short optSize = *(const unsigned short*)(file.data() + e_lfanew + 20);
+    size_t secStart = (size_t)e_lfanew + 24 + optSize;
+
+    // 1) 整段 .text 磁盘 vs 内存逐字节比对（加载器只修重定位/IAT 节，.text 应一致）
+    bool textFound = false;
+    for (unsigned short i = 0; i < numSections; ++i)
+    {
+        size_t s = secStart + (size_t)i * 40;
+        if (s + 40 > file.size()) return false;
+        if (memcmp(file.data() + s, ".text", 5) != 0) continue;
+        textFound = true;
+        DWORD virtualSize = *(const DWORD*)(file.data() + s + 8);
+        DWORD virtualAddr = *(const DWORD*)(file.data() + s + 12);
+        DWORD rawSize = *(const DWORD*)(file.data() + s + 16);
+        DWORD rawPtr = *(const DWORD*)(file.data() + s + 20);
+        DWORD span = virtualSize < rawSize ? virtualSize : rawSize;
+        if (span == 0 || (size_t)rawPtr + span > file.size()) return false;
+        const unsigned char* mem = (const unsigned char*)mod + virtualAddr;
+        const unsigned char* disk = file.data() + rawPtr;
+        unsigned char diff = 0;
+        for (DWORD k = 0; k < span; ++k) diff |= (unsigned char)(disk[k] ^ mem[k]);
+        if (diff != 0) return false;
+    }
+    if (!textFound) return false;
+
+    // 2) 全部导出入口 + 关键内部函数入口前 32 字节与磁盘同位置比对
+    const void* guardedFns[] = {
+        (const void*)&KxLicInit, (const void*)&KxLicRefresh, (const void*)&KxLicGetState,
+        (const void*)&KxLicGetTrialExpiry, (const void*)&KxLicGetFingerprint,
+        (const void*)&KxLicGetCpuSerial, (const void*)&KxLicNewChallenge,
+        (const void*)&KxLicBuildDeviceCodeFor, (const void*)&KxLicGetDeviceCodePrefix,
+        (const void*)&KxLicGetProductName, (const void*)&KxLicTryActivate,
+        (const void*)&KxLicClearActivation, (const void*)&KxLicIsAllowed,
+        (const void*)&KxLicCheckFeature, (const void*)&KxLicSelfCheck,
+        (const void*)&KxLicMesRender, (const void*)&KxLicMesAppendLineEnding,
+        (const void*)&KxLicMesClassifyReply, (const void*)&KxLicMesParseEcho,
+        (const void*)&KxLicChecksum, (const void*)&KxLicFrameParse,
+        (const void*)&KxLicFrameBuild, (const void*)&KxLicTagClassify,
+        (const void*)&KxLicTagParse,
+        (const void*)&DebuggerDetected, (const void*)&SoftFailDelay,
+        (const void*)&CheckIntegrityFresh, (const void*)&EnsureIntegrity,
+        (const void*)&CheckModuleCodeIntact, (const void*)&EcdsaVerifyIntegrityP256
+    };
+    const int checkLen = 32;
+    for (size_t f = 0; f < sizeof(guardedFns) / sizeof(guardedFns[0]); ++f)
+    {
+        const void* fn = guardedFns[f];
+        if (!fn) return false;
+        size_t rva = (size_t)((const unsigned char*)fn - (const unsigned char*)mod);
+        bool hit = false;
+        for (unsigned short i = 0; i < numSections; ++i)
+        {
+            size_t s = secStart + (size_t)i * 40;
+            if (s + 40 > file.size()) return false;
+            DWORD virtualSize = *(const DWORD*)(file.data() + s + 8);
+            DWORD virtualAddr = *(const DWORD*)(file.data() + s + 12);
+            DWORD rawSize = *(const DWORD*)(file.data() + s + 16);
+            DWORD rawPtr = *(const DWORD*)(file.data() + s + 20);
+            DWORD span = virtualSize > rawSize ? virtualSize : rawSize;
+            if (rva < (size_t)virtualAddr || rva >= (size_t)virtualAddr + span) continue;
+            DWORD inSec = (DWORD)(rva - virtualAddr);
+            if (inSec + (DWORD)checkLen > rawSize) return false;
+            size_t off = (size_t)rawPtr + inSec;
+            if (off + checkLen > file.size()) return false;
+            const unsigned char* disk = file.data() + off;
+            const unsigned char* mem = (const unsigned char*)fn;
+            unsigned char diff = 0;
+            for (int k = 0; k < checkLen; ++k) diff |= (unsigned char)(disk[k] ^ mem[k]);
+            if (diff != 0) return false;
+            hit = true;
+            break;
+        }
+        if (!hit) return false;
+    }
+    return true;
+}
+
 #endif // KX_RELEASE_GUARD
 
-bool EnsureIntegrity(bool force)
+__declspec(noinline) bool EnsureIntegrity(bool force)
 {
 #ifdef KX_RELEASE_GUARD
     ULONGLONG now = GetTickCount64();
@@ -1670,7 +1710,7 @@ bool EnsureIntegrity(bool force)
         return g_integrityOk;
     // 不设粘滞失败：杀软短暂占用/读盘抖动造成的失败允许下次 Refresh/随机窗口重试恢复
     //（篡改态的签名/哈希校验本身不会因重试通过；安全不降级，只避免工业现场误锁死）。
-    bool ok = CheckIntegrityFresh() && CheckSelfPrologue();
+    bool ok = CheckIntegrityFresh() && CheckModuleCodeIntact();
     g_integrityOk = ok;
     g_integrityChecked = true;
     g_integrityTick = now;
@@ -1685,18 +1725,15 @@ bool EnsureIntegrity(bool force)
 #endif
 }
 
-__declspec(noinline) bool GuardOk(bool forceIntegrity)
-{
+// 守卫宏（P0）：原 GuardOk 是单一 noinline 函数，patch 它一个入口即可让全部导出失效。
+// 改为每个导出入口直接展开校验（OpaqueAlwaysTrue + 反调试 + 完整性），没有统一可 patch
+// 的集中入口；反调试与完整性函数入口本身也在 CheckModuleCodeIntact 名单内。
 #ifdef KX_RELEASE_GUARD
-    if (!OpaqueAlwaysTrue()) return false;
-    if (DebuggerDetected()) return false;
-    if (!EnsureIntegrity(forceIntegrity)) return false;
-    return true;
+#define KX_GUARD_CHECK(forceIntegrity) \
+    (OpaqueAlwaysTrue() && !DebuggerDetected() && EnsureIntegrity(forceIntegrity))
 #else
-    (void)forceIntegrity;
-    return true;
+#define KX_GUARD_CHECK(forceIntegrity) (true)
 #endif
-}
 
 } // namespace
 
@@ -1707,6 +1744,7 @@ __declspec(noinline) bool GuardOk(bool forceIntegrity)
 int __stdcall KxLicInit(const wchar_t* stateIniPath, const wchar_t* regRoot,
                         unsigned short productId, const wchar_t* builtOn)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     EnsureExePaths();
     std::wstring p = (stateIniPath && stateIniPath[0]) ? std::wstring(stateIniPath) : DefaultIniPath();
@@ -1734,6 +1772,7 @@ int __stdcall KxLicInit(const wchar_t* stateIniPath, const wchar_t* regRoot,
 
 int __stdcall KxLicRefresh(void)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (g_iniPath.empty()) KxLicInit(nullptr, nullptr, kProdHuaJi, nullptr);
     RefreshCoreLocked();
@@ -1743,6 +1782,10 @@ int __stdcall KxLicRefresh(void)
 
 int __stdcall KxLicGetState(int* state, int* trialDaysLeft, wchar_t* reason, int reasonCap)
 {
+    if (state) *state = 0;
+    if (trialDaysLeft) *trialDaysLeft = 0;
+    if (reason && reasonCap > 0) reason[0] = L'\0';
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (state) *state = g_state;
     if (trialDaysLeft)
@@ -1761,6 +1804,8 @@ int __stdcall KxLicGetState(int* state, int* trialDaysLeft, wchar_t* reason, int
 
 int __stdcall KxLicGetTrialExpiry(wchar_t* yyyyMmDd, int cap)
 {
+    if (yyyyMmDd && cap > 0) yyyyMmDd[0] = L'\0';
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (!yyyyMmDd || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     if (!g_hasTrialExpiry) { yyyyMmDd[0] = L'\0'; return KXLIC_OK; }
@@ -1770,6 +1815,12 @@ int __stdcall KxLicGetTrialExpiry(wchar_t* yyyyMmDd, int cap)
 
 int __stdcall KxLicGetFingerprint(char* fp8Hex, int cap, wchar_t* err, int errCap)
 {
+    if (!KX_GUARD_CHECK(false))
+    {
+        if (fp8Hex && cap > 0) fp8Hex[0] = '\0';
+        if (err && errCap > 0) err[0] = L'\0';
+        return KXLIC_ERR_INTEGRITY;
+    }
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (!fp8Hex || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     std::wstring fp, werr;
@@ -1786,6 +1837,7 @@ int __stdcall KxLicGetFingerprint(char* fp8Hex, int cap, wchar_t* err, int errCa
 
 int __stdcall KxLicGetCpuSerial(wchar_t* out, int cap)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!out || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     std::wstring cpu = WmiFirstValue(KX_WSTR(L"SELECT ProcessorId FROM Win32_Processor"), KX_WSTR(L"ProcessorId"));
     if (cpu.empty()) { out[0] = L'\0'; return KXLIC_ERR_INTERNAL; }
@@ -1795,6 +1847,7 @@ int __stdcall KxLicGetCpuSerial(wchar_t* out, int cap)
 
 int __stdcall KxLicNewChallenge(char* ch8Hex, int cap)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (!ch8Hex || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     std::wstring fp, werr;
@@ -1816,6 +1869,7 @@ int __stdcall KxLicNewChallenge(char* ch8Hex, int cap)
 int __stdcall KxLicBuildDeviceCodeFor(unsigned short productId, const char* fp8Hex,
                                      const char* challenge8Hex, char* out, int cap)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!out || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     std::string fp = fp8Hex ? fp8Hex : "";
     std::string ch = challenge8Hex ? challenge8Hex : "";
@@ -1827,6 +1881,7 @@ int __stdcall KxLicBuildDeviceCodeFor(unsigned short productId, const char* fp8H
 
 int __stdcall KxLicGetDeviceCodePrefix(unsigned short productId, char* out, int cap)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!out || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     std::string p = DevicePrefix(productId);
     if (p.empty()) { out[0] = '\0'; return KXLIC_ERR_INVALID_ARG; }
@@ -1836,6 +1891,7 @@ int __stdcall KxLicGetDeviceCodePrefix(unsigned short productId, char* out, int 
 
 int __stdcall KxLicGetProductName(unsigned short productId, wchar_t* out, int cap)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!out || cap <= 0) return KXLIC_ERR_INVALID_ARG;
     CopyW(ProductName(productId), out, cap);
     return KXLIC_OK;
@@ -1843,6 +1899,8 @@ int __stdcall KxLicGetProductName(unsigned short productId, wchar_t* out, int ca
 
 int __stdcall KxLicTryActivate(const char* code, const char* challenge, wchar_t* err, int errCap)
 {
+    if (err && errCap > 0) err[0] = L'\0';
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (err && errCap > 0) err[0] = L'\0';
     if (g_iniPath.empty()) KxLicInit(nullptr, nullptr, kProdHuaJi, nullptr);
@@ -1928,6 +1986,7 @@ int __stdcall KxLicTryActivate(const char* code, const char* challenge, wchar_t*
 
 int __stdcall KxLicClearActivation(void)
 {
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     IniWriteValue(g_iniPath, KX_WSTR(L"License"), KX_WSTR(L"Fingerprint"), L"");
     IniWriteValue(g_iniPath, KX_WSTR(L"License"), KX_WSTR(L"LicenseCode"), L"");
@@ -1938,14 +1997,14 @@ int __stdcall KxLicIsAllowed(void)
 {
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (!StateAllowedLocked()) return 0;
-    if (!GuardOk(false)) return 0;
+    if (!KX_GUARD_CHECK(false)) return 0;
     return 1;
 }
 
 int __stdcall KxLicCheckFeature(int featureId, uint64_t nonce, unsigned char* outToken, int tokenCap)
 {
     std::lock_guard<std::recursive_mutex> lk(g_mu);
-    if (!GuardOk(false))
+    if (!KX_GUARD_CHECK(false))
     {
 #ifdef KX_RELEASE_GUARD
         SoftFailDelay();
@@ -1965,7 +2024,7 @@ int __stdcall KxLicCheckFeature(int featureId, uint64_t nonce, unsigned char* ou
 int __stdcall KxLicSelfCheck(void)
 {
     std::lock_guard<std::recursive_mutex> lk(g_mu);
-    return GuardOk(true) ? KXLIC_OK : KXLIC_ERR_INTEGRITY;
+    return KX_GUARD_CHECK(true) ? KXLIC_OK : KXLIC_ERR_INTEGRITY;
 }
 
 // ============================================================================
@@ -2385,7 +2444,7 @@ int __stdcall KxLicMesRender(int featureId, unsigned long long nonce,
     char* outUtf8, int outCap, int* outLen)
 {
     std::lock_guard<std::recursive_mutex> lk(g_mu);
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outUtf8 || outCap <= 0 || !outLen) return KXLIC_ERR_INVALID_ARG;
     if (featureId > 0)
     {
@@ -2409,7 +2468,7 @@ int __stdcall KxLicMesRender(int featureId, unsigned long long nonce,
 int __stdcall KxLicMesAppendLineEnding(const char* lineUtf8, const char* lineEndingRaw,
     char* outUtf8, int outCap, int* outLen)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outUtf8 || outCap <= 0 || !outLen) return KXLIC_ERR_INVALID_ARG;
     std::wstring line = lineUtf8 ? Utf16(std::string(lineUtf8)) : std::wstring();
     if (line.empty())
@@ -2433,7 +2492,7 @@ int __stdcall KxLicMesClassifyReply(const char* lineUtf8,
     char* outCarrier, int carrierCap, char* outStation, int stationCap,
     char* outRaw, int rawCap, int* outRawLen)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outResult) return KXLIC_ERR_INVALID_ARG;
     *outResult = 0;
     if (outHasIds) *outHasIds = 0;
@@ -2521,7 +2580,7 @@ int __stdcall KxLicMesParseEcho(const char* lineUtf8, int* outResult, int* outHa
     char* outCarrier, int carrierCap, char* outStation, int stationCap,
     char* outRaw, int rawCap, int* outRawLen)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outResult) return KXLIC_ERR_INVALID_ARG;
     *outResult = 0;
     if (outHasIds) *outHasIds = 0;
@@ -2548,7 +2607,7 @@ int __stdcall KxLicMesParseEcho(const char* lineUtf8, int* outResult, int* outHa
 int __stdcall KxLicChecksum(int algo, const unsigned char* data, int offset, int count,
     unsigned char* outTwo)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outTwo || offset < 0 || count < 0) return KXLIC_ERR_INVALID_ARG;
     if (count > 0 && !data) return KXLIC_ERR_INVALID_ARG;
     unsigned char buf[2] = { 0, 0 };
@@ -2567,7 +2626,7 @@ int __stdcall KxLicFrameParse(const unsigned char* frame, int frameLen,
     unsigned char* outData, int dataCap, int* outDataLen,
     unsigned char* outChecksum, int checksumCap)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!frame || frameLen <= 0 || !outLength || !outAddress || !outCommand ||
         !outData || !outDataLen || !outChecksum)
         return KXLIC_ERR_INVALID_ARG;
@@ -2603,7 +2662,7 @@ int __stdcall KxLicFrameBuild(int address, int command,
     int commandIndex, int addressIndex, int prefixLength, int checksumStart,
     int checksumSize, int algo, unsigned char* out, int outCap, int* outLen)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!out || !outLen || dataLen < 0 || prefixLength < 0 || checksumSize < 1 || checksumSize > 2)
         return KXLIC_ERR_INVALID_ARG;
     int algoSize = (algo == 4 || algo == 5) ? 2 : 1;
@@ -2640,7 +2699,7 @@ int __stdcall KxLicTagClassify(const unsigned char* data, int dataLen,
     const int* endLens, int endCnt, const int* errLens, int errCnt,
     int inventoryCmd, int fastCmd, int* outKind)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outKind) return KXLIC_ERR_INVALID_ARG;
     *outKind = 0;
     int rxor = replyXor & 0xFF;
@@ -2671,7 +2730,7 @@ int __stdcall KxLicTagParse(const unsigned char* data, int dataLen,
     char* outEpcHex, int epcCap,
     int* outAntenna, int* outRssi)
 {
-    if (!GuardOk(false)) return KXLIC_ERR_INTEGRITY;
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
     if (!outEpcHex || epcCap <= 0 || !outAntenna || !outRssi) return KXLIC_ERR_INVALID_ARG;
     outEpcHex[0] = 0;
     int off = 0;

@@ -128,8 +128,8 @@ kaleidoscope/
 │   ├── Cameras/           #   三品牌工业相机层（V1.12.0：中性帧 KxCamFrame/发现/改IP/大恒+海康2D+海康3D）
 │   ├── Flowing/           #   业务流编排（V1.9.0 流组调度 + V1.10.0 状态机原语 EntityTracker 等）
 │   ├── Utils/             #   日志出口 / Mock 桥 / 串口识别 / TCP KeepAlive
-│   ├── Security/          #   授权体系（V1.8.9 沉库：LicenseCodec/LicenseGate/LicenseBridges/LicenseStateIni；
-│   │                      #   V2.6.0 增 LicenseIssuerCore 签发核心，私钥 DPAPI 保护）
+│   ├── Security/          #   授权体系（V1.8.9 沉库：LicenseCodec/LicenseGate/LicenseBridges；
+│   │                      #   V2.11.0 起 KxNative 薄封装 + V2.11.5 增 IntegrityGuard 托管独立验签；LicenseStateIni 已删）
 │   └── libs/              #   NModbus / NModbus.Serial / NModbus4 / HslCommunication / System.Data.SQLite(+x64\x86 interop) / 三相机 SDK wrapper
 ├── Tools/LicenseIssuer/   # 授权签发工具（厂商内部，不随主程序分发；GUI + CLI，单 exe 零 DLL）
 ├── Vision/                # 视觉检测域（V1.11.0 自 YoloDetector 沉淀）
@@ -239,7 +239,7 @@ hub.ApplyConfig(newConfig);
 | --- | --- | --- |
 | `LicenseGate` | 主程序门禁：多因子指纹、era 挑战、验签、防重放、防时钟回拨、五态状态机 | ✅ |
 | `LicenseCodec` | 编解码：产品 ID / 设备码 / payload 布局 / Base32 / 公钥验签 | ✅ |
-| `LicenseStateIni` | 授权状态独立文件 `MainSetting\LicenseState.ini`（不写宿主主配置） | ✅ 运行时生成 |
+| `IntegrityGuard` | 托管侧独立完整性校验（V2.11.5）：内置完整性公钥验 `integrity.dat` 的 ECDSA P-256 签名 + 文件哈希 + `VERSION`；`VerifyFull`（`Refresh`）与 `VerifyFast`（`CheckFeature`/`IsProductionAllowed`/`TryActivate`，1s 缓存）；Release 缺清单直接失败，Debug 无清单跳过 | ✅ |
 | `LicenseIssuerCore` | **签发核心**：设备码 → payload → ECDsa 签名 → 激活码；私钥 DPAPI 保护 | ❌ 厂商内部 |
 | `Tools/LicenseIssuer` | 签发工具（GUI + CLI，源码链接上面两个文件，单 exe 零 DLL） | ❌ 厂商内部 |
 | `native/KxSecurityNative` | 原生授权核（纯 C++ x64 DLL，序号 1..24：授权/指纹/验签/状态机/水位/完整性/反调试 + 协议核心与令牌消费） | ✅ 运行时必须 |
@@ -289,8 +289,8 @@ ThirdParty/kaleidoscope/Tools/LicenseIssuer/
 - 默认 **DPAPI(CurrentUser) 保护**：文件拷到别的 Windows 用户/机器解不开；旧明文私钥可用
   `--protect` 原地升级。备份/迁移用 `--export-key`（明文导出，须离线保管、用完即删）。
 - **防破解边界（诚实声明）**：主程序只有公钥，无私钥无法伪造激活码；签发工具不随主程序分发、
-  不内置私钥。不做反调试/反注入（易绕过、误伤售后）；主程序侧防"重打包绕过验签"由库 Release
-  构建自带的 Obfuscar 混淆（下节）+ 宿主可选的整包二次混淆共同承担。
+  不内置私钥。主程序侧防"重打包绕过验签"由 native 授权核（`integrity.dat` 自校验 + 反调试 + 全导出入口守卫 + 整段 `.text` 比对）、
+  托管 `IntegrityGuard` 独立验签（Release 缺清单拒绝）与库 Release 自带 Obfuscar 混淆（下节）+ 宿主可选整包二次混淆/ConfuserEx 共同承担。
 
 ### Release 自动混淆（V2.10.12 起，库内自带，宿主免配）
 
@@ -343,31 +343,37 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
 
 | 位置 | 作用 |
 | --- | --- |
+| `Kaleidoscope/Security/IntegrityGuard.cs` | 托管侧独立完整性验签（V2.11.5）：内置完整性公钥（须与 `tools/IntegrityKey/integrity-pubkey.txt` 同步），验 `integrity.dat` 签名 + 文件哈希 + `VERSION`；`VerifyFull`（`Refresh`，成功缓存 15~60s 随机窗口）与 `VerifyFast`（`CheckFeature`/`IsProductionAllowed`/`TryActivate`，验签 + 版本 + native 哈希，1s 缓存） |
 | `native/KxSecurityNative/` | 通用原生授权核（多产品共用，已含 AgingTestSystem）；常量去明文（编译期 XOR 滚动密钥 + 算术表），`/O2 /GL /LTCG /MT /guard:cf` 无 pdb |
-| `Tools/build-native.ps1` | native 三档构建：`-Configuration Debug\|Release`（plain）加 `-ReleaseGuard`（guard 档，启用 `KX_RELEASE_GUARD` 反调试 + `integrity.dat` 验签）；缺省输出 `bin/<Configuration>` 与 `bin/<Configuration>-guard`，互斥锁 + stamp 增量；`-OutDir` 可指定输出 |
+| `Tools/build-native.ps1` | native 三档构建：`-Configuration Debug\|Release`（plain）加 `-ReleaseGuard`（guard 档，启用 `KX_RELEASE_GUARD`：反调试 + `integrity.dat` 验签 + 24 导出入口 `KX_GUARD_CHECK` + 整段 `.text` 比对）；缺省输出 `bin/<Configuration>` 与 `bin/<Configuration>-guard`，互斥锁 + stamp 增量；`-OutDir` 可指定输出 |
 | `Tools/IntegritySigner/` | net472 签名 CLI（源码链接 `LicenseCodec.Full.cs` / `LicenseIssuerCore.cs`）：`IntegritySigner.exe <unsigned> <keyFile> <sigOut>`，ECDSA P-256 64 字节 `r|s`（支持 `KXLSK2:` DPAPI 与旧裸 Base64 私钥） |
-| `Tools/make-integrity.ps1` | 生成/校验 `integrity.dat`：`-TargetDir -Files <文件名列表> -KeyFile <私钥>` 生成；`-Verify -TargetDir` 复核 |
+| `Tools/make-integrity.ps1` | 生成/校验 `integrity.dat`：`-TargetDir -Files <文件名列表> -KeyFile <私钥>` 生成（支持 `-Version` / `-PubKeyB64`）；`-Verify -TargetDir` 复核 |
 | `Tools/obfuscate-host.ps1` | **宿主混淆统一入口**（V2.11.1；V2.11.3 加 `-ProjectDir` 约定模式）：替换配置模板占位符（`%IN_PATH%`/`%OUT_PATH%`/`%LOG_FILE%`/`%FRAMEWORK_PATH%`）→ Obfuscar 2.2.50 → 断言「敏感明文消失（ASCII + UTF-16LE 双偏移）/ 契约名保留 / 禁止名不存在」；传 `-ProjectDir <宿主工程根>` 时自动取 `<根>\obfuscar.xml`、`<根>\bin\Release`、`<根>\bin\Obfuscated`（显式 `-Config/-InPath/-OutPath` 优先），并校验模板含 `%IN_PATH%`/`%OUT_PATH%` |
 | `Tools/obfuscate-host.template.xml` | **宿主混淆配置模板**（V2.11.3）：4 占位符 + Module 清单示例（宿主 exe + 分层库 `Core`/`Stores`/`Hsl`/`Security`）+ 必保 Skip 规则（JSON 模型 `SkipNamespace`、按 `FullName` 判断的 `SkipType`）+ 不可混淆范围（`Kaleidoscope.UI.WinForms.dll` / 第三方 dll / 原生核）+ `HideStrings=true` 口径；宿主复制到工程根目录改名 `obfuscar.xml`，只改模块名与 Skip |
 | `Tools/harden-release.ps1` | 宿主发布链统一入口：自动补入 guard native → 扫描 native 明文 → 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版（无 `KX_DEV_LICENSE`） → 生成签名 `integrity.dat` → 立即 `-Verify`；`-SkipNative`（native 已自行构建并签名，防重编改哈希）/ `-AllowRenamedPublicApi`（宿主全量改名，跳过 `LicenseGate` 正向断言） |
 
-- **`integrity.dat` 格式**（native 固定）：首行 `RFIDPOSTPRO-INTEGRITY-V1`；每条受保护文件一行
-  `<64位hex SHA256>  <文件名>`（两空格；拒含 `..`/`:` 的路径）；末尾 `\nSIG <base64>`（ECDSA P-256 64 字节 `r|s`
-  覆盖其前全部字节）；至少 1 条有效条目；公钥内置在 native 核（`kPubKeyB64`）。
-- **`-ReleaseGuard` 行为**：`KxLicIsAllowed` / `KxLicCheckFeature` / `KxLicSelfCheck` 均过 `GuardOk`
-  （反调试 `IsDebuggerPresent` / `CheckRemoteDebuggerPresent` / `NtQueryInformationProcess` 7/30/31 / `Dr0..3`
-  + `integrity.dat` 哈希与签名校验；5 分钟缓存、失败不粘滞）。`KxLicCheckFeature` 在 `KX_RELEASE_GUARD` 下校验失败
-  `SoftFailDelay()`（30s 节流 + 随机 200~800ms 延迟）返回 `KXLIC_ERR_INTEGRITY`(-6)；`KxLicSelfCheck` 强制重新校验。
-  **普通 Debug/Release 构建不含 guard**（恒通过、无需 `integrity.dat`），仅发布链使用 guard 档。
+- **`integrity.dat` 格式**（native 固定）：首行 `RFIDPOSTPRO-INTEGRITY-V1`；可选一行 `VERSION <版本>`（仅当当前入口 exe 在清单中时与 FileVersion 比对）；每条受保护文件一行
+  `<64位hex SHA256>  <相对路径>`（两空格；拒含 `..`/`:` 的路径，允许 `x64\SQLite.Interop.dll` 等子目录）；末尾 `\nSIG <base64>`（ECDSA P-256 64 字节 `r|s`
+  覆盖其前全部字节）；至少 1 条有效条目；公钥同时内置在 native 核（`kPubKeyB64`）与托管 `IntegrityGuard.PubKeyB64`。
+- **`-ReleaseGuard` 行为**：全部 24 个导出入口（授权管理 + 协议核心 + 自检）直接展开 `KX_GUARD_CHECK`
+  （不透明谓词 + `DebuggerDetected` + `EnsureIntegrity`，无集中式 `GuardOk` 单点）；反调试
+  `IsDebuggerPresent` / `CheckRemoteDebuggerPresent` / `NtQueryInformationProcess` 7/30/31 / `NtQuerySystemInformation(35)` / `Dr0..3`
+  + PEB `BeingDebugged` / `NtGlobalFlag(0x70 调试堆位)` / 已知注入模块 + `integrity.dat` 哈希与签名校验（15~60s 随机缓存、失败不粘滞）；
+  `CheckModuleCodeIntact` 对整段 `.text` 做磁盘/内存逐字节比对 + 24 导出/6 关键内部函数入口 32 字节比对（防内存 patch / inline hook）。
+  管理类导出失败返回 `KXLIC_ERR_INTEGRITY`(-6)（`KxLicGetState` 输出安全默认、`KxLicGetFingerprint` 清缓冲，`KxLicIsAllowed` 返回 0）；
+  `KxLicCheckFeature` 在 `KX_RELEASE_GUARD` 下校验失败走 `SoftFailDelay()`（30s 节流 + 随机 200~800ms 延迟）返回 `-6`；`KxLicSelfCheck` 强制重新校验。
+  **普通 Debug/Release 构建不含 native guard**（恒通过、无需 `integrity.dat`），仅发布链使用 guard 档；
+  托管 `IntegrityGuard` 在 Release 构建同样要求 `integrity.dat`（见上表）。
 - **宿主接入**：
   1. 普通 `dotnet build` 引用库 Release 自动混淆版 `Kaleidoscope.dll`（见上一节），由宿主 csproj 调
      `Tools/build-native.ps1 -Configuration $(Configuration)` 把 plain native 拷到输出目录（供单元测试/开发运行）；
+     **Release 构建下托管 `IntegrityGuard` 要求同目录有合法 `integrity.dat`**，本地直接跑无清单的运行目录会被判未授权（开发调试用 Debug，交付走发布链产物）；
   2. 发布链在**最终定稿的已混淆文件**所在目录调
      `Tools/harden-release.ps1 -TargetDir <目录> -Files <受保护文件列表> -KeyFile <宿主私钥路径>`，
      生成并复核 `integrity.dat`；**生成后不得再改受保护文件**；
-  3. 宿主业务侧通过 `LicenseGate.IsProductionAllowed()` + `LicenseGate.CheckFeature(featureId)` 接入
-     （`1=启动采集 2=周期巡检 3=上报发送 4=导出记录 5=保存配置 6=诊断探针`）；`LicenseGate.Refresh()` 已纳入
-     `KxNative.SelfCheck()`，自校验失败强制回到 `NotActivated`。
+  3. 宿主业务侧通过 `LicenseGate.IsProductionAllowed()` + `LicenseGate.CheckFeature(featureId)` + `LicenseGate.TryCheckFeatureWithToken(3, ...)` 接入
+     （`1=启动采集 2=周期巡检 3=上报发送 4=导出记录 5=保存配置 6=诊断探针`）；`LicenseGate.Refresh()` 先执行托管 `IntegrityGuard.VerifyFull` 再调
+     `KxNative.SelfCheck()`，`CheckFeature` / `IsProductionAllowed` / `TryActivate` 先执行 `IntegrityGuard.VerifyFast`（1s 缓存），任一失败强制回到 `NotActivated`。
 
 ### 宿主接入混淆发布链（`Tools/obfuscate-host.ps1`）
 

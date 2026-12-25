@@ -1,5 +1,40 @@
 # 版本改动记录
 
+## V2.11.5（2026-12-25）P0 防逆向加固：托管侧独立完整性验签 + 全导出守卫内联 + .text 全段比对
+
+### 新增
+
+- **托管侧独立完整性校验 `Kaleidoscope.Security.IntegrityGuard`**：不再只信 native 自校验——托管层用内置完整性公钥
+  （与 `tools/IntegrityKey/integrity-pubkey.txt` 同值）独立验证 `integrity.dat` 的 ECDSA P-256 签名 + SHA-256 文件清单 +
+  入口 exe FileVersion 与 `VERSION` 比对。`LicenseGate.Refresh()` 走 Full（全文件，成功缓存 15~60s 随机窗口），
+  `CheckFeatureCore()` / `IsProductionAllowed()` / `TryActivate()` 走 Fast（验签 + 版本 + native 哈希，成功缓存 1s）。
+  Release 构建下缺清单一律判失败；Debug 构建无清单时跳过（有清单仍校验）；替换/伪造 native、内存 patch Guard、
+  改写/删除清单都会在托管层被拦下。
+- **native 守卫去单点（P0）**：删除集中式 `GuardOk` 函数，改为每个导出入口直接展开
+  `KX_GUARD_CHECK`（`OpaqueAlwaysTrue + DebuggerDetected + EnsureIntegrity`）；全部 24 个导出（含
+  `KxLicInit/Refresh/GetState/GetTrialExpiry/GetFingerprint/GetCpuSerial/NewChallenge/BuildDeviceCodeFor/GetDeviceCodePrefix/GetProductName/TryActivate/ClearActivation`）
+  都加守卫（此前只有 `IsAllowed/CheckFeature/SelfCheck` 与协议 16~24 共 12 个）；管理类导出失败返回 `KXLIC_ERR_INTEGRITY`
+  （`KxLicGetState` 输出置安全默认、`KxLicGetFingerprint` 清空输出缓冲），`KxLicCheckFeature` 保留 `SoftFailDelay`。
+- **整段 `.text` 磁盘 vs 内存比对（P0）**：`CheckModuleCodeIntact` 一次读入磁盘 `KxSecurityNative.dll`，对整段 `.text`
+  逐字节比对（防运行期内存 patch / inline hook，不再只查 6 个入口 32 字节）；同时比对全部 24 个导出入口 +
+  `DebuggerDetected`/`SoftFailDelay`/`CheckIntegrityFresh`/`EnsureIntegrity`/`CheckModuleCodeIntact`/`EcdsaVerifyIntegrityP256`
+  入口前 32 字节。
+
+### 修复/改进
+
+- `LicenseGate.Refresh()`：托管完整性校验失败先置 `NotActivated` 并写 `[License] 托管完整性校验未通过：<原因>` 日志；
+  native `Refresh/GetState` 返回 `ErrIntegrity` 时提示「授权校验未通过（程序完整性校验失败或运行环境异常）」而非笼统的
+  「授权判定异常」；`TryActivate()` 返回完整性失败明确文案。
+- `Kaleidoscope.Security.csproj`（独立授权项目）同步链接编译 `IntegrityGuard.cs`。
+- 注意：Release 构建本地直接跑 `00_ExeBuild`（无 `integrity.dat`）会被托管完整性校验判失败（界面可开、采集/上报被门禁拦）；
+  开发调试用 Debug 构建，发布/联调走 `scripts/build-release.ps1` 产物（stage 目录自带清单）。
+
+### 验证
+
+- host golden：Debug 375/0、发布链（Obfuscar + ConfuserEx + ReleaseGuard native）375/0；`LicenseNativeTests` 47/0。
+- `IntegrityGuard` Release 语义自测：正常清单 Full/Fast=True；改 native 一字节 Full/Fast=False；改 Business 哈希 Full=False、Fast=True；改清单 `VERSION` 行验签 False；篡改 native/清单在真机发布包日志可见 `[License] 托管完整性校验未通过：<原因>`。
+- 性能（热缓存）：native `CheckFeature` 缓存命中 4.07 µs/次；native 全量 `SelfCheck` 中位 9.20 ms（15~60s 一次）；托管 `VerifyFull` 中位 61.34 ms（仅 `Refresh`）；`VerifyFast` 冷缓存中位 3.05 ms（每秒最多一次），缓存命中 0.07 µs。
+
 ## V2.11.4（2026-12-25）授权核协议核心下沉 + 令牌真消费 + 自校验/反调试加固 + 独立完整性密钥/ConfuserEx 入口
 
 ### 新增
