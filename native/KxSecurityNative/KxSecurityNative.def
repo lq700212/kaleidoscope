@@ -30,3 +30,5 @@ EXPORTS
     KxLicPlcHandshakeVerdict   @28 NONAME
     KxLicPlcSeal               @29 NONAME
     KxLicPlcSealVerify         @30 NONAME
+    KxLicIssueGrant            @31 NONAME
+    KxLicVerifyGrant           @32 NONAME

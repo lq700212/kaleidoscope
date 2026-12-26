@@ -1,5 +1,54 @@
 # 版本改动记录
 
+## V2.11.8（2026-12-26）放行票据（主判定令牌化）+ 反调试补强
+
+### 背景（为什么改）
+
+CureLine 宿主做了一次**加固强度实测评估**（6 组篡改对照实验 + ILSpy 反编译实测），
+结论：文件级与反编译级防线已足够强，但**主判定路径**与**反调试**各有一个真实缺口：
+
+1. **主判定是裸 bool**：`KxLicIsAllowed` 返回裸 int，托管侧拿到 bool 后无法辨别它是
+   native 亲口说的，还是被内存 hook / IL patch 改成 true。feature 令牌
+   （`CheckFeature` → MES 组帧回传核销）此前只覆盖"数据出口"，**主判定没有票据**。
+2. **硬件断点检测漏判一种形态**：原实现只查 `Dr0~Dr3` 的**值**。调试器可以"下了断点但
+   当前不在断点上"（寄存器值清零、Dr7 的使能位仍置位），只查值会漏判。
+3. **线程对调试器可见**：调试器附加后能枚举到本进程线程 → 可挂线程下断点/改寄存器做动态补丁。
+
+### 新增
+
+- **放行票据（主判定令牌化，双向核销）**——新增两个导出（序号 31/32）：
+  - `KxLicIssueGrant(nonce, outToken[16])`：当且仅当"授权态可用 + 完整性通过 + 无调试器"
+    时**签发**一次性票据（HMAC over 域标签'G'||nonce||state||fp8||epoch||guardFlags），
+    并把 nonce 记入 native 内部账本。
+  - `KxLicVerifyGrant(nonce, inToken[16])`：native 重算 HMAC 比对 + 查账本 + **一次性消费**；
+    三条全过才返回 0（放行成立）。
+  - **独立密钥域**：新增 `kGrantKeySecret`（与 feature 令牌 `kTokenKeySecret` 取值不同）
+    + 独立账本 `g_grantNonces` + 独立域标签 → **放行票据与 feature 令牌不可互相冒充**。
+  - **双向核销的信任模型**：托管侧必须把 native 签发的票据**回传 native 核销**才算放行成立。
+    伪造 bool 返回值失去意义（拿不到 native 签发的票据）；伪造票据也不可能
+    （密钥只在 native 内存里，运行期还原、用完清零）。
+  - **为什么不用非对称签名**：离线软件要自证就得把私钥随包分发（提取成本不为零），
+    而"托管侧持公钥验签"防不住"托管侧被整体改写"。双向核销把信任锚点留在 native 内部。
+  - **守卫名单**：两个新导出加入 `CheckModuleCodeIntact` 的入口字节比对名单
+    （防"只 patch 签发或核销其中一处"的单点绕过）。
+- **反调试补强**：
+  - `DebuggerDetected()` 补查 **Dr7 使能位**（本地断点 L0~L3、全局断点 G0~G3、
+    LE/GE 单步位）——补上"下了断点但当前不在断点上"的漏判形态。
+  - 新增 `HideCurrentThreadFromDebugger()`（`NtSetInformationThread(ThreadHideFromDebugger)`），
+    在 `KxLicInit` 时调用（**仅 `KX_RELEASE_GUARD` 发布态启用**，Debug 构建留给开发调试）。
+
+### 跨宿主影响（改库前必读）
+
+- 本节改动全部是**纯新增**：既有导出 1~30 的签名与行为**一行未改**；
+  序号 31/32 追加在末尾，不影响既有导出。
+- `LicenseGate.IsProductionAllowed()` 的**行为收紧**：改为"签发 + 回传核销"两步都成功才 true。
+  - 旧版 native（无序号 31/32）→ 票据不可用 → **判不放行**（从严：宁可现场报错也不放过）。
+    宿主若要跑旧 native，必须同时升级到含 V2.11.8 的版本。
+  - 新增公开 API `LicenseGate.TryIssueGrant(out ulong nonce, out byte[] token)` 与
+    `LicenseGate.VerifyGrant(ulong nonce, byte[] token)`（供宿主与回归探针驱动这两步）。
+- 其余宿主（HJVision / RFIDPostPro / IrisVision / AgingTestSystem）**代码零改动**即可编译，
+  但发布包必须换成含 V2.11.8 的 native——否则走上面那条"从严判不放行"。
+
 ## V2.11.7（2026-12-26）完整性校验"按项目隔离"：构建期注入清单 header 与验签公钥
 
 ### 背景（为什么改）

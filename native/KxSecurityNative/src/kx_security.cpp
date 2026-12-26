@@ -185,6 +185,34 @@ UsedNonceEntry g_usedNonces[64] = {};
 int g_usedNoncePos = 0;
 
 // ============================================================================
+// 放行票据（V0.0.128 加固补强①：主判定令牌化，双向核销）
+// ============================================================================
+// 【为什么要有票据】KxLicIsAllowed 返回裸 int，托管侧拿到 bool 无法辨别它是 native
+//   亲口说的还是被内存 hook 伪造的。feature 令牌（CheckFeature→MES 组帧回传核销）
+//   已经解决"数据出口"这一侧，但**主判定**这条路径当时没有票据。
+// 【票据账本】native 签发票据时把 nonce 记进 g_grantNonces；核销时要求
+//   ① nonce 在账本里 ② 票据 HMAC 重算一致 ③ 账本条目被消费（一次性）。
+//   缺任一条 → 放行不成立。攻击者要伪造主判定，必须同时骗过 native 的签发与核销。
+// 【与 feature 令牌的关系】两者**用不同的密钥域 + 不同的账本**——否则攻击者可以拿
+//   一个 feature 令牌冒充放行票据（或反之），等于没加。kGrantKeySecret 与
+//   kTokenKeySecret 取值不同，混入的域标签也不同。
+constexpr kx_obf::ByteSecret<32> kGrantKeySecret = kx_obf::MakeBytes({
+    0x5B, 0xE7, 0x1C, 0xA4, 0x3D, 0x96, 0x72, 0x0B, 0xC8, 0x51, 0x2F, 0xEA, 0x64, 0xB3, 0x1D, 0x87,
+    0x40, 0x9A, 0x55, 0xF2, 0x68, 0x0D, 0xBE, 0x33, 0x71, 0xC6, 0x14, 0xA9, 0x7D, 0x50, 0xE2, 0x8B
+}, (unsigned char)0x3B);
+
+__declspec(noinline) void RevealGrantKey(unsigned char key[32])
+{
+    kx_obf::RevealBytes(kGrantKeySecret, (unsigned char)0x3B, key);
+}
+
+// 已签发的放行票据账本（环形表；核销时消费）
+struct GrantEntry { int valid; unsigned long long nonce; };
+GrantEntry g_grantNonces[64] = {};
+int g_grantNoncePos = 0;
+
+
+// ============================================================================
 // 基础工具
 // ============================================================================
 
@@ -614,6 +642,59 @@ __declspec(noinline) void ComputeFeatureTokenLocked(int featureId, unsigned long
     HmacSha256(key, sizeof(key), msg, sizeof(msg), mac);
     SecureZeroMemory(key, sizeof(key));
     memcpy(out16, mac, 16);
+}
+
+// 放行票据计算（V0.0.128 加固补强①）：HMAC over 域标签'G'||nonce||state||fp8||epoch||guardFlags。
+// 与 feature 令牌同结构但**密钥域不同 + 域标签不同**——两个令牌不可互相冒充。
+__declspec(noinline) void ComputeGrantTokenLocked(unsigned long long nonce, unsigned char out16[16])
+{
+    unsigned char msg[64];
+    memset(msg, 0, sizeof(msg));
+    msg[0] = (unsigned char)'G';   // 域标签：与 feature 令牌（标签 0x00 起）区分
+    for (int i = 0; i < 8; ++i) msg[1 + i] = (unsigned char)((nonce >> (i * 8)) & 0xFF);
+    msg[9] = (unsigned char)(g_state & 0xFF);
+    msg[10] = (unsigned char)((g_state >> 8) & 0xFF);
+    msg[11] = (unsigned char)((g_state >> 16) & 0xFF);
+    msg[12] = (unsigned char)((g_state >> 24) & 0xFF);
+    std::string fp = Utf8(g_fp8);
+    size_t fpLen = fp.size() < 32 ? fp.size() : 32;
+    if (fpLen > 0) memcpy(msg + 13, fp.data(), fpLen);
+    unsigned long long epoch = EnsureGuardEpoch();
+    for (int i = 0; i < 8; ++i) msg[45 + i] = (unsigned char)((epoch >> (i * 8)) & 0xFF);
+    unsigned int flags = g_integrityOk ? 0x600D5AFEU : 0u;
+    msg[53] = (unsigned char)(flags & 0xFF);
+    msg[54] = (unsigned char)((flags >> 8) & 0xFF);
+    msg[55] = (unsigned char)((flags >> 16) & 0xFF);
+    msg[56] = (unsigned char)((flags >> 24) & 0xFF);
+    // 剩余字节保持 0（msg[57..63]）——固定长度消息，防歧义拼接攻击。
+
+    unsigned char key[32];
+    RevealGrantKey(key);
+    unsigned char mac[32];
+    HmacSha256(key, sizeof(key), msg, sizeof(msg), mac);
+    SecureZeroMemory(key, sizeof(key));
+    memcpy(out16, mac, 16);
+}
+
+// 票据账本：签发时登记、核销时查找并消费（一次性）。返回 false = 该 nonce 非本 native 签发。
+__declspec(noinline) bool GrantNonceConsumeLocked(unsigned long long nonce)
+{
+    for (int i = 0; i < 64; ++i)
+    {
+        if (g_grantNonces[i].valid && g_grantNonces[i].nonce == nonce)
+        {
+            g_grantNonces[i].valid = 0;   // 一次性消费：同一票据不能核销两次
+            return true;
+        }
+    }
+    return false;
+}
+
+__declspec(noinline) void GrantNonceIssueLocked(unsigned long long nonce)
+{
+    g_grantNonces[g_grantNoncePos].valid = 1;
+    g_grantNonces[g_grantNoncePos].nonce = nonce;
+    g_grantNoncePos = (g_grantNoncePos + 1) % 64;
 }
 
 // 不透明谓词：连续整数乘积恒为偶数，运行期永远返回 true；volatile 读取防止 /O2 常量折叠。
@@ -1478,12 +1559,20 @@ __declspec(noinline) bool DebuggerDetected()
         if ((ntGlobalFlag & 0x70u) != 0) return true;
     }
 
+    // 硬件断点：Dr0~Dr3 有值 = 已下断点。
+    // 【V0.0.128 补强】再查 Dr7 的使能位——调试器可以"下了断点但当前不在断点上"
+    //   （Dr0~Dr3 清零、Dr7 的 L0~L3/G0~G3 使能位仍置位），只查寄存器值会漏判。
     alignas(16) CONTEXT ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
     if (GetThreadContext(GetCurrentThread(), &ctx))
     {
         if (ctx.Dr0 || ctx.Dr1 || ctx.Dr2 || ctx.Dr3) return true;
+        // Dr7 使能位：bit0-3 = 本地 Dr0-Dr3，bit8-11 = 全局 Dr0-Dr3，bit16-17 = LE/GE
+        unsigned long long dr7 = (unsigned long long)ctx.Dr7;
+        if ((dr7 & 0x0FULL) != 0) return true;              // 本地断点使能
+        if ((dr7 & 0xF00ULL) != 0) return true;              // 全局断点使能
+        if ((dr7 & 0x30000ULL) != 0) return true;            // LE/GE 精确/全局单步
     }
 
     // 明确的调试/注入工具模块（保守清单，避免杀软/系统组件误报）
@@ -1492,6 +1581,27 @@ __declspec(noinline) bool DebuggerDetected()
     if (GetModuleHandleW(KX_WSTR(L"frida-gadget.dll").c_str()) != nullptr) return true;
     if (GetModuleHandleW(KX_WSTR(L"SbieDll.dll").c_str()) != nullptr) return true;
     return false;
+}
+
+// 线程隐身（V0.0.128 补强②：NtSetInformationThread(ThreadHideFromDebugger)）
+// -----------------------------------------------------------------------
+// 作用：把**当前线程**从调试器的线程枚举里隐藏。调试器附加后看不到本线程，
+//   就无法"挂上线程下断点/改寄存器"做动态补丁——把动态补丁的成本从
+//   "能附加就行"抬到"必须换别的注入手段"。
+// 失败无所谓（老系统无此 API）：它是加固，不是唯一防线。
+// 只在 ReleaseGuard（发布态）下启用——Debug 构建要留给开发调试用。
+__declspec(noinline) void HideCurrentThreadFromDebugger()
+{
+    typedef LONG (NTAPI *NtSetInformationThreadFn)(HANDLE, ULONG, PVOID, ULONG);
+    std::wstring ntdllName = KX_WSTR(L"ntdll.dll");
+    HMODULE ntdll = GetModuleHandleW(ntdllName.c_str());
+    if (!ntdll) return;
+    std::string ntSetName = KX_STR("NtSetInformationThread");
+    NtSetInformationThreadFn fn =
+        (NtSetInformationThreadFn)GetProcAddress(ntdll, ntSetName.c_str());
+    if (!fn) return;
+    ULONG hide = 1;   // ThreadHideFromDebugger = 0x11
+    fn(GetCurrentThread(), 0x11 /*ThreadHideFromDebugger*/, &hide, sizeof(hide));
 }
 
 __declspec(noinline) bool CheckIntegrityFresh();
@@ -1661,6 +1771,7 @@ __declspec(noinline) bool CheckModuleCodeIntact()
         (const void*)&KxLicBuildDeviceCodeFor, (const void*)&KxLicGetDeviceCodePrefix,
         (const void*)&KxLicGetProductName, (const void*)&KxLicTryActivate,
         (const void*)&KxLicClearActivation, (const void*)&KxLicIsAllowed,
+        (const void*)&::KxLicIssueGrant, (const void*)&::KxLicVerifyGrant,
         (const void*)&KxLicCheckFeature, (const void*)&KxLicSelfCheck,
         (const void*)&KxLicMesRender, (const void*)&KxLicMesAppendLineEnding,
         (const void*)&KxLicMesClassifyReply, (const void*)&KxLicMesParseEcho,
@@ -1740,6 +1851,13 @@ __declspec(noinline) bool EnsureIntegrity(bool force)
 #define KX_GUARD_CHECK(forceIntegrity) (true)
 #endif
 
+// 放行票据两个导出的**外部链接**声明（V0.0.128 加固补强①）：
+// 实现位于下方导出区（必须在 namespace 外——导出函数需外部链接），
+// 而匿名 namespace 内的 CheckModuleCodeIntact 守卫名单要取它们的入口地址，
+// 故在此先声明；名单里用 :: 限定名引用，避免被解析成 namespace 内部符号。
+int __stdcall KxLicIssueGrant(unsigned long long nonce, unsigned char* outToken, int tokenCap);
+int __stdcall KxLicVerifyGrant(unsigned long long nonce, const unsigned char* inToken, int tokenLen);
+
 } // namespace
 
 // ============================================================================
@@ -1762,6 +1880,10 @@ int __stdcall KxLicInit(const wchar_t* stateIniPath, const wchar_t* regRoot,
     g_productId = productId;
     g_builtOn = b;
     EnsureGuardEpoch();
+#ifdef KX_RELEASE_GUARD
+    // 线程隐身（V0.0.128 补强②）：只在发布态启用，Debug 构建留给开发调试。
+    HideCurrentThreadFromDebugger();
+#endif
     if (changed)
     {
         g_state = 0;
@@ -2024,6 +2146,90 @@ int __stdcall KxLicCheckFeature(int featureId, uint64_t nonce, unsigned char* ou
     ComputeFeatureTokenLocked(featureId, nonce, mac);
     memcpy(outToken, mac, 16);
     return KXLIC_OK;
+}
+
+// 放行票据签发（V0.0.128 加固补强①）
+// 只有"授权态可用 + 守卫全过（完整性/反调试/模块代码自校验）"才签发；
+// 签发即把 nonce 记进 native 账本——托管侧必须拿票据回来核销（KxLicVerifyGrant）。
+int __stdcall KxLicIssueGrant(unsigned long long nonce, unsigned char* outToken, int tokenCap)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false))
+    {
+#ifdef KX_RELEASE_GUARD
+        SoftFailDelay();
+#endif
+        return KXLIC_ERR_INTEGRITY;
+    }
+    if (!StateAllowedLocked())
+        return g_state == 3 ? KXLIC_ERR_EXPIRED : KXLIC_ERR_NOT_ACTIVATED;
+    if (nonce == 0 || !outToken || tokenCap < 16) return KXLIC_ERR_INVALID_ARG;
+
+    unsigned char token[16] = { 0 };
+    ComputeGrantTokenLocked(nonce, token);
+    GrantNonceIssueLocked(nonce);
+    memcpy(outToken, token, 16);
+    return KXLIC_OK;
+}
+
+// 放行票据核销（V0.0.128 加固补强①）
+// 三道全过才算放行成立：① 守卫仍全过 ② 票据 HMAC 重算一致 ③ nonce 在 native 账本里且被一次性消费。
+// 托管侧只把 bool 交出来是不够的——必须完成本核销，攻击者伪造的返回值才无效。
+int __stdcall KxLicVerifyGrant(unsigned long long nonce, const unsigned char* inToken, int tokenLen)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false))
+    {
+#ifdef KX_RELEASE_GUARD
+        SoftFailDelay();
+#endif
+        return KXLIC_ERR_INTEGRITY;
+    }
+    if (!StateAllowedLocked())
+        return g_state == 3 ? KXLIC_ERR_EXPIRED : KXLIC_ERR_NOT_ACTIVATED;
+    if (nonce == 0 || !inToken || tokenLen != 16) return KXLIC_ERR_INVALID_ARG;
+
+    // 手工控制流平坦化（同 VerifyAndConsumeFeatureTokenLocked 的思路）：
+    // 关键判定不在入口线性 if 链里，反汇编时需还原状态流转才能看出校验顺序。
+    volatile int st = 0;
+    unsigned char expect[16] = { 0 };
+    unsigned char diff = 0;
+    int result = 0;
+    int loops = 0;
+    while (st != 9 && loops++ < 32)
+    {
+        switch (st)
+        {
+        case 0:
+            if (!OpaqueAlwaysTrue()) return KXLIC_ERR_INTERNAL;
+            st = 1;
+            break;
+        case 1:
+            ComputeGrantTokenLocked(nonce, expect);
+            st = 2;
+            break;
+        case 2:
+            diff = 0;
+            for (int i = 0; i < 16; ++i) diff |= (unsigned char)(inToken[i] ^ expect[i]);
+            st = (diff != 0) ? 4 : 3;
+            break;
+        case 3:
+            st = GrantNonceConsumeLocked(nonce) ? 5 : 4;
+            break;
+        case 4:
+            result = KXLIC_ERR_INTERNAL;   // 票据不匹配或非本 native 签发
+            st = 9;
+            break;
+        case 5:
+            result = KXLIC_OK;
+            st = 9;
+            break;
+        default:
+            st = 9;
+            break;
+        }
+    }
+    return result;
 }
 
 int __stdcall KxLicSelfCheck(void)

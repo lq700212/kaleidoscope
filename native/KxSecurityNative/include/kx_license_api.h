@@ -70,6 +70,35 @@ int __stdcall KxLicClearActivation(void);
 /* 轻量放行判定：1=可用，0=不可用（授权态/到期/完整性/调试器综合） */
 int __stdcall KxLicIsAllowed(void);
 
+/* ============================================================================
+ * 放行票据（V0.0.128 加固补强①：主判定令牌化，双向核销）
+ * ---------------------------------------------------------------------------
+ * 背景：KxLicIsAllowed 返回的是**裸 int**。托管侧拿到 bool 后无法判断它是
+ *   native 亲口说的，还是攻击者用内存 hook / IL patch 伪造的返回值=true。
+ *   现状虽有 feature 令牌（CheckFeature 产出、MES 组帧回传核销），但**主判定
+ *   这条路径没有票据**——只要把 IsAllowed 的返回值改成 0，托管侧就全开。
+ *
+ * 方案：native 内部当且仅当"授权态可用 + 完整性通过 + 无调试器"时**签发**一张
+ *   一次性票据（HMAC over nonce||state||fp8||epoch||guardFlags，密钥只在 native
+ *   内存里，运行期还原、用完清零），并把 nonce 记进 native 的票据账本。
+ *   托管侧必须把票据**回传 native 核销**（native 重算 HMAC 比对 + 查账本
+ *   + 一次性消费）才拿得到"确实被放行"的结论。
+ *
+ * 为什么不用非对称签名：离线软件要自证就必须把私钥随包分发，提取成本不为零；
+ *   而"托管侧持公钥验签"防不住"托管侧被整体改写"。双向核销（托管必须拿
+ *   native 签发的票据回来让 native 自己验）把信任锚点留在 native 内部——
+ *   攻击者要伪造放行，必须同时骗过 native 的签发与核销两处。
+ *
+ * 语义：
+ *   KxLicIssueGrant(nonce, outToken[16])  → 0=签发成功（token 已写 outToken）
+ *                                            负值=不放行（未激活/过期/完整性失败/有调试器）
+ *   KxLicVerifyGrant(nonce, inToken[16])  → 0=票据有效（本次放行成立）
+ *                                            负值=票据无效/已用过/不匹配
+ *   同一 nonce 只能核销一次（防重放）；票据与 nonce 一一绑定，跨进程/跨 nonce 无效。
+ * ============================================================================ */
+int __stdcall KxLicIssueGrant(unsigned long long nonce, unsigned char* outToken, int tokenCap);
+int __stdcall KxLicVerifyGrant(unsigned long long nonce, const unsigned char* inToken, int tokenLen);
+
 /* 多点校验入口：0 = 放行并写出 16 字节令牌 token（tokenCap>=16）；否则负值错误码。
  * 与 KxLicIsAllowed 的区别：失败时按软失败策略随机延迟（限频）并返回 KXLIC_ERR_INTEGRITY。*/
 int __stdcall KxLicCheckFeature(int featureId, uint64_t nonce, unsigned char* outToken, int tokenCap);

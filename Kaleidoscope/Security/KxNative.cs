@@ -78,6 +78,14 @@ namespace Kaleidoscope.Security
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int CheckFeatureFn(int featureId, ulong nonce, byte[] outToken, int tokenCap);
 
+        // 放行票据（V0.0.128 加固补强①，native 序号 31/32）：签发 + 回传核销。
+        // 托管侧只封送——票据的密钥域与账本全在 native 内存里。
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int IssueGrantFn(ulong nonce, byte[] outToken, int tokenCap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int VerifyGrantFn(ulong nonce, byte[] inToken, int tokenLen);
+
         // ---- PLC 协议语义层（序号 25~30；V2.11.6 新增）----
         // 规则与常量只在 native 内，托管侧只做调用与封送。
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -113,6 +121,10 @@ namespace Kaleidoscope.Security
         private static VoidFn         _isAllowed;
         private static CheckFeatureFn _checkFeature;
         private static VoidFn         _selfCheck;
+
+        // 放行票据（V0.0.128 加固补强①，native 序号 31/32）
+        private static IssueGrantFn   _issueGrant;
+        private static VerifyGrantFn  _verifyGrant;
 
         // PLC 协议语义层（V2.11.6）
         private static PlcProtocolNoFn        _plcProtocolNo;
@@ -151,6 +163,12 @@ namespace Kaleidoscope.Security
                 _isAllowed = Resolve<VoidFn>(module, 13);
                 _checkFeature = Resolve<CheckFeatureFn>(module, 14);
                 _selfCheck = Resolve<VoidFn>(module, 15);
+                // 放行票据（V0.0.128 加固补强①）：序号 31/32。
+                // 【为什么要票据】IsAllowed 返回裸 int，托管侧无法辨别它被没被内存 hook 改过；
+                //   票据方案要求托管侧把 native 签发的票据**回传 native 核销**才算放行成立，
+                //   伪造返回值就失去意义（native 内部记账 + 一次性消费）。
+                _issueGrant = Resolve<IssueGrantFn>(module, 31);
+                _verifyGrant = Resolve<VerifyGrantFn>(module, 32);
                 // PLC 协议语义层（V2.11.6，序号 25~30）
                 _plcProtocolNo = Resolve<PlcProtocolNoFn>(module, 25);
                 _plcPackModel = Resolve<PlcPackModelFn>(module, 26);
@@ -396,6 +414,23 @@ namespace Kaleidoscope.Security
         {
             if (!IsLoaded) return ErrInternal;
             try { return _checkFeature(featureId, nonce, token, token == null ? 0 : token.Length); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        // ---- 放行票据（V0.0.128 加固补强①）----
+        // IssueGrant：native 在"授权态可用 + 完整性通过 + 无调试器"时签发票据并记账。
+        // VerifyGrant：把票据回传 native 核销（HMAC 重算 + 查账本 + 一次性消费）。
+        internal static int IssueGrant(ulong nonce, byte[] token)
+        {
+            if (!IsLoaded || _issueGrant == null) return ErrInternal;
+            try { return _issueGrant(nonce, token, token == null ? 0 : token.Length); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int VerifyGrant(ulong nonce, byte[] token)
+        {
+            if (!IsLoaded || _verifyGrant == null) return ErrInternal;
+            try { return _verifyGrant(nonce, token, token == null ? 0 : token.Length); }
             catch (Exception) { return ErrInternal; }
         }
 

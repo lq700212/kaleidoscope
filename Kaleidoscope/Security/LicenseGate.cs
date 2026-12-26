@@ -253,6 +253,22 @@ namespace Kaleidoscope.Security
         /// <summary>
         /// 生产放行判据（全工程唯一口）。每次问 native（轻量，无 IO/WMI）：
         /// 授权态可用 + 试用未过期 + Release 自校验/反调试通过才 true。
+        ///
+        /// 【V0.0.128 加固补强①：放行票据核销】
+        /// 原来这里只问 native 一句"允许吗"（KxLicIsAllowed 返回裸 int）。托管侧拿到的
+        /// bool 无法辨别它是 native 亲口说的，还是被内存 hook / IL patch 改成了 true——
+        /// 那等于"主判定"这一路没有防动态补丁。
+        /// 现在改成**双向核销**：
+        ///   ① native 签发票据（KxLicIssueGrant）——内部判定授权态可用 + 完整性通过 +
+        ///      无调试器，并把 nonce 记进 native 自己的票据账本；
+        ///   ② 托管侧把票据**回传 native** 核销（KxLicVerifyGrant）——native 重算 HMAC
+        ///      比对 + 查账本 + 一次性消费；
+        ///   ③ 两步都成功才算放行成立。
+        /// 伪造 bool 返回值没有意义：拿不到 native 签发的票据，托管侧过不了核销；
+        /// 伪造票据也不可能：密钥只在 native 内存里（运行期还原、用完清零）。
+        /// 【性能】票据是纯内存 HMAC，无文件 IO；与 IsAllowed 一样属于轻量路径。
+        /// 【降级】旧版 native（无序号 31/32）→ 票据不可用 → 判不放行（从严，
+        ///   宁可现场报错也不放过；新版发布包必带新 native）。
         /// </summary>
         public static bool IsProductionAllowed()
         {
@@ -264,7 +280,60 @@ namespace Kaleidoscope.Security
             string guardErr;
             if (!IntegrityGuard.VerifyFast(out guardErr)) return false;
             if (KxNative.IsAllowed() == 0) return false;
-            return CurrentState == LicenseState.Permanent || CurrentState == LicenseState.Trial;
+            if (CurrentState != LicenseState.Permanent && CurrentState != LicenseState.Trial)
+                return false;
+            return VerifyGrantRoundTrip();
+        }
+
+        /// <summary>
+        /// 放行票据的"签发→回传核销"一轮（V0.0.128 加固补强①）。
+        /// nonce 由托管侧生成（每次调用新值），native 侧按 nonce 记账并一次性消费——
+        /// 同一票据不能核销两次，跨进程/跨 nonce 无效。
+        /// </summary>
+        private static bool VerifyGrantRoundTrip()
+        {
+            ulong nonce = NextGrantNonce();
+            byte[] token = new byte[16];
+            if (KxNative.IssueGrant(nonce, token) != KxNative.Ok) return false;
+            return KxNative.VerifyGrant(nonce, token) == KxNative.Ok;
+        }
+
+        /// <summary>放行票据 nonce（单调递增 + 进程内随机盐，防跨进程重放）。</summary>
+        private static ulong NextGrantNonce()
+        {
+            long n = Interlocked.Increment(ref s_nonce);
+            return unchecked((ulong)n ^ ((ulong)Environment.TickCount << 32) ^ 0x9E3779B97F4A7C15UL);
+        }
+
+        /// <summary>
+        /// 向 native 申领一张放行票据（V0.0.128 加固补强①，公开供宿主与回归探针使用）。
+        /// 成功返回 true 并把票据写入 token（16 字节）+ nonce（回传核销时要用）。
+        /// 【为什么公开】主判定要能被独立验证"签发→核销"闭环，宿主侧与子模块回归探针
+        /// 都需要直接驱动这两步（测试伪造票据/重放票据必须能观察到失败）。
+        /// </summary>
+        public static bool TryIssueGrant(out ulong nonce, out byte[] token)
+        {
+            nonce = 0;
+            token = null;
+            if (!KxNative.IsLoaded) return false;
+            SyncConfig();
+            nonce = NextGrantNonce();
+            byte[] buf = new byte[16];
+            if (KxNative.IssueGrant(nonce, buf) != KxNative.Ok) { nonce = 0; return false; }
+            token = buf;
+            return true;
+        }
+
+        /// <summary>
+        /// 把放行票据回传 native 核销（V0.0.128 加固补强①，公开供宿主与回归探针使用）。
+        /// 返回 true = native 确认这张票据确实是自己签发、HMAC 一致、且未被用过。
+        /// 【一次性】同一张票据第二次核销必失败（native 账本消费后即失效）。
+        /// </summary>
+        public static bool VerifyGrant(ulong nonce, byte[] token)
+        {
+            if (!KxNative.IsLoaded) return false;
+            SyncConfig();
+            return KxNative.VerifyGrant(nonce, token) == KxNative.Ok;
         }
 
         /// <summary>
