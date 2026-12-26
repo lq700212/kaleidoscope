@@ -1,5 +1,82 @@
 # 版本改动记录
 
+## V2.11.6（2026-12-26）PLC 协议语义层下沉 native（序号 25~30）+ 完整性巡检探针 + 模型描述去协议细节
+
+### 新增
+
+- **native 协议语义层（新增导出序号 25~30，通用可复用）**：把"协议语义与判定规则"下沉到
+  `KxSecurityNative.dll`，托管侧只留调用点（脱壳也读不到规则与常量，改托管代码改不动语义）：
+  - `KxLicPlcProtocolNo(index, out no)`：DataStore 索引 → PLC 协议号（基准常量只在 native）；
+  - `KxLicPlcPackModel(modelUtf8, outRegs, regCap, outCount)`：字符串 → 寄存器数组
+    （每寄存器 2 个 ASCII 字符、高字节在前、尾部补 0、超长截断、非 ASCII 替 `'?'`）；
+  - `KxLicPlcResultCode(kind, out code)`：结果码语义（0=复位/1=OK/2=NG/3=点位跳过）；
+  - `KxLicPlcHandshakeVerdict(channel, req, result, out verdict)`：握手不变量判定
+    （0=非法组合 / 1=结果已写待复位 / 2=已复位可释放 / 3=点位跳过，只读不改状态）；
+  - `KxLicPlcSeal(kind, value, out seal)` / `KxLicPlcSealVerify(...)`：审计封印与校验
+    （HMAC，密钥编译期去明文 + 运行期栈上还原；绑定机器指纹 + 动作类型 + 动作值，
+    同机跨进程稳定，托管无法伪造 → 可事后核验日志是否被改写）。
+  所有入口先过 `KX_GUARD_CHECK`（integrity.dat 自校验 + 自身 `.text` 段比对 + 反调试）。
+- **`Kaleidoscope.Security.PlcProtocolNative`（public 薄封装）**：调用转发 + 参数封送 + 失败兜底，
+  **不含任何协议规则**（失败一律返回 false/0，不抛异常，宿主按"拿不到结果"处理）。
+- **`Kaleidoscope.Security.IntegrityProbe`（public）**：`SelfCheck(out reason)` 调 native 序号 15
+  强制全量自检（清单验签 + 全部受保护文件哈希 + native 代码段比对 + 反调试），
+  给宿主在**生产关键路径**上做采样式巡检（宿主按自身节流策略调用；实测全量自检中位约 9 毫秒）。
+- `KxNative` 新增 6 个导出委托与按序号加载（序号 25~30）；native 缺这组导出时
+  `PlcAvailable=false`——**只是协议下沉能力不可用，授权与完整性判定照常**（旧版 native 不致命）。
+
+### 跨宿主影响（改库前必读，本节的硬规矩）
+
+- **本节改动全部是"纯新增"，对既有宿主零行为影响**（逐条核对过 `git diff`，无任何删除行）：
+  - `native/KxSecurityNative/src/kx_security.cpp`：**新增 180 行**，既有 24 个导出的实现
+    **一行未改**；新导出序号 25~30 追加在末尾，不占用旧序号；
+  - `native/KxSecurityNative/KxSecurityNative.def`：只在末尾追加 6 条 `NONAME` 导出；
+  - `native/KxSecurityNative/include/kx_license_api.h`：只追加函数声明；
+  - `Kaleidoscope/Security/KxNative.cs`：只新增委托/字段/方法，`IsLoaded` / `LoadError`
+    语义与旧版**完全一致**——缺新导出时 `PlcAvailable=false` 且 `LoadError` 仍为 `null`，
+    **不会误触任何"授权组件异常"路径**（宿主按 `IsLoaded` 判定，不受影响）；
+  - `Kaleidoscope.Security.csproj`：新增 2 条 `Compile Include`（两个新 public 类）。
+- **协议编号归属修正（`Kaleidoscope/Models/CameraConfig.cs` / `PlcConfig.cs` 共 14 处
+  `[Description]`）**：把"协议号=索引+40000""协议 40007 / 40008""0=复位/1=OK/2=NG"
+  "T1[CR] / RT 帧格式""IV4 约定 0=OK、1=NG"等**协议编号与指令帧**从公共模型属性的描述里
+  移走，只保留"这个字段是干什么的 / 取值范围 / 0=未配置"这类与协议无关的说明，
+  并把协议细节指向权威出处（"见协议文档""见相机手册"）。
+  **为什么这算修复、而不是"为某个宿主删文案"**：
+  ① 协议编号在库里**本来就有第二份**——`Demo/MainForm.cs` 的地址说明 Label
+     （"地址说明:PLC 用 DataStore 索引（协议号=索引+40000）"）与 `ConfigEditor` 界面里都写着，
+     删掉模型里的**重复那一份**，界面照旧看得到，**信息不丢失**；
+  ② 协议编号与指令帧的权威归属是**协议文档 / 相机手册**，公共配置模型不是它的正确位置
+     （同一个 `PlcConfig` 里既有"从站 40000 基准"字段、又有 `MultiBrandPlcConfig` 那种
+     多品牌主站模型，本身就说明"协议细节不该寄生在公共模型属性上"）；
+  ③ `[Description]` 是特性参数、字面量会进托管程序集元数据 → 是发布产物里能被直接搜到的明文，
+     **重复的第二份尤其没有保留价值**。
+  **对其它宿主的影响：零代码适配**（已逐项核查 RFIDPostPro / CureLine / Sinan / YoloDetector /
+  ProductionStatistics / AgingTestSystem / HJVision / AIris）：
+  - 全库 grep 确认：**没有任何宿主对这些 Description 文本做断言**；
+  - 不涉及任何 API、序列化字段名、默认值变更（`[Description]` 只用于显示）；
+  - 各宿主界面上的协议编号说明由它们自己的 Label 提供（RFIDPostPro 的
+    `MainForm.cs` 就写着"型号(40007~12)"与地址换算说明），不受影响；
+  - `DeviceDescriptorRegistry` 导出的设备描述表里这一列会少掉协议编号（文案精简）；
+    若某宿主要在导出表里保留协议编号，在**宿主侧**自行补一句即可，不要回写公共模型。
+- 新增的两个 public 类（`Kaleidoscope.Security.PlcProtocolNative` / `IntegrityProbe`）
+  类名与命名空间足够独特，库内及已知宿主均无同名冲突（已核查 AgingTestSystem 等）。
+- **宿主同步义务**：pull 到本版本后，若宿主自己的 `AGENTS.md` / `CHANGELOG.md` 写了
+  "库 Vx.y.z"，需同步到 **V2.11.6**；宿主若把**已编译的旧版 `KxSecurityNative.dll`**
+  提交进自己仓库且不重新编译，托管层会判定 `PlcAvailable=false`——
+  **不影响该宿主的任何既有功能**（它不调用这组新导出），但要用新能力就得跟着重编 native。
+
+### 踩坑
+
+- **native 侧字符串必须按 UTF-8 封送**：托管若用 ANSI 封送（中文系统上是 GBK），
+  native 按 UTF-8 严格解码失败 → 内容全丢（本例：型号寄存器全 0，PLC 读不到型号）。
+  正确做法：托管用 `Encoding.UTF8.GetBytes` + `AllocHGlobal` 手动拷贝；
+  native 侧对非法 UTF-8 按 `'?'` 逐字节兜底（宁可内容脏一点，也不丢内容）。
+
+### 验证
+
+- 库侧 Debug/Release 构建通过；native `Release` 与 `Release-guard` 两档编译通过。
+- 宿主 IrisVision 全量回归 1805 条用例 + UI 交互 + 两轮冒烟全绿；
+  发布链 9 步全绿（明文扫描 0 命中、IL 探针 `BAD_METHODS=0`、清单 15 条验签通过）。
+
 ## V2.11.5（2026-12-25）P0 防逆向加固：托管侧独立完整性验签 + 全导出守卫内联 + .text 全段比对
 
 ### 新增

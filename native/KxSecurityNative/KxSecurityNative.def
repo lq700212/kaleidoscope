@@ -24,3 +24,9 @@ EXPORTS
     KxLicFrameBuild            @22 NONAME
     KxLicTagClassify           @23 NONAME
     KxLicTagParse              @24 NONAME
+    KxLicPlcProtocolNo         @25 NONAME
+    KxLicPlcPackModel          @26 NONAME
+    KxLicPlcResultCode         @27 NONAME
+    KxLicPlcHandshakeVerdict   @28 NONAME
+    KxLicPlcSeal               @29 NONAME
+    KxLicPlcSealVerify         @30 NONAME

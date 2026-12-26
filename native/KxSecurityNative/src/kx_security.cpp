@@ -2759,3 +2759,183 @@ int __stdcall KxLicTagParse(const unsigned char* data, int dataLen,
     *outRssi = rssi;
     return KXLIC_OK;
 }
+
+// ============================================================================
+// PLC 协议语义层（IrisVision 上位机：汇川 PLC / Modbus TCP 从站握手协议）
+// ----------------------------------------------------------------------------
+// 【为什么要下沉】这段协议语义是整个软件最值钱、也最容易被逆向看懂的部分：
+//   ① 协议号换算（DataStore 索引 ↔ PLC 协议号）的基准常量；
+//   ② 型号字符串的寄存器打包规则（每寄存器 2 字符、高字节在前、尾部补 0）；
+//   ③ 结果码语义（0=复位 / 1=OK / 2=NG / 3=点位禁用跳过）；
+//   ④ 三通道握手的合法性不变量（请求/结果/复位的组合哪些合法）；
+//   ⑤ 审计封印（HMAC，由 native 内密钥生成，托管无法伪造）。
+//   下沉后：托管程序集里只剩调用点（哪怕被脱壳，也拿不到上面的规则与常量）；
+//   每个入口先过 KX_GUARD_CHECK（完整性 + 自身代码段 + 反调试），
+//   改托管 DLL 改不动协议语义；审计封印可事后核验 PLC 写结果日志有没有被改写。
+// 【边界口径】这里只下沉「协议语义与判定规则」，**不下沉节拍调度**：
+//   轮询/受理/释放通道的时序仍留在托管（现场稳定性优先，native 不承担节拍责任）。
+// ============================================================================
+namespace {
+
+// PLC 协议号基准：协议号 = 基准 + DataStore 索引
+// （现场 PLC 用 D 段习惯编号：协议 40002 上相机请求 = 索引 2）。
+const int kPlcProtocolBase = 40000;
+
+// 结果码语义：0=复位/无、1=OK、2=NG、3=点位禁用跳过；其它输入非法。
+int PlcResultCodeCore(int kind)
+{
+    switch (kind)
+    {
+    case 0: return 0;
+    case 1: return 1;
+    case 2: return 2;
+    case 3: return 3;
+    default: return -1;
+    }
+}
+
+// 握手不变量判定（纯判定，不改任何状态）：
+//   channel 0=扫码通道、1=相机通道
+//   verdict 0=非法组合、1=结果已写待 PLC 复位、2=已复位可释放通道、3=点位跳过
+// 规则（与托管侧现有握手语义一一对应，托管只把它当旁路审计用）：
+//   · 结果=3（点位禁用跳过）：PLC 侧不判 OK/NG，单独一档；
+//   · 请求=0 且结果≠0：没有请求却收到结果 = 非法组合（状态机被绕过）；
+//   · 请求=0 且结果=0：PLC 已复位且结果已清 → 通道可释放；
+//   · 请求≠0 且结果≠0：正常，等 PLC 读走结果后复位。
+int PlcHandshakeVerdictCore(int channel, int reqValue, int resultValue)
+{
+    if (channel < 0 || channel > 1) return 0;
+    if (resultValue < 0 || resultValue > 3) return 0;
+    if (resultValue == 3) return 3;
+    if (reqValue == 0) return (resultValue == 0) ? 2 : 0;
+    return 1;
+}
+
+// 审计封印 = HMAC(kTokenKey, "PLCSEAL1" || kind(LE32) || value(LE32) || fp8)[0..15]
+// 【为什么不含进程纪元】要能在「程序退出后」用同一台机器复核日志真伪，
+//   所以只绑定「机器指纹 + 动作类型 + 动作值」——同机跨进程稳定。
+// 密钥只在 native 内（编译期去明文 + 运行期栈上还原用完清零），托管无法伪造。
+void PlcAuditSealCore(int kind, int value, unsigned char out16[16])
+{
+    unsigned char msg[64];
+    memset(msg, 0, sizeof(msg));
+    memcpy(msg, "PLCSEAL1", 8);
+    msg[8] = (unsigned char)(kind & 0xFF);
+    msg[9] = (unsigned char)((kind >> 8) & 0xFF);
+    msg[10] = (unsigned char)((kind >> 16) & 0xFF);
+    msg[11] = (unsigned char)((kind >> 24) & 0xFF);
+    msg[12] = (unsigned char)(value & 0xFF);
+    msg[13] = (unsigned char)((value >> 8) & 0xFF);
+    msg[14] = (unsigned char)((value >> 16) & 0xFF);
+    msg[15] = (unsigned char)((value >> 24) & 0xFF);
+    std::string fp = Utf8(g_fp8);
+    size_t fpLen = fp.size() < 32 ? fp.size() : 32;
+    if (fpLen > 0) memcpy(msg + 16, fp.data(), fpLen);
+    unsigned char key[32];
+    RevealTokenKey(key);
+    unsigned char mac[32];
+    HmacSha256(key, sizeof(key), msg, sizeof(msg), mac);
+    SecureZeroMemory(key, sizeof(key));
+    memcpy(out16, mac, 16);
+}
+
+} // namespace
+
+// ---- PLC 协议语义导出（序号 25~30；托管侧只做调用，不含规则）----
+
+// DataStore 索引 → PLC 协议号（索引 0..65535）。
+int __stdcall KxLicPlcProtocolNo(int index, int* outNo)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outNo) return KXLIC_ERR_INVALID_ARG;
+    if (index < 0 || index > 65535) return KXLIC_ERR_INVALID_ARG;
+    *outNo = kPlcProtocolBase + index;
+    return KXLIC_OK;
+}
+
+// 型号字符串 → 寄存器数组（每寄存器 2 个 ASCII 字符，高字节=前一字符、低字节=后一字符；
+// 尾部补 0x00；超长按 regCap 截断；非 ASCII 码元一律替成 '?'，与托管 Encoding.ASCII 同口径）。
+// outCount 回填实际占用的寄存器个数。
+int __stdcall KxLicPlcPackModel(const char* modelUtf8, unsigned short* outRegs, int regCap, int* outCount)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outRegs || regCap <= 0 || !outCount) return KXLIC_ERR_INVALID_ARG;
+    *outCount = 0;
+    for (int i = 0; i < regCap; ++i) outRegs[i] = 0;
+    std::string s = (modelUtf8 && *modelUtf8) ? std::string(modelUtf8) : std::string();
+    std::wstring w;
+    bool decoded = !s.empty() && Utf8ToUtf16Strict((const unsigned char*)s.data(), s.size(), w);
+    size_t maxChars = (size_t)regCap * 2;
+    size_t used = 0;
+    if (decoded)
+    {
+        for (; used < w.size() && used < maxChars; ++used)
+        {
+            unsigned int cp = (unsigned int)(wchar_t)w[used];
+            unsigned char c = (cp <= 0x7F) ? (unsigned char)cp : (unsigned char)'?';
+            if (used % 2 == 0) outRegs[used / 2] = (unsigned short)((unsigned short)c << 8);
+            else outRegs[used / 2] |= (unsigned short)c;
+        }
+    }
+    else
+    {
+        // 非 UTF-8 输入（理论上不该发生——托管侧已按 UTF-8 封送）：逐字节按 '?' 兜底，
+        // 不丢内容、不返回全 0（宁可内容脏一点，也不能让 PLC 侧读到空型号）。
+        for (; used < s.size() && used < maxChars; ++used)
+        {
+            unsigned char c = (unsigned char)s[used];
+            if (c > 0x7F) c = (unsigned char)'?';
+            if (used % 2 == 0) outRegs[used / 2] = (unsigned short)((unsigned short)c << 8);
+            else outRegs[used / 2] |= (unsigned short)c;
+        }
+    }
+    *outCount = (int)((used + 1) / 2);
+    return KXLIC_OK;
+}
+
+// 结果码语义（kind 0..3 → 0/1/2/3）；非法 kind 返回 KXLIC_ERR_INVALID_ARG。
+int __stdcall KxLicPlcResultCode(int kind, int* outCode)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outCode) return KXLIC_ERR_INVALID_ARG;
+    int c = PlcResultCodeCore(kind);
+    if (c < 0) return KXLIC_ERR_INVALID_ARG;
+    *outCode = c;
+    return KXLIC_OK;
+}
+
+// 握手不变量判定（旁路审计用；不改状态、不改节拍）。
+int __stdcall KxLicPlcHandshakeVerdict(int channel, int reqValue, int resultValue, int* outVerdict)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outVerdict) return KXLIC_ERR_INVALID_ARG;
+    *outVerdict = PlcHandshakeVerdictCore(channel, reqValue, resultValue);
+    return KXLIC_OK;
+}
+
+// 生成审计封印（16 字节）：同机跨进程稳定，可事后核验日志是否被改写。
+int __stdcall KxLicPlcSeal(int kind, int value, unsigned char* outSeal, int sealCap)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
+    if (!outSeal || sealCap < 16) return KXLIC_ERR_INVALID_ARG;
+    PlcAuditSealCore(kind, value, outSeal);
+    return KXLIC_OK;
+}
+
+// 校验审计封印：1=一致，0=不一致（-6=完整性/环境异常）。
+int __stdcall KxLicPlcSealVerify(int kind, int value, const unsigned char* seal, int sealLen)
+{
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (!KX_GUARD_CHECK(false)) return KXLIC_ERR_INTEGRITY;
+    if (!seal || sealLen != 16) return KXLIC_ERR_INVALID_ARG;
+    unsigned char expect[16];
+    PlcAuditSealCore(kind, value, expect);
+    unsigned char diff = 0;
+    for (int i = 0; i < 16; ++i) diff |= (unsigned char)(expect[i] ^ seal[i]);
+    return diff == 0 ? 1 : 0;
+}

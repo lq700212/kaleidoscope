@@ -74,6 +74,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Kaleidoscope\Security\KxNative.cs"><Link>Security\KxNative.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Security\PlcProtocolNative.cs"><Link>Security\PlcProtocolNative.cs</Link></Compile>
+    <Compile Include="..\Kaleidoscope\Security\IntegrityProbe.cs"><Link>Security\IntegrityProbe.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\IntegrityGuard.cs"><Link>Security\IntegrityGuard.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\LicenseCodec.cs"><Link>Security\LicenseCodec.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\LicenseGate.cs"><Link>Security\LicenseGate.cs</Link></Compile>

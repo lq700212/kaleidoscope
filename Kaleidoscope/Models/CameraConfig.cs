@@ -55,7 +55,7 @@ namespace Kaleidoscope.Models
         /// 新增相机必须与 PLC 梯形图协商好寄存器后在此显式填写。
         /// </summary>
         [DisplayName("PLC 拍照请求地址")]
-        [Description("PLC 从站 DataStore 索引（协议号=索引+40000）；0=未配置该相机通道，运行时不轮询")]
+        [Description("PLC 从站 DataStore 索引；0=未配置该相机通道，运行时不轮询")]
         public int PlcRequestAddress { get; set; }
 
         /// <summary>
@@ -63,7 +63,7 @@ namespace Kaleidoscope.Models
         /// 0=未配置结果通道（PlcService.WriteCameraResult 跳过该台不写）。
         /// </summary>
         [DisplayName("PLC 拍照结果地址")]
-        [Description("PLC 从站 DataStore 索引：0=复位/1=OK/2=NG/3=点位禁用跳过；0=未配置结果通道")]
+        [Description("PLC 从站 DataStore 索引；0=未配置结果通道（结果码见协议文档）")]
         public int PlcResultAddress { get; set; }
 
         // ─── IV4 无协议通信指令表（《IV4 通信、连接指南》）───
@@ -71,17 +71,17 @@ namespace Kaleidoscope.Models
 
         /// <summary>仅触发拍摄指令（T1[CR]），响应回显 T1。用于"只触发、判定另取"场景。</summary>
         [DisplayName("仅触发指令")]
-        [Description("仅触发拍摄指令（T1[CR]），响应回显 T1；用于只触发、判定另取场景")]
+        [Description("仅触发拍摄指令（指令内容见相机手册）；用于只触发、判定另取场景")]
         public string TriggerCommand { get; set; } = "T1";
 
         /// <summary>触发＋读取判定结果指令（T2[CR]），响应 RT, 工具结果(标准/详细)[CR]。</summary>
         [DisplayName("触发+判定指令")]
-        [Description("触发＋读取判定结果指令（T2[CR]），响应 RT, 工具结果[CR]")]
+        [Description("触发＋读取判定结果指令（指令内容与响应格式见相机手册）")]
         public string TriggerAndReadCommand { get; set; } = "T2";
 
         /// <summary>单独读取判定结果指令（RT[CR]），响应同 T2。</summary>
         [DisplayName("读判定结果指令")]
-        [Description("单独读取判定结果指令（RT[CR]），响应同 T2")]
+        [Description("单独读取判定结果指令（指令内容见相机手册）")]
         public string ReadResultCommand { get; set; } = "RT";
 
         /// <summary>
@@ -146,7 +146,7 @@ namespace Kaleidoscope.Models
         /// false：退化为"FTP 图到达即记 OK"的旧逻辑（仅现场未配判定时用）。
         /// </summary>
         [DisplayName("相机直接回传判定")]
-        [Description("true=判定来自 IV4 内部（准确）；false=退化为图到达即记 OK 的旧逻辑")]
+        [Description("true=判定来自相机内部（准确）；false=退化为图到达即记 OK 的旧逻辑")]
         public bool ReadResultFromCamera { get; set; } = true;
 
         /// <summary>
@@ -155,12 +155,12 @@ namespace Kaleidoscope.Models
         /// 遇 '4'/'-'/未知一律保守判 NG，避免漏放不良。
         /// </summary>
         [DisplayName("判定合格字符")]
-        [Description("判定合格位：IV4 约定 0=OK、1=NG；遇 4/-/未知一律保守判 NG")]
+        [Description("判定合格位（取值约定见相机手册）；遇未知值一律保守判 NG")]
         public string OkChar { get; set; } = "0";
 
         /// <summary>等待一条指令响应（除 Connect 外，如 T2/RT 的拍摄+判定耗时）毫秒数</summary>
         [DisplayName("指令响应超时(ms)")]
-        [Description("等待一条指令响应（如 T2/RT 拍摄+判定耗时）的毫秒数")]
+        [Description("等待一条指令响应（拍摄+判定耗时）的毫秒数")]
         public int ResponseTimeoutMs { get; set; } = 5000;
 
         /// <summary>单次收发包超时（毫秒），防相机掉线后调用线程卡死</summary>
@@ -186,7 +186,7 @@ namespace Kaleidoscope.Models
 
         /// <summary>读取图像数据指令名（仅 ImageSource=="Tcp" 时使用）：IV4 手册原文 "BR,m[CR]"。</summary>
         [DisplayName("读图指令名")]
-        [Description("仅取图来源=Tcp 时使用；IV4 手册原文 BR,m[CR]")]
+        [Description("仅取图来源=Tcp 时使用（指令内容见相机手册）")]
         public string ReadImageCommand { get; set; } = "BR";
 
         /// <summary>BR 指令的数据格式参数 m（拼成 "BR,m" 发送）。m=压缩率："0"=无压缩；"1"=1/2 压缩。</summary>

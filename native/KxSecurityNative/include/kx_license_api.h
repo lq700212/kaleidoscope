@@ -155,6 +155,30 @@ int __stdcall KxLicTagParse(const unsigned char* data, int dataLen,
     char* outEpcHex, int epcCap,
     int* outAntenna, int* outRssi);
 
+/* PLC 协议语义层（IrisVision 上位机：汇川 PLC / Modbus TCP 从站握手协议）。
+   规则与常量只在 native 内，托管侧只保留调用点（脱壳也拿不到协议语义）。
+   所有入口先过守卫（完整性 + 自身代码段 + 反调试），失败返回 KXLIC_ERR_INTEGRITY。*/
+
+/* DataStore 索引 → PLC 协议号（索引 0..65535）。 */
+int __stdcall KxLicPlcProtocolNo(int index, int* outNo);
+
+/* 型号字符串 → 寄存器数组（每寄存器 2 个 ASCII 字符，高字节在前、尾部补 0、
+   超长截断、非 ASCII 替 '?'）；outCount 回填占用寄存器数。 */
+int __stdcall KxLicPlcPackModel(const char* modelUtf8, unsigned short* outRegs, int regCap, int* outCount);
+
+/* 结果码语义：kind 0..3 → 0=复位/1=OK/2=NG/3=点位跳过；非法 kind 返回 KXLIC_ERR_INVALID_ARG。 */
+int __stdcall KxLicPlcResultCode(int kind, int* outCode);
+
+/* 握手不变量判定（只读）：channel 0=扫码/1=相机；
+   verdict 0=非法、1=结果已写待复位、2=已复位可释放、3=点位跳过。 */
+int __stdcall KxLicPlcHandshakeVerdict(int channel, int reqValue, int resultValue, int* outVerdict);
+
+/* 审计封印（16 字节，同机跨进程稳定，可事后核验日志真伪）。 */
+int __stdcall KxLicPlcSeal(int kind, int value, unsigned char* outSeal, int sealCap);
+
+/* 校验审计封印：1=一致，0=不一致，负值=错误。 */
+int __stdcall KxLicPlcSealVerify(int kind, int value, const unsigned char* seal, int sealLen);
+
 #ifdef __cplusplus
 }
 #endif

@@ -30,6 +30,10 @@ namespace Kaleidoscope.Security
         internal static bool IsLoaded { get; private set; }
         internal static string LoadError { get; private set; }
 
+        /// <summary>PLC 协议语义层（native 序号 25~30）是否可用（V2.11.6 新增）。
+        /// 旧版 native 缺这组导出时为 false——协议下沉能力不可用，但授权判定照常。</summary>
+        internal static bool PlcAvailable { get; private set; }
+
         // ---- kernel32 ----
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
@@ -74,6 +78,26 @@ namespace Kaleidoscope.Security
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int CheckFeatureFn(int featureId, ulong nonce, byte[] outToken, int tokenCap);
 
+        // ---- PLC 协议语义层（序号 25~30；V2.11.6 新增）----
+        // 规则与常量只在 native 内，托管侧只做调用与封送。
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int PlcProtocolNoFn(int index, out int outNo);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int PlcPackModelFn(IntPtr modelUtf8, ushort[] outRegs, int regCap, out int outCount);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int PlcResultCodeFn(int kind, out int outCode);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int PlcHandshakeVerdictFn(int channel, int reqValue, int resultValue, out int outVerdict);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int PlcSealFn(int kind, int value, byte[] outSeal, int sealCap);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int PlcSealVerifyFn(int kind, int value, byte[] seal, int sealLen);
+
         private static InitFn         _init;
         private static VoidFn         _refresh;
         private static GetStateFn     _getState;
@@ -89,6 +113,14 @@ namespace Kaleidoscope.Security
         private static VoidFn         _isAllowed;
         private static CheckFeatureFn _checkFeature;
         private static VoidFn         _selfCheck;
+
+        // PLC 协议语义层（V2.11.6）
+        private static PlcProtocolNoFn        _plcProtocolNo;
+        private static PlcPackModelFn        _plcPackModel;
+        private static PlcResultCodeFn       _plcResultCode;
+        private static PlcHandshakeVerdictFn _plcHandshakeVerdict;
+        private static PlcSealFn             _plcSeal;
+        private static PlcSealVerifyFn       _plcSealVerify;
 
         static KxNative()
         {
@@ -119,6 +151,13 @@ namespace Kaleidoscope.Security
                 _isAllowed = Resolve<VoidFn>(module, 13);
                 _checkFeature = Resolve<CheckFeatureFn>(module, 14);
                 _selfCheck = Resolve<VoidFn>(module, 15);
+                // PLC 协议语义层（V2.11.6，序号 25~30）
+                _plcProtocolNo = Resolve<PlcProtocolNoFn>(module, 25);
+                _plcPackModel = Resolve<PlcPackModelFn>(module, 26);
+                _plcResultCode = Resolve<PlcResultCodeFn>(module, 27);
+                _plcHandshakeVerdict = Resolve<PlcHandshakeVerdictFn>(module, 28);
+                _plcSeal = Resolve<PlcSealFn>(module, 29);
+                _plcSealVerify = Resolve<PlcSealVerifyFn>(module, 30);
                 if (_init == null || _refresh == null || _getState == null || _getTrialExpiry == null ||
                     _getFingerprint == null || _getCpuSerial == null || _newChallenge == null ||
                     _buildDeviceCode == null || _getPrefix == null || _getProductName == null ||
@@ -128,6 +167,10 @@ namespace Kaleidoscope.Security
                     LoadError = "授权组件导出表不完整";
                     return;
                 }
+                // PLC 协议语义层是可选能力（旧版 native 没有这 6 个导出时不阻断授权判定）：
+                // 缺失只让协议下沉能力不可用，授权/完整性判定照常。
+                PlcAvailable = _plcProtocolNo != null && _plcPackModel != null && _plcResultCode != null &&
+                               _plcHandshakeVerdict != null && _plcSeal != null && _plcSealVerify != null;
                 IsLoaded = true;
                 LoadError = null;
             }
@@ -360,6 +403,67 @@ namespace Kaleidoscope.Security
         {
             if (!IsLoaded) return ErrInternal;
             try { return _selfCheck(); } catch (Exception) { return ErrInternal; }
+        }
+
+        // ---- PLC 协议语义层（V2.11.6；规则在 native 内，托管只封送）----
+
+        internal static int PlcProtocolNo(int index, out int protocolNo)
+        {
+            protocolNo = 0;
+            if (!IsLoaded || !PlcAvailable) return ErrInternal;
+            try { return _plcProtocolNo(index, out protocolNo); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int PlcPackModel(string modelUtf8, ushort[] regs, out int count)
+        {
+            count = 0;
+            if (!IsLoaded || !PlcAvailable) return ErrInternal;
+            if (regs == null || regs.Length == 0) return ErrInvalidArg;
+            // ⚠️ 必须按 UTF-8 封送：native 侧按 UTF-8 严格解码成码元后再判断 ASCII。
+            //   若用 ANSI 封送（中文系统上是 GBK），native 解码失败 → 内容全丢。
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(modelUtf8 ?? "");
+            IntPtr pModel = Marshal.AllocHGlobal(bytes.Length + 1);
+            try
+            {
+                if (bytes.Length > 0) Marshal.Copy(bytes, 0, pModel, bytes.Length);
+                Marshal.WriteByte(pModel, bytes.Length, 0);   // NUL 结尾
+                return _plcPackModel(pModel, regs, regs.Length, out count);
+            }
+            catch (Exception) { return ErrInternal; }
+            finally { Marshal.FreeHGlobal(pModel); }
+        }
+
+        internal static int PlcResultCode(int kind, out int code)
+        {
+            code = 0;
+            if (!IsLoaded || !PlcAvailable) return ErrInternal;
+            try { return _plcResultCode(kind, out code); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int PlcHandshakeVerdict(int channel, int requestValue, int resultValue, out int verdict)
+        {
+            verdict = 0;
+            if (!IsLoaded || !PlcAvailable) return ErrInternal;
+            try { return _plcHandshakeVerdict(channel, requestValue, resultValue, out verdict); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int PlcSeal(int kind, int value, byte[] seal)
+        {
+            if (!IsLoaded || !PlcAvailable) return ErrInternal;
+            if (seal == null || seal.Length < 16) return ErrInvalidArg;
+            try { return _plcSeal(kind, value, seal, seal.Length); }
+            catch (Exception) { return ErrInternal; }
+        }
+
+        internal static int PlcSealVerify(int kind, int value, byte[] seal)
+        {
+            if (!IsLoaded || !PlcAvailable) return ErrInternal;
+            if (seal == null || seal.Length != 16) return ErrInvalidArg;
+            try { return _plcSealVerify(kind, value, seal, seal.Length); }
+            catch (Exception) { return ErrInternal; }
         }
     }
 }

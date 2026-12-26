@@ -49,25 +49,25 @@ namespace Kaleidoscope.Models
 
         /// <summary>PLC→上位机：扫码请求。PLC 写 1=请求扫码、0=无请求；上位机读到 1 触发扫码枪。配置=DataStore 索引 1（协议 40001）。</summary>
         [DisplayName("扫码请求地址")]
-        [Description("PLC→上位机扫码请求寄存器（DataStore 索引，协议号=索引+40000）；PLC 写 1 触发扫码")]
+        [Description("PLC→上位机扫码请求寄存器（从站 DataStore 索引）")]
         public ushort ScanRequestAddress { get; set; } = 1;
 
         /// <summary>上位机→PLC：扫码结果。0=默认/复位，1=扫码OK，2=扫码NG（超时）。配置=索引 4（协议 40004）。</summary>
         [DisplayName("扫码结果地址")]
-        [Description("上位机→PLC 扫码结果寄存器：0=复位/1=OK/2=NG（超时）")]
+        [Description("上位机→PLC 扫码结果寄存器（结果码见协议文档）")]
         public ushort ScanResultAddress { get; set; } = 4;
 
         /// <summary>上位机→PLC：产品型号序号地址（协议 40007）。每次写型号时先把"该型号对应的序号"
         /// 写入本寄存器（型号序号来自 ModelIndexes 映射）；PLC 拿 40007 的序号即可快速区分型号，
         /// 不必解析型号字符串。</summary>
         [DisplayName("型号序号地址")]
-        [Description("上位机→PLC 产品型号序号寄存器（协议 40007），写 ModelIndexes 里查到的序号")]
+        [Description("上位机→PLC 产品型号序号寄存器，写 ModelIndexes 里查到的序号")]
         public ushort ProductModelIndexAddress { get; set; } = 7;
 
         /// <summary>上位机→PLC：产品型号起始地址（连续写 ProductModelLen 个寄存器，最多 10 字符）。
         /// 配置=索引 8（协议 40008）——40007 已让给型号序号，型号字符串整体后移一位从 40008 起写。</summary>
         [DisplayName("型号起始地址")]
-        [Description("上位机→PLC 产品型号字符串起始寄存器（协议 40008），连续写 ProductModelLen 个")]
+        [Description("上位机→PLC 产品型号字符串起始寄存器，连续写 ProductModelLen 个")]
         public ushort ProductModelAddress { get; set; } = 8;
 
         /// <summary>产品型号寄存器数（每个寄存器 2 字符，默认 5 个=10 字符；超 10 字符按文档
@@ -109,7 +109,7 @@ namespace Kaleidoscope.Models
 
         /// <summary>该型号的 PLC 型号序号（写 40007，&gt;0 有效，0=未配置）</summary>
         [DisplayName("PLC 序号")]
-        [Description("该型号对应的 PLC 40007 序号，>0 有效，0=未配置")]
+        [Description("该型号对应的 PLC 型号序号，>0 有效，0=未配置")]
         public int ModelIndex { get; set; }
     }
 }
