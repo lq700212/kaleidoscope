@@ -1,5 +1,19 @@
 # 版本改动记录
 
+## 未发布修复（2026-12-26）IntegrityGuard 托管验签对非 ASCII 文件名宿主必失败
+
+### 修复
+
+- **`Kaleidoscope/Security/IntegrityGuard.cs` `VerifyCore` 签名截取字符索引/字节索引混用**：
+  `unsignedEnd` 来自 `content.LastIndexOf("\nSIG ")`（**字符**索引），原实现却用它当**字节**长度
+  做 `Buffer.BlockCopy(bytes, 0, unsignedBytes, 0, unsignedEnd)`。清单里出现中文文件名（如
+  AgingTestSystem 的 `烧屏测试控制中心.exe`，每个汉字 UTF-8 占 3 字节）时，字符串长度小于原
+  字节长度，按字符数截字节会少截内容 → `ECDsaCng.VerifyData` 验签恒失败 → `LicenseGate.Refresh()`
+  判「托管完整性校验未通过：完整性清单签名校验失败」→ 发布版软件被判未激活（native 侧按字节
+  定位、签名端 PowerShell 按字符转 UTF-8 均正确，唯有托管侧一处错位）。
+  修复：改为 `Encoding.UTF8.GetBytes(content.Substring(0, unsignedEnd))`，与签名端/native 字节
+  口径一致。ASCII 文件名宿主（各现有宿主）行为不变；非 ASCII 文件名宿主（AgingTestSystem）恢复通过。
+
 ## V2.11.8（2026-12-26）放行票据（主判定令牌化）+ 反调试补强
 
 ### 背景（为什么改）

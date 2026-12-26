@@ -164,8 +164,11 @@ namespace Kaleidoscope.Security
 
             try
             {
-                byte[] unsignedBytes = new byte[unsignedEnd];
-                Buffer.BlockCopy(bytes, 0, unsignedBytes, 0, unsignedEnd);
+                // 注意：unsignedEnd 是 content 的字符索引（LastIndexOf 在字符串上得到），
+                // 不能当字节偏移直接 BlockCopy——清单含中文文件名（如中文 exe 名）时一个
+                // 汉字占 3 个 UTF-8 字节，按字符数截字节会少截内容导致验签必失败；
+                // 与签名端 / native 字节口径保持一致：按字符截 unsigned 文本再 UTF-8 编码。
+                byte[] unsignedBytes = Encoding.UTF8.GetBytes(content.Substring(0, unsignedEnd));
                 byte[] pubBlob = Convert.FromBase64String(PubKeyB64);
                 using (CngKey key = CngKey.Import(pubBlob, CngKeyBlobFormat.EccPublicBlob))
                 using (ECDsaCng verifier = new ECDsaCng(key))
