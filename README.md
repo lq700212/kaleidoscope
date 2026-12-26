@@ -343,7 +343,7 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
 
 | 位置 | 作用 |
 | --- | --- |
-| `Kaleidoscope/Security/IntegrityGuard.cs` | 托管侧独立完整性验签（V2.11.5）：内置完整性公钥（须与 `tools/IntegrityKey/integrity-pubkey.txt` 同步），验 `integrity.dat` 签名 + 文件哈希 + `VERSION`；`VerifyFull`（`Refresh`，成功缓存 15~60s 随机窗口）与 `VerifyFast`（`CheckFeature`/`IsProductionAllowed`/`TryActivate`，验签 + 版本 + native 哈希，1s 缓存） |
+| `Kaleidoscope/Security/IntegrityGuard.cs` | 托管侧独立完整性验签（V2.11.5；**V2.11.7 起 header 与验签公钥改为构建期注入**：宿主 csproj 传 `KxIntegrityHeader`/`KxIntegrityPubKeyB64`/`KxIntegrityInjected=true` → 库 csproj 生成 `KxIntegrityConfig.cs` 并编进本程序集；**不注入时走 `#else` 回落分支**（header = `RFIDPOSTPRO-INTEGRITY-V1`、公钥 = 历史完整性公钥），其它宿主零改动零行为变化），验 `integrity.dat` 签名 + 文件哈希 + `VERSION`；`VerifyFull`（`Refresh`，成功缓存 15~60s 随机窗口）与 `VerifyFast`（`CheckFeature`/`IsProductionAllowed`/`TryActivate`，验签 + 版本 + native 哈希，1s 缓存） |
 | `native/KxSecurityNative/` | 通用原生授权核（多产品共用，已含 AgingTestSystem）；常量去明文（编译期 XOR 滚动密钥 + 算术表），`/O2 /GL /LTCG /MT /guard:cf` 无 pdb |
 | `Tools/build-native.ps1` | native 三档构建：`-Configuration Debug\|Release`（plain）加 `-ReleaseGuard`（guard 档，启用 `KX_RELEASE_GUARD`：反调试 + `integrity.dat` 验签 + 24 导出入口 `KX_GUARD_CHECK` + 整段 `.text` 比对）；缺省输出 `bin/<Configuration>` 与 `bin/<Configuration>-guard`，互斥锁 + stamp 增量；`-OutDir` 可指定输出 |
 | `Tools/IntegritySigner/` | net472 签名 CLI（源码链接 `LicenseCodec.Full.cs` / `LicenseIssuerCore.cs`）：`IntegritySigner.exe <unsigned> <keyFile> <sigOut>`，ECDSA P-256 64 字节 `r|s`（支持 `KXLSK2:` DPAPI 与旧裸 Base64 私钥） |
@@ -352,7 +352,7 @@ LicenseIssuer.exe --export-key D:\backup\signkey.plain           # 离线备份�
 | `Tools/obfuscate-host.template.xml` | **宿主混淆配置模板**（V2.11.3）：4 占位符 + Module 清单示例（宿主 exe + 分层库 `Core`/`Stores`/`Hsl`/`Security`）+ 必保 Skip 规则（JSON 模型 `SkipNamespace`、按 `FullName` 判断的 `SkipType`）+ 不可混淆范围（`Kaleidoscope.UI.WinForms.dll` / 第三方 dll / 原生核）+ `HideStrings=true` 口径；宿主复制到工程根目录改名 `obfuscar.xml`，只改模块名与 Skip |
 | `Tools/harden-release.ps1` | 宿主发布链统一入口：自动补入 guard native → 扫描 native 明文 → 断言 `Kaleidoscope.dll` 为库 Release 自动混淆版（无 `KX_DEV_LICENSE`） → 生成签名 `integrity.dat` → 立即 `-Verify`；`-SkipNative`（native 已自行构建并签名，防重编改哈希）/ `-AllowRenamedPublicApi`（宿主全量改名，跳过 `LicenseGate` 正向断言） |
 
-- **`integrity.dat` 格式**（native 固定）：首行 `RFIDPOSTPRO-INTEGRITY-V1`；可选一行 `VERSION <版本>`（仅当当前入口 exe 在清单中时与 FileVersion 比对）；每条受保护文件一行
+- **`integrity.dat` 格式**（native 固定）：首行 = header（**构建期注入**，各宿主用自己的 header；库默认回落 `RFIDPOSTPRO-INTEGRITY-V1`）；可选一行 `VERSION <版本>`（仅当当前入口 exe 在清单中时与 FileVersion 比对）；每条受保护文件一行
   `<64位hex SHA256>  <相对路径>`（两空格；拒含 `..`/`:` 的路径，允许 `x64\SQLite.Interop.dll` 等子目录）；末尾 `\nSIG <base64>`（ECDSA P-256 64 字节 `r|s`
   覆盖其前全部字节）；至少 1 条有效条目；公钥同时内置在 native 核（`kPubKeyB64`）与托管 `IntegrityGuard.PubKeyB64`。
 - **`-ReleaseGuard` 行为**：全部 24 个导出入口（授权管理 + 协议核心 + 自检）直接展开 `KX_GUARD_CHECK`

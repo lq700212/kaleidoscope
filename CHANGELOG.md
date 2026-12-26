@@ -1,5 +1,127 @@
 # 版本改动记录
 
+## V2.11.7（2026-12-26）完整性校验"按项目隔离"：构建期注入清单 header 与验签公钥
+
+### 背景（为什么改）
+
+`integrity.dat`（受保护文件清单）由**厂商私钥**签名，程序内只放**公钥**验签。改动前：
+
+- 全部宿主**共用同一把完整性签名私钥**（IrisVision 与 RFIDPostPro 的公钥同值）；
+- 全部宿主**共用同一个清单首行 header**（`RFIDPOSTPRO-INTEGRITY-V1`）。
+
+后果：① 任一项目私钥泄露 → **所有共用项目一起失守**（不是"该项目失守"，是"这一类项目全失守"）；
+② 排障时看到别的项目的 header 会误判"这不是我们的包 / 是不是拿错了版本"。
+
+> 注：完整性密钥**早已与激活码签发密钥分离**（V2.11.5 起，本次不动这一层）。本次要解决的是
+> **完整性密钥在项目之间也分离**。
+
+### 新增
+
+- **库 csproj 的可选注入点（`Kaleidoscope.Security.csproj` 与 `Kaleidoscope.csproj` 各一份）**：
+  宿主可在 `ProjectReference` 上传三个属性：
+  ```xml
+  <AdditionalProperties>KxIntegrityHeader=XXX-INTEGRITY-V1;KxIntegrityPubKeyB64=Base64公钥;KxIntegrityInjected=true</AdditionalProperties>
+  ```
+  - `KxIntegrityHeader` → 完整性清单首行 header；
+  - `KxIntegrityPubKeyB64` → 清单验签公钥（CNG ECC public blob，Base64）；
+  - `KxIntegrityInjected=true` → **开关**：只有显式打开才生成配置文件、才打开编译开关。
+- **`GenerateKxIntegrityConfig` Target（两个 csproj 各一份）**：构建期生成
+  `obj\$(Configuration)\KxIntegrityConfig.cs`（含 header 与公钥字面量）并编进本程序集。
+  托管侧 `Kaleidoscope\Security\IntegrityGuard.cs` 改为读该类：
+  ```csharp
+  #if KX_INTEGRITY_CONFIG_GENERATED
+      private static readonly string Header    = KxIntegrityConfig.Header;
+      private static readonly string PubKeyB64 = KxIntegrityConfig.PubKeyB64;
+  #else
+      private static readonly string Header    = "RFIDPOSTPRO-INTEGRITY-V1";   // 历史回落值
+      private static readonly string PubKeyB64 = "<历史完整性公钥>";            // 历史回落值
+  #endif
+  ```
+- **native 侧同源支持**：
+  - `native/KxSecurityNative/src/kx_security.cpp`：清单首行比较改用宏 `KX_INTEGRITY_HEADER`
+    （未定义时回落 `RFIDPOSTPRO-INTEGRITY-V1`，**行为不变**）；
+  - `Tools/build-native.ps1`：新增 `-IntegrityHeader`，与既有 `-IntegrityPubKeyB64` 一起写进
+    构建期配置头（`kx_integrity_build.h`），并纳入增量编译 digest（防换参后误用旧产物）；
+  - `Tools/harden-release.ps1`：把自身的 `$Header`（**同一个变量**）传给 `build-native.ps1`
+    → **native 期望的 header 与清单实际首行永远一致**，不会出现"清单写了新 header、
+    native 还认旧 header"的错配（那会让发布版完整性校验恒失败 → 软件被判未激活）。
+
+### 跨宿主影响（改库前必读，本节的硬规矩）
+
+- **本节改动全部是"纯新增 + 默认值不变"，对既有宿主零行为影响**（已实测验证，见下"验证"）：
+  - `Kaleidoscope/Security/IntegrityGuard.cs`：只把两个字段的取值改成"有注入走注入、
+    没注入走 #else 回落"；**#else 分支的值与改动前逐字节一致**（已用脚本比对 HEAD 版本确认）；
+  - `Kaleidoscope.Security.csproj` / `Kaleidoscope.csproj`：**新增**属性块与 Target，
+    原有 PropertyGroup / ItemGroup / Target 一行未改；`DefineConstants` 末尾追加
+    `$(KxIntegrityConfigDefine)`，该属性**只在 `KxIntegrityInjected=true` 时**才有值
+    → 不注入时 `DefineConstants` 与改动前**完全相同**；
+  - `native/KxSecurityNative/src/kx_security.cpp`：**新增 5 行**默认宏，既有导出实现一行未改；
+  - `Tools/build-native.ps1`：**新增**一个可选参数与一行配置头注入，默认值 = 历史 header；
+  - `Tools/harden-release.ps1`：**新增**一行参数传递，`$Header` 缺省值不变。
+- **库的 `#else` 回落值**（header = `RFIDPOSTPRO-INTEGRITY-V1`、公钥 = 历史完整性公钥）
+  **故意保持不变**：它是"**没有注入的宿主**"的路径。这些宿主仍用历史私钥签清单，
+  若把回落值换成某个项目的专属公钥 → 那些宿主的清单验签全失败（现场表现：软件被判未激活）。
+  **任何宿主想用自己的密钥，走注入路径，不要改回落值。**
+- **对其它宿主的影响：零代码适配**。
+  - 不传 `KxIntegrityInjected` → 不生成任何文件、不追加任何编译开关、
+    `IntegrityGuard` 走 #else 回落分支 → 与改动前**逐字节等价**；
+  - 库内不存在对 `KxIntegrityConfig` 的其它引用；新类名足够独特，无同名冲突。
+- **宿主适配义务**：想用自己的完整性密钥的宿主，需要做三件事（都在宿主侧，库不用再改）：
+  ① 用 `Tools\IntegritySigner keygen <私钥路径>` 生成**本项目专属**密钥对
+  （DPAPI / `KXLSK2` 格式，私钥只在厂商电脑、绝不入库）；公钥 Base64 打印到标准输出；
+  ② 公钥写入仓库某个 `.txt`（公钥非秘密，可入库），宿主 csproj 从该文件读；
+  ③ 宿主 csproj 的 `ProjectReference` 上传上面三个属性；
+  ④ 宿主发布链调 `make-integrity.ps1 -Header <自己的 header> -PubKeyB64 <自己的公钥>`
+  并用**自己的私钥**签名（`harden-release.ps1` 的 `-KeyFile`）。
+  ⚠️ 换钥后**必须整体重跑发布链**（签名改字节 → 清单哈希需重算），不能只手改产物目录。
+- ⚠️ **换钥的连带影响**：旧发布包的 `integrity.dat` 是用旧私钥签的 → **新程序**（内嵌新公钥）
+  验旧包的清单会失败。**旧包自带旧程序则自洽**（旧程序内嵌旧公钥），不受影响；
+  但"新程序 + 旧清单"的混装场景（例如现场只替换 exe）会失败 → 换钥要**整包一起换**，并告知现场。
+
+### 踩坑
+
+- **csc 不接受带引号的 `/define` 参数**（MSB3052「编译器的参数无效，将被忽略」）：
+  `DefineConstants` 里写 `KX_INTEGRITY_HEADER="IRISVISION-INTEGRITY-V1"` 会被**静默忽略**，
+  编译能过但宏没生效（表现为"注入看起来配了，实际没生效"）。
+  → 字符串常量只能走"**构建期生成 C# 源文件**"这条路（`WriteLinesToFile` + `Compile Include`）。
+- **`WriteLinesToFile` 的 `Lines` 是 item 列表，item 值里的 `;` 是分隔符**：
+  C# 语句末尾的分号会把一行劈成两半 → 生成的文件语法错误（`error CS1002: 应输入 ;`）。
+  → item 值里的分号必须写成 `%3B`（MSBuild 转义序列，写入文件时还原为 `;`）。
+- **MSBuild 属性在"求值时"就展开了它引用的其它属性**：`<KxIntegrityConfigFile>$(IntermediateOutputPath)KxIntegrityConfig.cs</KxIntegrityConfigFile>`
+  在 PropertyGroup 阶段求值，而 `IntermediateOutputPath` 由 `Microsoft.Common.CurrentVersion.targets`
+  定义（在文件末尾导入）→ 那时为空 → 生成文件落到了**项目根目录**（污染源码树）。
+  → 用 `$(BaseIntermediateOutputPath)$(Configuration)\`（`BaseIntermediateOutputPath` 由
+  `Microsoft.Common.props` 定义，此时已可用）。
+- ⚠️ **改脚本时最危险的一种错法：代码被粘到注释行末尾 → 被注释吞掉，语法检查却发现不了**：
+  用 PowerShell here-string 拼接补丁时，若 here-string **结尾的换行丢失**，后续代码会被接到上一行
+  注释的末尾（`...说明）。    if ($Header) { ... }`）→ **整行变成注释，逻辑从未执行**，
+  而 **PowerShell 语法检查完全合法**（注释就是注释）。
+  本次实例：`harden-release.ps1` 里新增的 `if ($Header) { $nativeArgs += @('-IntegrityHeader', $Header) }`
+  被吞 → **guard 版 native 仍认旧 header** → 发布包"清单首行写新 header、native 认旧 header"→
+  启动时完整性校验恒失败（现场表现：软件被判"未激活"、巡检 FAIL），
+  **而 `make-integrity.ps1 -Verify` 却显示 PASS**（它只验清单自身，不校验 native 期望的 header）。
+  **教训（三条）**：① 改脚本后**必须做行为验证**，不能只看语法检查或构建是否通过——
+    读 `native\KxSecurityNative\obj\obj-*-guard\kx_integrity_build.h` 就能一眼看出 native 实际用的
+    header/公钥；② 凡是"清单/协议/密钥"这类**跨组件契约**，必须有一条**端到端行为断言**
+    （native 期望值 == 清单实际值），只验单侧会漏掉这类错配；③ 拼接补丁后**逐行回读**改动区域，
+    确认没有代码被并进注释。
+- **`DefineConstants` 拼接漏分号会静默失效**：
+  `DEBUG;TRACE$(KxIntegrityConfigDefine)` → `DEBUG;TRACEKX_INTEGRITY_CONFIG_GENERATED`
+  → csc 收到的是一个叫 `TRACEKX_INTEGRITY_CONFIG_GENERATED` 的符号 → 宏没定义、开关失效。
+  → 拼接必须写成 `DEBUG;TRACE;$(...)`。
+
+### 验证
+
+- 库侧 Debug/Release 构建通过；宿主 IrisVision Debug/Rebuild 构建零 error、零 warning。
+- **注入生效验证（反射读回编进 dll 的实际值）**：
+  `IntegrityGuard.Header = IRISVISION-INTEGRITY-V1`、`IntegrityGuard.PubKeyB64` = 本项目专属公钥（96 字符），
+  且与仓库公钥文件、宿主 csproj 读到值三者一致。
+- **零影响验证（模拟"其它宿主"：单独构建库项目、不传注入属性）**：
+  `IntegrityGuard.Header` 回落为 `RFIDPOSTPRO-INTEGRITY-V1`、`PubKeyB64` = 历史完整性公钥（96 字符），
+  **产物中不含任何注入值**（别的项目的公钥不会出现在别人的包里）。
+- **native 侧验证**：`build-native.ps1` 的增量 stamp digest 含注入的项目专属公钥、
+  不含历史激活公钥 → 注入确实进了 native 编译。
+- 生成物落 `obj\$(Configuration)\`（已被 .gitignore 排除），**不污染源码树**。
 ## V2.11.6（2026-12-26）PLC 协议语义层下沉 native（序号 25~30）+ 完整性巡检探针 + 模型描述去协议细节
 
 ### 新增

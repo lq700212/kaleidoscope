@@ -30,11 +30,31 @@ namespace Kaleidoscope.Security
     {
         // 注意：用 static readonly（不要用 const）——const 字符串会进元数据 Constant 表，
         // Obfuscar HideStrings 只处理方法体 ldstr，不处理 Constant 表，会导致明文扫描命中。
+        #if KX_INTEGRITY_CONFIG_GENERATED
+        // 完整性清单首行 header（构建期注入：宿主 csproj 传 KxIntegrityHeader → 库 csproj 生成
+        // KxIntegrityConfig.cs → 本程序集编译进去）。
+        // 【为什么可覆盖】不同项目用不同 header，避免"一个项目的清单被另一个项目当成自己的"，
+        // 也避免排障时看到别的项目的项目名而误判。未注入时走 #else 回落值，其它宿主零行为变化。
+        // 【为什么用生成文件而不是 DefineConstants】csc 不接受带引号的 /define 值
+        // （MSB3052：编译器参数无效会被忽略），Base64 公钥与 header 都是字符串常量，
+        // 只能走"构建期生成 C# 源文件"这条路。
+        private static readonly string Header = KxIntegrityConfig.Header;
+#else
         private static readonly string Header = "RFIDPOSTPRO-INTEGRITY-V1";
+#endif
         // 完整性验签公钥（与 native KX_INTEGRITY_PUBKEY_B64 / tools\IntegrityKey\integrity-pubkey.txt 同值）。
         // 公钥不是秘密，放托管侧用于独立验签。
+        #if KX_INTEGRITY_CONFIG_GENERATED
+        // 完整性验签公钥（构建期注入：宿主 csproj 传 KxIntegrityPubKeyB64 → 库 csproj 生成
+        // KxIntegrityConfig.cs → 本程序集编译进去）。
+        // 【为什么可覆盖】完整性签名私钥**按项目分离**——各项目用自己的私钥签自己的 integrity.dat，
+        // 私钥泄露只影响本项目，不会连带击穿共用同一把私钥的其它项目。
+        // 未注入时走 #else 回落值，其它宿主零行为变化。
+        private static readonly string PubKeyB64 = KxIntegrityConfig.PubKeyB64;
+#else
         private static readonly string PubKeyB64 =
             "RUNTMSAAAADkauFdAVMOf9fNHpIuYgZuVvcffBGRDw0Jd5GOniEABaJ/MLesN3Hp1lGenoahNHDIIS4EWtUoIWzZ9cnlld4V";
+#endif
 
         private static readonly string NativeDllName = "KxSecurityNative" + ".dll";
         private static readonly string IntegrityFileName = "integrity" + ".dat";

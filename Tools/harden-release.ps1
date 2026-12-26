@@ -116,6 +116,9 @@ if ($SkipNative) {
         '-Configuration', 'Release', '-ReleaseGuard', '-OutDir', $targetFull)
     if ($ForceNative) { $nativeArgs += '-Force' }
     if ($IntegrityPubKeyB64) { $nativeArgs += @('-IntegrityPubKeyB64', $IntegrityPubKeyB64) }
+    # 清单首行 header 同样传给 native（复用同一个 $Header 变量 → native 期望的 header
+    # 与清单实际首行永远一致，不会出现清单写新 header、native 还认旧 header 的错配）。
+    if ($Header) { $nativeArgs += @('-IntegrityHeader', $Header) }
     if ($RequireIntegrityVersion) { $nativeArgs += '-RequireIntegrityVersion' }
     & powershell @nativeArgs
     if ($LASTEXITCODE -ne 0) { Fail ('build-native.ps1 失败（退出码 ' + $LASTEXITCODE + '）') }

@@ -34,6 +34,8 @@ param(
     [string]$OutDir = '',
     [switch]$Force,
     [string]$IntegrityPubKeyB64 = '',
+    # 完整性清单首行 header（构建期注入；缺省沿用历史值，保持其它宿主零行为变化）
+    [string]$IntegrityHeader = 'RFIDPOSTPRO-INTEGRITY-V1',
     [switch]$RequireIntegrityVersion
 )
 
@@ -69,7 +71,7 @@ try {
     $h1 = (Get-FileHash $src -Algorithm SHA256).Hash
     $h2 = (Get-FileHash $hdr -Algorithm SHA256).Hash
     $h3 = (Get-FileHash $def -Algorithm SHA256).Hash
-    $digest = "$variant|$h1|$h2|$h3|$IntegrityPubKeyB64|$RequireIntegrityVersion"
+    $digest = "$variant|$h1|$h2|$h3|$IntegrityPubKeyB64|$RequireIntegrityVersion|$IntegrityHeader"
 
     # 增量判定必须同时核对「产物内容」，不能只信 stamp：
     # 宿主常把 Debug/Release 两档输出到同一个 -OutDir（如 00_ExeBuild），后一档构建会把
@@ -109,6 +111,9 @@ try {
     $buildHeaderLines = @('#pragma once')
     if ($IntegrityPubKeyB64) {
         $buildHeaderLines += ('#define KX_INTEGRITY_PUBKEY_B64 "' + $IntegrityPubKeyB64 + '"')
+    }
+    if ($IntegrityHeader) {
+        $buildHeaderLines += ('#define KX_INTEGRITY_HEADER "' + $IntegrityHeader + '"')
     }
     if ($RequireIntegrityVersion) {
         $buildHeaderLines += '#define KX_INTEGRITY_REQUIRE_VERSION 1'

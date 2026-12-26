@@ -123,6 +123,11 @@ __declspec(noinline) void RevealBytes(const ByteSecret<N>& s, unsigned char seed
 
 #define KX_STR(lit) ([]{ static constexpr auto _kxEnc = kx_obf::MakeNarrow(lit, (unsigned char)0x5A); return kx_obf::RevealNarrow(_kxEnc, (unsigned char)0x5A); }())
 #define KX_WSTR(lit) ([]{ static constexpr auto _kxEnc = kx_obf::MakeWide(lit, (unsigned char)0x6B); return kx_obf::RevealWide(_kxEnc, (unsigned char)0x6B); }())
+// 完整性清单首行 header（构建期可覆盖：Tools\build-native.ps1 -IntegrityHeader；
+// 未注入时回落历史值，保持其它宿主零行为变化）。
+#ifndef KX_INTEGRITY_HEADER
+#define KX_INTEGRITY_HEADER "RFIDPOSTPRO-INTEGRITY-V1"
+#endif
 
 // ---- 常量（对齐旧托管实现；改了会让已发激活码/已有指纹失效） ----
 const unsigned short kProdHuaJi  = 0xFFFF; // HJVision 历史值
@@ -1548,7 +1553,7 @@ __declspec(noinline) bool CheckIntegrityFresh()
         if (first)
         {
             first = false;
-            if (line != KX_STR("RFIDPOSTPRO-INTEGRITY-V1")) return false;
+            if (line != KX_STR(KX_INTEGRITY_HEADER)) return false;
             continue;
         }
         if (line.empty()) continue;

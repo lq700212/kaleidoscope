@@ -35,6 +35,31 @@
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
     <LangVersion>7.3</LangVersion>
+    <!-- =======================================================================
+      完整性清单"按项目隔离"的可选注入点（库 V2.11.7）。
+
+      【为什么需要】integrity.dat 由**厂商私钥**签名，程序内只放**公钥**验签。
+        历史上所有宿主共用同一把完整性签名私钥 + 同一个 header（RFIDPOSTPRO-INTEGRITY-V1）：
+        ① 任一项目私钥泄露 → 全部共用项目一起失守；② 排障时看到别的项目名会误判。
+
+      【宿主怎么用】在自己 csproj 的 ProjectReference 上传三个属性：
+          <AdditionalProperties>KxIntegrityHeader=XXX-INTEGRITY-V1;KxIntegrityPubKeyB64=Base64公钥;KxIntegrityInjected=true</AdditionalProperties>
+        这三个值同时喂给：
+          · 托管侧 → 本工程的 GenerateKxIntegrityConfig Target 生成 KxIntegrityConfig.cs
+            （header + 公钥字面量）并编进本程序集；
+          · native 侧 → 宿主 csproj 的 native 构建 Target 调 Tools\build-native.ps1
+            -IntegrityHeader / -IntegrityPubKeyB64（编译进 KxSecurityNative.dll）。
+        两侧同源，**不会出现"托管认 A 公钥、native 认 B 公钥"的错配**。
+
+      【不传会怎样】KxIntegrityInjected 不为 true → 不生成任何文件、不追加任何 DefineConstants
+        → IntegrityGuard 走 #else 回落分支（header = RFIDPOSTPRO-INTEGRITY-V1、
+        公钥 = 本项目历史完整性公钥），**其它宿主零改动、零行为变化**。
+      ======================================================================= -->
+    <KxIntegrityHeader Condition=" '$(KxIntegrityHeader)' == '' ">RFIDPOSTPRO-INTEGRITY-V1</KxIntegrityHeader>
+    <KxIntegrityPubKeyB64 Condition=" '$(KxIntegrityPubKeyB64)' == '' ">RUNTMSAAAADkauFdAVMOf9fNHpIuYgZuVvcffBGRDw0Jd5GOniEABaJ/MLesN3Hp1lGenoahNHDIIS4EWtUoIWzZ9cnlld4V</KxIntegrityPubKeyB64>
+    <KxIntegrityConfigEnabled Condition=" '$(KxIntegrityInjected)' == 'true' ">true</KxIntegrityConfigEnabled>
+    <KxIntegrityConfigDefine Condition=" '$(KxIntegrityConfigEnabled)' == 'true' ">KX_INTEGRITY_CONFIG_GENERATED</KxIntegrityConfigDefine>
+    <KxIntegrityConfigFile>$(BaseIntermediateOutputPath)$(Configuration)\KxIntegrityConfig.cs</KxIntegrityConfigFile>
     <Version>1.0.0</Version>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -43,7 +68,7 @@
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
     <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DefineConstants>DEBUG;TRACE;$(KxIntegrityConfigDefine)</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
@@ -52,7 +77,7 @@
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
+    <DefineConstants>TRACE;$(KxIntegrityConfigDefine)</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
@@ -81,4 +106,31 @@
     <Compile Include="..\Kaleidoscope\Security\LicenseGate.cs"><Link>Security\LicenseGate.cs</Link></Compile>
     <Compile Include="..\Kaleidoscope\Security\LicenseBridges.cs"><Link>Security\LicenseBridges.cs</Link></Compile>
   </ItemGroup>
+
+  <!-- 生成完整性配置源文件（清单 header + 验签公钥字面量），并编进本程序集。
+       【为什么不用 DefineConstants 直接带值】csc 不接受带引号的 /define 参数
+       （MSB3052：参数无效会被忽略）→ 字符串常量只能走"生成 C# 源文件"这条路。
+       【安全边界】只在宿主显式传 KxIntegrityInjected=true 时才生成；否则不生成任何文件、
+       不追加任何编译开关，IntegrityGuard 走 #else 回落分支（其它宿主零行为变化）。 -->
+  <Target Name="GenerateKxIntegrityConfig" BeforeTargets="BeforeCompile"
+          Condition="'$(KxIntegrityConfigEnabled)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="$(KxIntegrityConfigFile);$(KxIntegrityHeader);$(KxIntegrityPubKeyB64)"
+          Outputs="$(KxIntegrityConfigFile)">
+    <ItemGroup>
+      <_KxCfgLine Include="// 自动生成（勿手改）：完整性清单 header + 验签公钥。构建期由宿主 csproj 注入，见库 csproj 注释。" />
+      <_KxCfgLine Include="namespace Kaleidoscope.Security" />
+      <_KxCfgLine Include="{" />
+      <_KxCfgLine Include="    // 本程序集编译期固化的完整性校验参数（宿主 csproj 注入，运行时不可改）。" />
+      <_KxCfgLine Include="    internal static class KxIntegrityConfig" />
+      <_KxCfgLine Include="    {" />
+      <_KxCfgLine Include="        internal static readonly string Header = &quot;$(KxIntegrityHeader)&quot;%3B" />
+      <_KxCfgLine Include="        internal static readonly string PubKeyB64 = &quot;$(KxIntegrityPubKeyB64)&quot;%3B" />
+      <_KxCfgLine Include="    }" />
+      <_KxCfgLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(KxIntegrityConfigFile)" Lines="@(_KxCfgLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(KxIntegrityConfigFile)" />
+    </ItemGroup>
+  </Target>
 </Project>
