@@ -238,13 +238,16 @@ powershell -ExecutionPolicy Bypass -File Tools\build_release.ps1
 # 与 VisionPro 原生互操作冲突冒烟秒退时用，去掉完整性校验保留常量加密/控制流）
 ```
 
-- 流程：整编 → 十批回归（**未混淆版**，混淆产物不喂探针）→ ConfuserEx 混淆
-  （`Tools\confuse_release.crproj`：anti tamper + constants + ctrl flow + anti ildasm，
-  **rename 全局关**——CodeDom 脚本按名引用主 exe、探针按名反射、DotNetBar 布局序列化，
-  改名即断）→ 冒烟（主窗在位）→ 明文验证（关键字面量 UTF16 在混淆版必须消失）→
-  覆盖发布件 + 删 pdb + 自动还原三跟踪文件。
+- 流程：Debug 整编 → 十批回归（**未混淆版**，混淆产物不喂探针）→ Release 整编 →
+  Obfuscar（`obfuscar.xml`）→ 全量 JIT 对比 → ConfuserEx 第二层
+  （库宿主 `ThirdParty\kaleidoscope\Tools\confuse-host.ps1` 动态生成工程：anti tamper +
+  constants + ctrl flow + anti ildasm + anti debug + anti dump，**rename 全局关**——
+  CodeDom 脚本按名引用主 exe、探针按名反射、DotNetBar 布局序列化，改名即断）→
+  Authenticode 签名 + 完整性清单 `HuaJiVision.integrity` → 组装发布目录 → 冒烟与混淆版
+  功能验收 → zip + SHA256SUMS（原独立 `Tools\confuse_release.crproj` 已退役，勿再引用）。
 - **rename 纪律（红线）**：给主程序新增"脚本引擎要按名调用的公开成员"或回归探针反射目标时，
-  依旧不受混淆影响（rename 关着），但**任何人不得在 crproj 里启用 renamer**。
+  依旧不受混淆影响（Obfuscar `KeepPublicApi` 保留公开名、ConfuserEx rename 关着），
+  但**任何人在混淆配置里不得改变这一口径**。
 - ConfuserEx 二进制在 `Tools\ConfuserEx\`（gitignore 不入库）；缺了用镜像重新下载：
   `curl -L -o Tools\ConfuserEx\ConfuserEx.zip https://gh-proxy.com/https://github.com/mkaring/ConfuserEx/releases/download/v1.6.0/ConfuserEx.zip`（直连 GitHub 本机不通）。
 - 混淆版冒烟失败自动回滚 `HuaJiVision.exe.plain.bak`（未混淆版留作回滚基准）。

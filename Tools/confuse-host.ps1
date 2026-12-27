@@ -17,6 +17,12 @@
        -InDir artifacts\release-obf -OutDir artifacts\release-conf `
        -Modules 'RFIDPostPro.exe,RFIDPostPro.Domain.dll,...' [-LogFile artifacts\confuser.log]
 
+ Optional:
+   -RemoveProtections 'watermark'  appends a second rule with action="remove" for the
+   listed protection ids. ConfuserEx's engine force-inserts the built-in watermark rule
+   into every project; an explicit remove rule stops it from applying the watermark
+   (no ConfusedByAttribute in the output), which callers can assert on the saved module.
+
  Tool location: Tools\ConfuserEx\Confuser.CLI.exe (gitignored; copy ConfuserEx 1.6.0 there,
    or pass -ConfuserExe). Missing tool => FAIL with hint.
  Exit code: 0 ok; non-zero fail.
@@ -31,6 +37,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string[]]$Modules,
     [string]$Protections = 'anti tamper,constants,ctrl flow,anti ildasm',
+    [string]$RemoveProtections = '',
     [string]$ConfuserExe = '',
     [string]$LogFile = '',
     [switch]$NoCopy
@@ -82,6 +89,16 @@ foreach ($prot in ($Protections -split '[,;]')) {
     if ($p) { $xmlLines.Add('    <protection id="' + (XmlEsc $p) + '" />') }
 }
 $xmlLines.Add('  </rule>')
+$removeList = @()
+foreach ($rp in ($RemoveProtections -split '[,;]')) {
+    $r = $rp.Trim()
+    if ($r) { $removeList += $r }
+}
+if ($removeList.Count -gt 0) {
+    $xmlLines.Add('  <rule pattern="true" preset="none" inherit="false">')
+    foreach ($r in $removeList) { $xmlLines.Add('    <protection id="' + (XmlEsc $r) + '" action="remove" />') }
+    $xmlLines.Add('  </rule>')
+}
 foreach ($m in $moduleList) {
     if (-not (Test-Path -LiteralPath (Join-Path $inFull $m) -PathType Leaf)) { Fail ("module not found in InDir: " + $m) }
     $xmlLines.Add('  <module path="' + (XmlEsc $m) + '" />')

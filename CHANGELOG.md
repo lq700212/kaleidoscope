@@ -1,5 +1,18 @@
 # 版本改动记录
 
+## 未发布（2026-12-27）confuse-host.ps1 支持 -RemoveProtections 去水印 + 发版链说明同步
+
+### 新增
+
+- **`Tools/confuse-host.ps1` 新增 `-RemoveProtections` 参数**：可为动态生成的 ConfuserEx 工程追加
+  `<protection id="..." action="remove" />` 规则，用于关闭 ConfuserEx 引擎强制插入的 `watermark`
+  （产物不再含 `ConfusedByAttribute`）。宿主 HJVision 发版链已接入（`-RemoveProtections watermark`）
+  并以 dnlib 断言双查；不传该参数时行为与原脚本完全一致。
+- **`AGENTS.md` 发版链段同步**：更新为 Debug/Release 整编 → 十批回归（未混淆版）→ Obfuscar →
+  全量 JIT 对比 → ConfuserEx 第二层（anti tamper/constants/ctrl flow/anti ildasm/anti debug/anti dump）→
+  Authenticode 签名 + 完整性清单 `HuaJiVision.integrity` → 冒烟与混淆版功能验收 → zip + SHA256SUMS 的
+  流程，明确原 `Tools\confuse_release.crproj` 已退役。
+
 ## 未发布修复（2026-12-26）IntegrityGuard 托管验签对非 ASCII 文件名宿主必失败
 
 ### 修复
