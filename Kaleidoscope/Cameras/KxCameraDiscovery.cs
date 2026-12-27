@@ -29,16 +29,47 @@ namespace Kaleidoscope.Cameras
     /// </summary>
     public static class KxCameraDiscovery
     {
-        /// <summary>枚举本机三品牌全部相机（每品牌独立 try-catch，一个挂了不影响另外两个）。</summary>
+        /// <summary>
+        /// 枚举本机三品牌全部相机（每品牌独立 try-catch，一个挂了不影响另外两个）。
+        /// 【并行提速（HJVision 原版 V4.4.476 同步，2026-12-27）】三品牌 SDK 彼此独立，串行耗时
+        /// 相加（大恒 200ms + 海康广播 1-2 秒 + 3D 数百 ms）；本版各起独立后台线程同时枚举，
+        /// 只等最慢一路（≈海康广播），返回顺序仍固定为 大恒→海康→3D（与旧版一致，调用方
+        /// 按序显示）。用独立线程而非线程池任务：这些枚举是阻塞原生调用（海康广播 1-2 秒），
+        /// 在线程池线程紧张的机器上不排队。每品牌异常独立记日志返回空表，不弹框（见类头注释）。
+        /// </summary>
         public static List<KxCamFoundInfo> EnumAllCameras()
         {
             List<KxCamFoundInfo> all = new List<KxCamFoundInfo>();
-            try { all.AddRange(EnumDaHeng()); }
-            catch (Exception ex) { try { LogHelper.Info(DateTime.Now + " 相机发现(大恒)异常：" + ex.Message); } catch { } }
-            try { all.AddRange(EnumHik()); }
-            catch (Exception ex) { try { LogHelper.Info(DateTime.Now + " 相机发现(海康)异常：" + ex.Message); } catch { } }
-            try { all.AddRange(EnumHik3D()); }
-            catch (Exception ex) { try { LogHelper.Info(DateTime.Now + " 相机发现(3D)异常：" + ex.Message); } catch { } }
+            List<KxCamFoundInfo> dh = new List<KxCamFoundInfo>();
+            List<KxCamFoundInfo> hik = new List<KxCamFoundInfo>();
+            List<KxCamFoundInfo> hik3d = new List<KxCamFoundInfo>();
+            System.Threading.Thread th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+            {
+                try { dh = EnumDaHeng(); }
+                catch (Exception ex) { try { LogHelper.Info(DateTime.Now + " 相机发现(大恒)异常：" + ex.Message); } catch { } }
+            }));
+            System.Threading.Thread th2 = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+            {
+                try { hik = EnumHik(); }
+                catch (Exception ex) { try { LogHelper.Info(DateTime.Now + " 相机发现(海康)异常：" + ex.Message); } catch { } }
+            }));
+            System.Threading.Thread th3 = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+            {
+                try { hik3d = EnumHik3D(); }
+                catch (Exception ex) { try { LogHelper.Info(DateTime.Now + " 相机发现(3D)异常：" + ex.Message); } catch { } }
+            }));
+            th.IsBackground = true; th.Name = "CamEnumDaheng";
+            th2.IsBackground = true; th2.Name = "CamEnumHik";
+            th3.IsBackground = true; th3.Name = "CamEnumHik3D";
+            try { th.Start(); } catch { }
+            try { th2.Start(); } catch { }
+            try { th3.Start(); } catch { }
+            try { th.Join(); } catch { }
+            try { th2.Join(); } catch { }
+            try { th3.Join(); } catch { }
+            try { all.AddRange(dh); } catch { }
+            try { all.AddRange(hik); } catch { }
+            try { all.AddRange(hik3d); } catch { }
             return all;
         }
 

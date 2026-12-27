@@ -1,5 +1,16 @@
 # 版本改动记录
 
+## 未发布（2026-12-27）KxCameraDiscovery 三品牌并行枚举提速
+
+### 优化
+
+- **`Kaleidoscope/Cameras/KxCameraDiscovery.cs` `EnumAllCameras` 三品牌改为并行枚举**（对位 HJVision
+  原版 V4.4.476 相机识别提速同步）：大恒/海康/海康 3D 三路 SDK 彼此独立，原串行耗时相加
+  （大恒 200ms + 海康广播 1-2 秒 + 3D 数百 ms）；现各起独立后台线程（`IsBackground=true`，命名
+  `CamEnum*`；不用线程池以免阻塞式原生调用挤占池线程）同时枚举，`Join` 等最慢一路，总耗时
+  ≈ 海康广播 1-2 秒。返回顺序仍固定为大恒→海康→3D（与旧版一致），每品牌异常独立记日志返回
+  空表不弹框（类头注释已同步）。
+
 ## 未发布（2026-12-27）confuse-host.ps1 支持 -RemoveProtections 去水印 + 发版链说明同步
 
 ### 新增
