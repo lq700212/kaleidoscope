@@ -62,7 +62,13 @@
     "category": "按钮",
     "aliases": ["主题切换", "深浅色切换", "暗黑模式", "换肤按钮", "月亮太阳", "theme toggle"],
     "not_for": "普通 ToggleButton（用 KxSwitch）",
-    "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。"
+    "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤扩散过渡配合 KxThemeRevealTransition。"
+  },
+  "KxThemeRevealTransition": {
+    "category": "装饰",
+    "aliases": ["主题切换过渡", "换肤动画", "换肤过渡", "圆形揭示", "从按钮扩散", "扩散换色", "theme reveal", "reveal transition"],
+    "not_for": "普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件",
+    "intent": "主题切换圆形揭示过渡（静态助手）：旧主题快照从顶栏主题按钮圆心向外推开露出新主题 + 扩散柔光圆环，宿主只传换主题字典回调。"
   },
   "KxRefreshButton": {
     "category": "按钮",

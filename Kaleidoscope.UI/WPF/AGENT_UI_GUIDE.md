@@ -273,6 +273,15 @@ public partial class SomeDialog : ChromeDialogWindow
 - 尺寸、图标、动效、ToolTip、无障碍名都在控件构造里，宿主只给业务绑定。
 - **`KxThemeSwitchButton` 只绑 `IsDarkTheme`**。不要同时绑 `Click`/`Command` 去切主题，
   否则控件内部动画与宿主命令互相覆盖，表现为"闪一下又变回去"。
+- **主题切换"从按钮扩散"过渡**用 `KxThemeRevealTransition`（库内静态助手，圆心自动取顶栏
+  可见的 `KxThemeSwitchButton`）：宿主只传真正换主题字典的回调，换肤瞬间旧图从按钮圆心推开：
+  ```csharp
+  if (dark != IsDark && KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark)))
+      return;       // 已播揭示过渡（回调已被调用）；可选第二参 Func<Color> 指定光晕主色
+  ApplyCore(dark);  // 启动阶段窗口未显示/最小化时直接换
+  ```
+  窗口关闭 / 离屏截图前调 `KxThemeRevealTransition.CancelCurrent()`。详见
+  `WPF/README.md` 的 `KxThemeRevealTransition` 段与 `cards/wpf/KxThemeRevealTransition.md`。
 
 ### 4.5 导航胶囊
 

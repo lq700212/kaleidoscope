@@ -47,10 +47,19 @@ namespace Kaleidoscope.UI.Views
     ///       set
     ///       {
     ///           if (value == ThemeService.IsDark) return;
-    ///           ThemeService.Apply(value);   // 换主题字典
+    ///           ThemeService.Apply(value);   // 内部播揭示过渡并换主题字典
     ///           Raise(nameof(IsDarkTheme));
     ///       }
     ///   }
+    ///   </code>
+    ///
+    ///   【换肤过渡】主题字典替换是宿主自己的事（库不碰宿主资源键），
+    ///   但"从按钮扩散的圆形揭示过渡"由库内 <see cref="KxThemeRevealTransition"/> 提供：
+    ///   它在应用窗口里自动找到本控件做圆心与默认光晕色，宿主只需传换字典回调：
+    ///   <code>
+    ///   if (KxThemeRevealTransition.TryPlayForApplication(() =&gt; ApplyCore(dark)))
+    ///       return;        // 已播揭示过渡（回调已被调用）
+    ///   ApplyCore(dark);   // 启动阶段主窗未可见时直接换
     ///   </code>
     ///
     /// 【三条纪律】

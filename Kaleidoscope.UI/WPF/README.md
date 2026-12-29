@@ -190,6 +190,22 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 派生：`KxThemeSwitchButton`（月相形变）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
+**`KxThemeRevealTransition`（V2.11.6，RFIDPostPro 反哺）**
+- 主题切换的"从按钮扩散"圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?)`
+  自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照盖最上层 → 调宿主的
+  `applyTheme` 换资源字典 → 径向遮罩从顶栏 `KxThemeSwitchButton` 圆心把旧图推开（0~0.96 透明柔边、
+  560ms `CubicEase EaseOut`）+ 三层同心描边光晕圆环同步扩散淡出；`TryPlay` 供自定义捕获源/宿主/圆心；
+  `CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧 Completed 回调误删）。
+- 与 `KxThemeSwitchButton` 的关联：圆心与默认光晕色来源自动从可见树里取 `KxThemeSwitchButton`
+  （`RippleBrush` → `GlowBrush` → `HoverForeground`），找不到按钮回落内容中心；宿主不传色时再回落库键板
+  `Brush.Shell.Primary` 与默认紫 `#7C3AED`。库内不出现任何宿主专有资源键 / x:Name。
+- 纪律：捕获源必须拍窗口内容根（含底色），不能拍内部 Grid（会丢旧底色闪新主题）；光晕用描边椭圆，
+  **不用 `DropShadowEffect`**（全窗大小挂 Effect 每帧位图化会拖慢动画）；`applyTheme` 与入树/启动动画
+  必须同一同步调用链；捕获失败返回 false 由调用方直接换肤，`applyTheme` 异常撤 overlay 后原样抛出。
+- 启动阶段窗口未显示/最小化 → `TryPlayForApplication` 返回 false（启动不播动画）。
+- RFIDPostPro 宿主用法：`ThemeService.Apply` 里 `KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), ResolveRevealAccentColor)`；
+  `MainWindow.OnClosed` 调 `CancelCurrent()`；离屏截图 harness 在换肤后调 `CancelCurrent()`。
+
 **`KxDonutChart` / `KxWaterRippleLayer` / `KxLiquidGlassBar`**
 - 环形图：段数据弱类型 + 悬停浮起/气泡/入场扫入/图例联动的细节见上表「环形图」行。
 - 水波层：透视压扁波脊 + 沿脊反光条 + `Splash(Point)` 点击浪花；`IsHitTestVisible=false`，父级转发坐标。

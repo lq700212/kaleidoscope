@@ -763,21 +763,48 @@
       "category": "底层"
     },
     {
+      "name": "KxThemeRevealTransition",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxThemeRevealTransition.cs",
+      "line": 57,
+      "purpose": "点击顶栏主题开关时，先给当前界面拍一张旧主题快照盖在最上层，再立刻调用宿主传入的 <c>applyTheme</c> 把主题字典换成新主题；随后用一个以 <see cref=\"KxThemeSwitchButton\"/> 中心为圆心的 <see cref=\"RadialGradientBrush\"/> 遮罩把旧快照从中心向外推开， 露出下方已经切好的新主题 + 一圈跟着扩散淡出的柔光圆环。 整段视觉：新主题像从按钮里\"涌出来\"逐步刷新整个窗口（双向通用：浅→深、深→浅）。",
+      "why": "换肤后真实视觉树已经是新主题了，只要旧图盖在上面、用遮罩从中心把它擦除即可； 少一次全窗栅格化，也不需要等新主题渲染完再截第二张（避免中间闪一帧新主题）。",
+      "example": "宿主只写自己的换肤逻辑（替换资源字典 / 保存配置等），把\"真正换字典\"这一步作为回调传进来：\n<code>\nif (dark != IsDark\n&amp;&amp; KxThemeRevealTransition.TryPlayForApplication(() =&gt; ApplyCore(dark)))\n{\nreturn;   // 已播揭示过渡（回调已被调用）\n}\nApplyCore(dark);   // 启动阶段主窗未可见 / 无法播放过渡时直接换\n</code>\n· 可选第二个参数 <c>Func&lt;Color&gt;</c> 指定光晕主色（在换肤之后调用，可读新主题配色）；\n不传时自动取 <see cref=\"KxThemeSwitchButton\"/> 的 RippleBrush / GlowBrush\nHoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C3AED。\n· 高级用法：自己指定捕获源与覆盖层宿主，用 <see cref=\"TryPlay\"/>。\n· 窗口关闭 / 切换页面 / 离屏截图前调用 <see cref=\"CancelCurrent\"/> 清掉正在播的覆盖层。",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "主题切换圆形揭示过渡（静态助手）：旧主题快照从顶栏主题按钮圆心向外推开露出新主题 + 扩散柔光圆环，宿主只传换主题字典回调。",
+      "aliases": [
+        "主题切换过渡",
+        "换肤动画",
+        "换肤过渡",
+        "圆形揭示",
+        "从按钮扩散",
+        "扩散换色",
+        "theme reveal",
+        "reveal transition"
+      ],
+      "not_for": "普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件",
+      "category": "装饰"
+    },
+    {
       "name": "KxThemeSwitchButton",
       "base": "KxIconButton",
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxThemeSwitchButton.cs",
-      "line": 72,
+      "line": 81,
       "purpose": "一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref=\"KxIconButton\"/>）， 图标位做\"月亮 ↔ 太阳\"的单向链形变过渡： · 浅 → 深：线描月牙 →(注墨) 实心月牙 →(变圆) 满月 →(绽放) 太阳； · 深 → 浅：太阳 →(收光) 满月 →(变缺) 实心月牙 →(抽墨) 线描月牙。 两个方向都只走一条单向链，每一段的起点形状等于上一段终点，中途没有折返。",
       "why": "主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先注墨还是先变圆、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是\"实心突然消失、只剩一根线\"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成\"月亮突然变太阳\"。 本控件把视觉、月相几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。",
-      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
+      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 内部播揭示过渡并换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
       "props": [
         "IsDarkTheme"
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。",
+      "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤扩散过渡配合 KxThemeRevealTransition。",
       "aliases": [
         "主题切换",
         "深浅色切换",
@@ -2784,7 +2811,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.11.2",
+  "version": "2.11.6",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3549,21 +3576,48 @@
       "category": "底层"
     },
     {
+      "name": "KxThemeRevealTransition",
+      "base": "",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxThemeRevealTransition.cs",
+      "line": 57,
+      "purpose": "点击顶栏主题开关时，先给当前界面拍一张旧主题快照盖在最上层，再立刻调用宿主传入的 <c>applyTheme</c> 把主题字典换成新主题；随后用一个以 <see cref=\"KxThemeSwitchButton\"/> 中心为圆心的 <see cref=\"RadialGradientBrush\"/> 遮罩把旧快照从中心向外推开， 露出下方已经切好的新主题 + 一圈跟着扩散淡出的柔光圆环。 整段视觉：新主题像从按钮里\"涌出来\"逐步刷新整个窗口（双向通用：浅→深、深→浅）。",
+      "why": "换肤后真实视觉树已经是新主题了，只要旧图盖在上面、用遮罩从中心把它擦除即可； 少一次全窗栅格化，也不需要等新主题渲染完再截第二张（避免中间闪一帧新主题）。",
+      "example": "宿主只写自己的换肤逻辑（替换资源字典 / 保存配置等），把\"真正换字典\"这一步作为回调传进来：\n<code>\nif (dark != IsDark\n&amp;&amp; KxThemeRevealTransition.TryPlayForApplication(() =&gt; ApplyCore(dark)))\n{\nreturn;   // 已播揭示过渡（回调已被调用）\n}\nApplyCore(dark);   // 启动阶段主窗未可见 / 无法播放过渡时直接换\n</code>\n· 可选第二个参数 <c>Func&lt;Color&gt;</c> 指定光晕主色（在换肤之后调用，可读新主题配色）；\n不传时自动取 <see cref=\"KxThemeSwitchButton\"/> 的 RippleBrush / GlowBrush\nHoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C3AED。\n· 高级用法：自己指定捕获源与覆盖层宿主，用 <see cref=\"TryPlay\"/>。\n· 窗口关闭 / 切换页面 / 离屏截图前调用 <see cref=\"CancelCurrent\"/> 清掉正在播的覆盖层。",
+      "props": [],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "主题切换圆形揭示过渡（静态助手）：旧主题快照从顶栏主题按钮圆心向外推开露出新主题 + 扩散柔光圆环，宿主只传换主题字典回调。",
+      "aliases": [
+        "主题切换过渡",
+        "换肤动画",
+        "换肤过渡",
+        "圆形揭示",
+        "从按钮扩散",
+        "扩散换色",
+        "theme reveal",
+        "reveal transition"
+      ],
+      "not_for": "普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件",
+      "category": "装饰"
+    },
+    {
       "name": "KxThemeSwitchButton",
       "base": "KxIconButton",
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxThemeSwitchButton.cs",
-      "line": 72,
+      "line": 81,
       "purpose": "一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref=\"KxIconButton\"/>）， 图标位做\"月亮 ↔ 太阳\"的单向链形变过渡： · 浅 → 深：线描月牙 →(注墨) 实心月牙 →(变圆) 满月 →(绽放) 太阳； · 深 → 浅：太阳 →(收光) 满月 →(变缺) 实心月牙 →(抽墨) 线描月牙。 两个方向都只走一条单向链，每一段的起点形状等于上一段终点，中途没有折返。",
       "why": "主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先注墨还是先变圆、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是\"实心突然消失、只剩一根线\"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成\"月亮突然变太阳\"。 本控件把视觉、月相几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。",
-      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
+      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 内部播揭示过渡并换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
       "props": [
         "IsDarkTheme"
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。",
+      "intent": "顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤扩散过渡配合 KxThemeRevealTransition。",
       "aliases": [
         "主题切换",
         "深浅色切换",

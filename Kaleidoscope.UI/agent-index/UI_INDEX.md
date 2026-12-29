@@ -1,11 +1,11 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.11.2｜类 66｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.11.6｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
 
-## WPF 控件类（Kaleidoscope.UI.Views）（33）
+## WPF 控件类（Kaleidoscope.UI.Views）（34）
 
 - **ChromeBorderlessWindow** `Window` — WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。｜别名：无边框主窗 / 主窗口 / 自绘标题栏 / borderless / 定制窗体  
   `WPF/Views/ChromeBorderlessWindow.cs:76`
@@ -57,8 +57,10 @@
   `WPF/Views/KxShellDefaults.cs:33`
 - **KxShellInterop** `-` — 壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。｜别名：Win32 互操作 / 窗口句柄 / shell interop  
   `WPF/Views/KxShellInterop.cs:41`
-- **KxThemeSwitchButton** `KxIconButton` — 顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令。｜别名：主题切换 / 深浅色切换 / 暗黑模式 / 换肤按钮 / 月亮太阳 / theme toggle  
-  `WPF/Views/KxThemeSwitchButton.cs:72`
+- **KxThemeRevealTransition** `-` — 主题切换圆形揭示过渡（静态助手）：旧主题快照从顶栏主题按钮圆心向外推开露出新主题 + 扩散柔光圆环，宿主只传换主题字典回调。｜别名：主题切换过渡 / 换肤动画 / 换肤过渡 / 圆形揭示 / 从按钮扩散 / 扩散换色 / theme reveal / reveal transition  
+  `WPF/Views/KxThemeRevealTransition.cs:57`
+- **KxThemeSwitchButton** `KxIconButton` — 顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤扩散过渡配合 KxThemeRevealTransition。｜别名：主题切换 / 深浅色切换 / 暗黑模式 / 换肤按钮 / 月亮太阳 / theme toggle  
+  `WPF/Views/KxThemeSwitchButton.cs:81`
 - **KxToolGroup** `ItemsControl` — 把 2~5 个小控件装进一个玻璃胶囊（统一底/边框/圆角）。｜别名：工具组 / 图标组 / 玻璃胶囊 / toolbar  
   `WPF/Views/KxToolGroup.cs:38`
 - **KxWaterRippleLayer** `FrameworkElement` — 自绘水波背景装饰层（常驻波+点击波）。｜别名：水波纹 / 背景动画 / ripple / 装饰动效  

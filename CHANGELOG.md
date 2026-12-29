@@ -1,5 +1,52 @@
 # 版本改动记录
 
+## 未发布（2026-12-29）KxThemeRevealTransition：主题切换"从按钮扩散"圆形揭示过渡下沉
+
+### 新增
+
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**（WPF 静态助手，RFIDPostPro 反哺）：
+  点击主题开关时把当前界面旧主题快照盖最上层 → 立刻调用宿主传入的换皮回调替换资源字典 →
+  以顶栏 `KxThemeSwitchButton` 圆心为原点的径向遮罩把旧图向外推开（0~0.96 全透明柔边、
+  560ms `CubicEase EaseOut`），同时扩散三层同心描边光晕圆环（外层柔光/中层光带/内层亮边，
+  同步放大并渐隐；**不用 `DropShadowEffect`**，避免全窗位图化拖慢动画），露出下方新主题。
+  浅→深、深→浅双向通用。
+  - `TryPlayForApplication(Action applyTheme, Func<Color>? accentColorProvider = null)`：
+    宿主统一接线点。优先 `Application.MainWindow`、否则第一个可见未最小化窗口；自动取
+    `Window.Content`（含底色的 Border/内容根）做捕获源并找内部 Panel 做覆盖宿主；自动在可见树里
+    找 `KxThemeSwitchButton` 做揭示圆心（不依赖 x:Name）。窗口未显示/最小化/找不到合适窗口时
+    返回 false（此时**尚未调用** `applyTheme`，调用方直接换肤即可，启动阶段不播动画）。
+  - `TryPlay(FrameworkElement? captureSource, Panel host, Point origin, Action applyTheme, Func<Color>? accentColorProvider = null)`：
+    自定义捕获源/覆盖宿主/圆心的高级入口；捕获失败或宿主不可用返回 false。
+  - `CancelCurrent()`：打断/清理正在播的覆盖层与光晕（窗口关闭、页面切换、离屏截图前调用）；
+    快速连点时自动先清上一轮，代际号防旧 Completed 回调误删新覆盖层。
+  - 光晕主色解析顺序：宿主 `accentColorProvider`（换肤后调用，可取新主题色）→ 按钮
+    `RippleBrush` / `GlowBrush` / `HoverForeground` → 库键板 `Brush.Shell.Primary` →
+    默认紫 `#7C3AED`；**库内不引用任何宿主专有资源键或 x:Name**。
+  - 兜底语义：捕获/准备失败返回 false；`applyTheme` 抛异常撤掉覆盖层后原样抛出；换肤成功后
+    装饰动画异常只清理装饰、不回滚主题。
+- **`Kaleidoscope.UI/WPF/Views/KxThemeSwitchButton.cs`**：类头注释补「换肤过渡」一节，说明控件
+  自身只负责月相形变与 `IsDarkTheme`，揭幕过渡由 `KxThemeRevealTransition` 提供及标准接线方式。
+
+### 文档 / 索引
+
+- `Kaleidoscope.UI/agent-index/overrides.json` 补 `KxThemeRevealTransition` 别名条目，
+  `KxThemeSwitchButton` 意图补「配合 KxThemeRevealTransition」；重建 `agent-index`（类 67、别名覆盖 67/67）。
+- `Kaleidoscope.UI/WPF/README.md` 新增 `KxThemeRevealTransition` 段；
+  `Kaleidoscope.UI/WPF/AGENT_UI_GUIDE.md` §4.4 补扩散过渡接线；`Kaleidoscope.UI/README.md` 控件计数 66→67（WPF 33→34）。
+
+### 已验证
+
+- 宿主 RFIDPostPro Debug 构建 0 error（`Kaleidoscope.UI` 双目标 net472 / net8.0-windows 均通过，新文件 0 警告）。
+- 宿主实机复验（`tools/UiShot --live` 真实主窗）：鼠标点击顶栏主题按钮，浅→深 / 深→浅双向圆形揭示正常——
+  100ms 见圆心外扩径向遮罩与三层光晕、300ms 旧主题被推至边缘、900ms 稳定态无覆盖层残留；
+  快速连点（约 140ms 间隔）第二轮正常打断并收尾，无叠层或旧回调误删；离屏全量截图经 `CancelCurrent()` 无半截动画。
+- 索引与审计：`kx_ui_index.py --build` / `--check` 类 67、别名覆盖 67/67 全 PASS；
+  宿主 `kx_ui_audit.py src --strict` 命中 0 条 PASS。
+
+### 版本
+
+- `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.11.5 → 2.11.6`。
+
 ## 未发布（2026-12-27）KxCameraDiscovery 三品牌并行枚举提速
 
 ### 优化
