@@ -1,5 +1,40 @@
 # 版本改动记录
 
+## V2.11.14（2026-12-30）KxThemeSwitchButton：深→浅改光芒向外扩散缩短 + 太阳圆同步放大成满月
+
+### 改动（WPF 线 `2.11.13 → 2.11.14`）
+
+- **背景**：用户明确深→浅（太阳→月亮）的动效口径——光芒不要往回收，改为向外发射；太阳圆
+  同时放大，光芒外扩时越来越短、圆越来越大，圆达到满月大小时光芒刚好短到消失，随后圆再变为月牙。
+- **`Kaleidoscope.UI/WPF/Views/SunMoonGlyph.cs`**：
+  - **删除 `RaySwell` 中段外冲包络**，`RayProgress` 语义改为"光芒外扩进度"：`progress=1` 严格为
+    静态太阳光芒 r9~r11；`progress→0` 时内端 r9→r13（走 4 单位）、外端 r11→r13（走 2 单位），
+    长度 2→0 线性缩短，在 `RayFadeRadius = 13` 归零不画（静态太阳 r9~r11 与静态月亮外观完全不变）。
+    `spread = 1 - rays`，`inner = (9 + 4*spread) * scale`，`outer = (11 + 2*spread) * scale`。
+  - **`PlayToMoonAsync`（深→浅）改两段**：
+    ① `RayProgress 1→0` 与 `Radius 4→9` 同段并行（0.00~0.46s，同用 `SineEase InOut` 同步推进，
+    圆到满月 R9 时光芒刚好在 r13 消失）→ ② `Phase 0→1`（0.46~0.64s，`SineEase InOut`）。
+  - **`PlayToSunAsync`（浅→深）为严格时间倒放**：① `Phase 1→0`（0.00~0.18s）→
+    ② `Radius 9→4` 与 `RayProgress 0→1` 同段并行（0.18~0.64s，光芒从 r13 由零长出向内聚拢恢复 r9~r11）。
+  - `SwitchDurationSeconds = RaySegmentSeconds(0.46) + ShapeSegmentSeconds(0.18) = 0.64`。
+- **注释同步**：`SunMoonGlyph.cs`、`KxThemeSwitchButton.cs`、`KxThemeRevealTransition.cs`
+  （按钮总形变 0.64s、光芒外扩缩短、连续形变，揭示过渡仍 560ms / 140ms 未动）、
+  `Themes/Generic.xaml` 语义按钮注释。
+- **文档同步**：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md` §4.4、`agent-index/overrides.json`
+  （`SunMoonGlyph` / `KxThemeSwitchButton` / `KxThemeRevealTransition` 意图）、重建 `agent-index`，库版本 2.11.14。
+
+#### 已验证
+
+- 构建：`Kaleidoscope.UI.csproj -f net472` 0 error（仅既有 nullable 警告）。
+- 索引：`kx_ui_index.py --build` / `--check` 退出码 0（类 67｜样式键 172｜别名覆盖 67/67）。
+- 真机逐帧目检（`00_ExeBuild\RFIDPostPro.exe`，BitBlt 92×66 小区域约 7ms/帧连续抓帧、放大 4× 抽查）：
+  - 深→浅：太阳 R4 + 8 条光芒（r9~r11）→ 光芒向外扩散并越来越短、太阳圆同步放大 →
+    约 0.46s 处圆到满月 R9、光芒在 r13 缩尽消失（不提前消失、无外冲包络）→
+    0.46~0.64s 满月切出缺口变月牙，之后稳定静态月牙；全程线描无填充。
+  - 浅→深：0~0.18s 月牙→满月 → 0.18~0.64s 圆从 R9 缩回 R4 + 光芒从 r13 由零长出
+    并向内聚拢恢复 r9~r11（严格时间倒放）；`KxThemeRevealTransition` 揭示结束后按钮
+    继续完成剩余形变，与真实图标衔接一致。
+
 ## V2.11.13（2026-12-30）KxThemeSwitchButton：太阳光芒段加长到 0.46s + 中段外冲包络，收起/发散肉眼清晰可见
 
 ### 改动（WPF 线 `2.11.12 → 2.11.13`）

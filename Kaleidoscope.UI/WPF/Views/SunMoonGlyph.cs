@@ -15,16 +15,18 @@ namespace Kaleidoscope.UI.Views
     ///     · 满月：中心圆 R9（<see cref="Phase"/>=0，咬洞圆完全在外，是线描整圆）；
     ///     · 月牙：中心圆 R9 被右上咬洞 R7 切去一块（<see cref="Phase"/>=1）。
     ///
-    /// 【形变链（2026-12-30 定稿：每段终点 = 下一段起点，无交叉淡入淡出、无填充）】
+    /// 【形变链（V2.11.14：每段终点 = 下一段起点，无交叉淡入淡出、无填充）】
     ///   深→浅（太阳→月亮）：
-    ///     光芒收起（RayProgress 1→0）→ 太阳圆放大成满月（Radius 4→9）→ 满月变月牙（Phase 0→1）；
-    ///   浅→深（月亮→太阳）：
-    ///     月牙变满月（Phase 1→0）→ 满月缩成太阳圆（Radius 9→4）→ 光芒发散展开（RayProgress 0→1）。
+    ///     ① 光芒外扩缩短（RayProgress 1→0：整条沿径向向外滑、长度越来越短）与太阳圆放大成满月
+    ///        （Radius 4→9）同段并行（0.46s，同一 SineEase InOut 进度同步推进），圆长到满月 R9 时
+    ///        光芒刚好在 r13 短到消失；
+    ///     ② 满月变月牙（Phase 0→1，0.18s）。
+    ///   浅→深（月亮→太阳）为严格时间倒放：
+    ///     ① 月牙变满月（Phase 1→0，0.18s）；
+    ///     ② 满月缩成太阳圆（Radius 9→4）与光芒从外围向内聚拢恢复（RayProgress 0→1）同段并行（0.46s）。
     ///   圆、光芒、月相都画在同一个控件上，两方向严格按阶段衔接，不再靠两个图层透明度交叉；
-    ///   三段挂在同一条动画时间线上，由 <see cref="PlayToSunAsync"/> / <see cref="PlayToMoonAsync"/>
-    ///   一次启动，段间没有等待空档。圆 / 月相段各 0.18s；**光芒段单独加长到 0.46s**
-    ///   （2026-12-30 实机反馈"光芒收起来和发散基本看不到动画"：14px 图标下原 0→2 设计单位的
-    ///   径向行程只有约 1.17px 且 0.18s 一闪而过）。总时长 0.18 + 0.18 + 0.46 = 0.82s。
+    ///   全部动画挂在同一条动画时间线上，由 <see cref="PlayToSunAsync"/> / <see cref="PlayToMoonAsync"/>
+    ///   一次启动，段间没有等待空档。光芒主段 0.46s、月相段 0.18s，总时长 0.46 + 0.18 = 0.64s。
     ///
     /// 【为什么只有描边、没有填充（2026-12-30 口径）】
     ///   早前版本用"注墨/抽墨"（FillOpacity 与 StrokeOpacity 此消彼长）做空心↔实心过渡，
@@ -42,11 +44,9 @@ namespace Kaleidoscope.UI.Views
     /// 【实现要点】
     ///   · `Phase` / `Radius` / `RayProgress` 都是依赖属性 + AffectsRender，用 DoubleAnimation 驱动；
     ///   · 月相用 <see cref="CombinedGeometry"/>(Exclude) 做"圆 − 咬洞圆"差集（纯渲染，不参与命中）；
-    ///   · 8 条光芒沿径向收拢：progress=1 严格位于 r9~r11，progress→0 两端滑向太阳圆（r4）并缩短归零，
-    ///     先画光芒、后画圆，收进圆描边里的部分会被圆描边盖住，不会留小圆点；
-    ///   · 过渡中段叠单峰**外冲包络**（`sin(π·progress)`，幅度 `RaySwell = 4.4` 设计单位）：
-    ///     光芒外端被甩到约 r12.5 再弹回 r11、整条拉长到约 5.4 单位（约 3.1px，静态只有 2 单位 /
-    ///     1.17px），两端严格归零，所以静态太阳外观不变、动画中段却明显看得见；
+    ///   · 8 条光芒沿径向向外扩散并越来越短：progress=1 严格位于 r9~r11（静态太阳），progress→0 时
+    ///     内端 r9→r13（行程 4 单位）、外端 r11→r13（行程 2 单位），长度 2→0，到 progress=0 在 r13
+    ///     缩成一点消失（不画）；与太阳圆放大并行（R4→R9）时圆始终在光芒内侧，互不重叠；
     ///   · 描边宽度按 24 单位坐标系换算（2.2 单位 ≈ 14px 下的 1.28px，与旧 XAML Path 一致）；
     ///   · 控件不碰主题；颜色由 Stroke 绑定，尺寸由宿主 Width/Height 决定。
     ///
@@ -74,10 +74,10 @@ namespace Kaleidoscope.UI.Views
         private const double RayInnerRadius = 9.0;
         private const double RayOuterRadius = 11.0;
 
-        // 光芒过渡中段的外冲幅度（24 单位坐标系）：乘 sin(π·RayProgress) 加到外端半径上。
-        // 0 与 1 两端归零（静态太阳仍是 r9~r11）；中段把光芒甩长再弹回，解决 14px 图标下
-        // 原径向行程过短（2 单位 ≈ 1.17px）导致收/放几乎看不见的问题。
-        private const double RaySwell = 4.4;
+        // 光芒外扩缩短的终点半径（24 单位坐标系）：内端 r9→r13、外端 r11→r13，长度 2→0，
+        // 到满月时刚好在此归零消失。绘制允许超出 14px 图标框（内联控件与父级均不裁剪，
+        // 26px 按钮内 r13 ≈ 7.58px 远小于按钮半径 13px）。
+        private const double RayFadeRadius = 13.0;
 
         // 8 个放射方向（上/下/左/右 + 4 条 45° 斜线）；+Y 向下，所以 up = (0,-1)。
         private static readonly Vector[] RayDirections =
@@ -103,8 +103,8 @@ namespace Kaleidoscope.UI.Views
             new FrameworkPropertyMetadata(MoonRadius, FrameworkPropertyMetadataOptions.AffectsRender));
 
         /// <summary>
-        /// 太阳光芒展开进度：0 = 收拢（不画光芒），1 = 完整 8 条放射光芒（r9~r11，静态外观）；
-        /// 中间进度叠外冲包络（外端最多约 r12.5），让展开 / 收起的中段运动清晰可见。
+        /// 太阳光芒外扩进度：0 = 已缩到 r13 消失（不画光芒），1 = 完整 8 条放射光芒（r9~r11，静态外观）；
+        /// 中间进度时内端 r9→r13、外端 r11→r13 同步向外滑，长度从 2 单位线性缩到 0。
         /// </summary>
         public static readonly DependencyProperty RayProgressProperty = DependencyProperty.Register(
             nameof(RayProgress), typeof(double), typeof(SunMoonGlyph),
@@ -155,48 +155,49 @@ namespace Kaleidoscope.UI.Views
             set => SetValue(StrokeThicknessProperty, value);
         }
 
-        /// <summary>圆 / 月相段时长（秒）：两段各 0.18s，保持原有节奏。</summary>
+        /// <summary>月相段时长（秒）：满月 ↔ 月牙，保持原有 0.18s 节奏。</summary>
         private const double ShapeSegmentSeconds = 0.18;
 
         /// <summary>
-        /// 光芒段时长（秒）：单独加长到 0.46s，让收起 / 发散的行程看得清
-        /// （原 0.18s 在 14px 图标上一闪而过，实机反馈"基本看不到光芒动画"）。
+        /// 光芒主段时长（秒）：太阳 ↔ 满月 期间"光芒外扩缩短 + 太阳圆放大 / 反向聚拢 + 缩小"同段并行，
+        /// 0.46s 让 14px 图标下的光芒外扩行程（内端 4 单位 ≈ 2.3px）看得清。
         /// </summary>
         private const double RaySegmentSeconds = 0.46;
 
-        /// <summary>一轮完整太阳 ↔ 月亮形变的总时长（秒）：0.18 + 0.18 + 0.46 = 0.82s。</summary>
-        public const double SwitchDurationSeconds = ShapeSegmentSeconds * 2 + RaySegmentSeconds;
+        /// <summary>一轮完整太阳 ↔ 月亮形变的总时长（秒）：光芒主段 0.46 + 月相段 0.18 = 0.64s。</summary>
+        public const double SwitchDurationSeconds = RaySegmentSeconds + ShapeSegmentSeconds;
 
         /// <summary>
-        /// 播放「月亮 → 太阳」（浅 → 深）：月牙变满月（0.00~0.18s）→ 满月缩成太阳圆（0.18~0.36s）
-        /// → 发散光芒（0.36~0.82s）。三段挂在同一时间线上，段与段首尾相接、没有等待空档；
-        /// 返回的任务在整条时间线走完（0.82s）后完成。
+        /// 播放「月亮 → 太阳」（浅 → 深）：月牙变满月（0.00~0.18s）→ 满月缩成太阳圆 + 光芒从外围
+        /// 聚拢恢复（0.18~0.64s，并行）。两段挂在同一时间线上，段与段首尾相接、没有等待空档；
+        /// 返回的任务在整条时间线走完（0.64s）后完成。是 <see cref="PlayToMoonAsync"/> 的严格时间倒放。
         /// <para>要求调用时控件处于月亮静态形态（<see cref="ShowStaticMoon"/>），各段起点与上一段终点严格相等。</para>
         /// </summary>
         public Task PlayToSunAsync()
         {
             StopAnimations();
-            // 先把各属性摆到本方向的初始形态（月亮）：不活动的后两段动画在 BeginTime 前读的就是本地值。
+            // 先把各属性摆到本方向的初始形态（月亮）：不活动的后段动画在 BeginTime 前读的就是本地值。
             Phase = 1;
             Radius = MoonRadius;
             RayProgress = 0;
 
-            // ①② 月牙 → 满月 → 太阳圆：各 0.18s，SineEase InOut。
+            // ① 月牙 → 满月：0.18s，SineEase InOut。
             BeginSegment(PhaseProperty, 1, 0, 0, ShapeSegmentSeconds,
                 new SineEase { EasingMode = EasingMode.EaseInOut });                // ① 月牙 → 满月
-            BeginSegment(RadiusProperty, MoonRadius, SunRadius, ShapeSegmentSeconds, ShapeSegmentSeconds,
+            // ② 满月 → 太阳圆 + 光芒从 r13 聚拢恢复 r9~r11：同段并行 0.46s（正向主段的时间倒放），
+            //    两者都用 SineEase InOut，圆缩小与光芒变长同步推进。
+            BeginSegment(RadiusProperty, MoonRadius, SunRadius, ShapeSegmentSeconds, RaySegmentSeconds,
                 new SineEase { EasingMode = EasingMode.EaseInOut });                // ② 满月 → 太阳圆
-            // ③ 发散光芒：0.36s 起 0.46s，QuadraticEase EaseOut——先快后慢，光芒被甩出外冲后再缓缓落回 r9~r11；
-            //    与收起方向（EaseIn 1→0）互为时间倒放，两方向观感对称。
-            BeginSegment(RayProgressProperty, 0, 1, ShapeSegmentSeconds * 2, RaySegmentSeconds,
-                new QuadraticEase { EasingMode = EasingMode.EaseOut });            // ③ 发散光芒
+            BeginSegment(RayProgressProperty, 0, 1, ShapeSegmentSeconds, RaySegmentSeconds,
+                new SineEase { EasingMode = EasingMode.EaseInOut });                // ② 光芒向内聚拢恢复
 
             return Task.Delay(TimeSpan.FromSeconds(SwitchDurationSeconds));
         }
 
         /// <summary>
-        /// 播放「太阳 → 月亮」（深 → 浅）：收起光芒（0.00~0.46s）→ 太阳圆放大成满月（0.46~0.64s）
-        /// → 满月变月牙（0.64~0.82s）。三段同一时间线，返回的任务在整条时间线走完后完成。
+        /// 播放「太阳 → 月亮」（深 → 浅）：光芒外扩缩短 + 太阳圆放大成满月（0.00~0.46s，并行，
+        /// 圆长到满月 R9 时光芒刚好在 r13 短到消失）→ 满月变月牙（0.46~0.64s）。
+        /// 两段同一时间线，返回的任务在整条时间线走完后完成。
         /// <para>要求调用时控件处于太阳静态形态（<see cref="ShowStaticSun"/>）。</para>
         /// </summary>
         public Task PlayToMoonAsync()
@@ -207,15 +208,16 @@ namespace Kaleidoscope.UI.Views
             Radius = SunRadius;
             RayProgress = 1;
 
-            // ① 收起光芒：0.46s，QuadraticEase EaseIn——先慢后快，光芒被外冲轻轻撑开后加速吸回太阳圆里；
-            //    是发散方向（EaseOut 0→1）的时间倒放，两方向观感对称。
+            // ① 光芒外扩缩短 + 太阳圆放大成满月：同段并行 0.46s，两者用同一 SineEase InOut 进度同步推进。
+            //    光芒长度随进度线性缩短、外端始终向外扩，圆同步长大；同时到达终点
+            //    （圆到 R9 时 RayProgress 归零、光芒刚好在 r13 短到消失，不会提前消失）。
             BeginSegment(RayProgressProperty, 1, 0, 0, RaySegmentSeconds,
-                new QuadraticEase { EasingMode = EasingMode.EaseIn });             // ① 收起光芒
-            // ②③ 太阳圆 → 满月 → 月牙：各 0.18s，SineEase InOut。
-            BeginSegment(RadiusProperty, SunRadius, MoonRadius, RaySegmentSeconds, ShapeSegmentSeconds,
-                new SineEase { EasingMode = EasingMode.EaseInOut });                // ② 太阳圆 → 满月
-            BeginSegment(PhaseProperty, 0, 1, RaySegmentSeconds + ShapeSegmentSeconds, ShapeSegmentSeconds,
-                new SineEase { EasingMode = EasingMode.EaseInOut });                // ③ 满月 → 月牙
+                new SineEase { EasingMode = EasingMode.EaseInOut });                // ① 光芒外扩缩短
+            BeginSegment(RadiusProperty, SunRadius, MoonRadius, 0, RaySegmentSeconds,
+                new SineEase { EasingMode = EasingMode.EaseInOut });                // ① 太阳圆 → 满月
+            // ② 满月 → 月牙：0.18s，SineEase InOut。
+            BeginSegment(PhaseProperty, 0, 1, RaySegmentSeconds, ShapeSegmentSeconds,
+                new SineEase { EasingMode = EasingMode.EaseInOut });                // ② 满月 → 月牙
 
             return Task.Delay(TimeSpan.FromSeconds(SwitchDurationSeconds));
         }
@@ -223,8 +225,8 @@ namespace Kaleidoscope.UI.Views
         /// <summary>
         /// 给某个形态属性挂上时间线上的一段动画：起始时刻 = <paramref name="beginSeconds"/>，
         /// 时长 <paramref name="durationSeconds"/>，用指定的缓动函数，<see cref="FillBehavior.HoldEnd"/> 保持终态。
-        /// 三段用同一时钟起点（同一次 UI 线程调用里相继 BeginAnimation），所以段间无空档。
-        /// 光芒段比圆 / 月相段长（0.46s vs 0.18s），所以显式传入起止时间，不再按固定段长推算。
+        /// 各段用同一时钟起点（同一次 UI 线程调用里相继 BeginAnimation），所以段间无空档；
+        /// 光芒与圆放大同段并行时两段起止时间一致，分别以独立缓动运行。
         /// </summary>
         private void BeginSegment(
             DependencyProperty property,
@@ -277,7 +279,7 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 按设计稿 24 单位坐标系绘制：先画光芒（收拢时被圆描边盖住），再画中心圆 / 月牙，只画描边（无填充）。
+        /// 按设计稿 24 单位坐标系绘制：先画向外扩散的光芒，再画中心圆 / 月牙，只画描边（无填充）。
         /// 所有坐标先乘 <c>size / 24</c> 再落到实际像素，保证任意尺寸下轮廓比例不变。
         /// </summary>
         protected override void OnRender(DrawingContext dc)
@@ -301,20 +303,18 @@ namespace Kaleidoscope.UI.Views
                 LineJoin = PenLineJoin.Round
             };
 
-            // ---------- 太阳光芒：progress=1 时严格 [r9, r11]，progress→0 沿径向收拢到太阳圆中心线 r4 ----------
-            // 两端同时滑向 r4 且间距按 progress 缩短（基础长度 = 2 × progress 设计单位），
-            // 末端圆帽的半径 = 1.1 设计单位，收拢后整个落在太阳圆描边带 [r2.9, r5.1] 内，
-            // 且光芒先画、圆后画，圆描边会盖住它——进度到 0 时不会留下小圆点。
-            // 中段叠外冲包络 RaySwell × sin(π·rays)：把光芒外端甩到约 r12.5、整条拉到约 5.4 设计单位
-            // 再弹回 r9~r11（两端为 0，静态太阳不变）。14px 图标下 1 单位 ≈ 0.58px，光靠原来的
-            // 2 单位行程只有 1.17px，收/放动检不明显——外冲后峰值约 3.1px 且持续约 0.4s，清晰可见。
-            // 绘制允许超出 14px 图标框（FrameworkElement 默认不裁剪，父级 Grid 也没裁剪，26px 按钮内足够）。
+            // ---------- 太阳光芒：progress=1 时严格 [r9, r11]；progress→0 向外扩散并越来越短 ----------
+            // 外扩进度 spread = 1 - rays：内端 r9→r13（走 4 单位）、外端 r11→r13（走 2 单位），
+            // 两端都向外滑而间距 2→0，线条越走越短；rays=0 时长度归零、不画（在 r13 缩成一点消失）。
+            // 与圆放大同拍（0.46s）结束：圆长到满月 R9 时光芒刚好消失。
+            // 绘制允许超出 14px 图标框（FrameworkElement 默认不裁剪，父级 Grid 也没裁剪，
+            // 26px 按钮内 r13 ≈ 7.58px 远小于按钮半径 13px，不会被裁）。
             double rays = Clamp01(RayProgress);
             if (rays > 0)
             {
-                double swell = Math.Sin(Math.PI * rays);
-                double inner = (SunRadius + (RayInnerRadius - SunRadius) * rays) * scale;
-                double outer = (SunRadius + (RayOuterRadius - SunRadius) * rays + RaySwell * swell) * scale;
+                double spread = 1.0 - rays;
+                double inner = (RayInnerRadius + (RayFadeRadius - RayInnerRadius) * spread) * scale;
+                double outer = (RayOuterRadius + (RayFadeRadius - RayOuterRadius) * spread) * scale;
                 foreach (Vector dir in RayDirections)
                 {
                     var p1 = new Point(cx + dir.X * inner, cy + dir.Y * inner);

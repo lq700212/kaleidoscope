@@ -187,7 +187,7 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 圆形图标按钮：`Icon`(Geometry) + `ClickMotion`(None/Spin/Wobble/Flip/Nod) + 悬停柔光/放大 +
   按压缩放 + 点击涟漪 + `ShowMotionArc` 光弧 + `IsNudging` 循环提醒（V2.5.1）。
 - 颜色全由调用方注入（`Foreground`/`HoverForeground`/`GlowBrush`/`RingBrush`/`RippleBrush`），库内零主题键。
-- 派生：`KxThemeSwitchButton`（太阳↔月亮三段连续形变，全程线描无填充，圆/月相段各 0.18s、光芒段 0.46s，共 0.82s，光芒中段带外冲包络）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
+- 派生：`KxThemeSwitchButton`（太阳↔月亮连续形变，全程线描无填充：光芒外扩缩短 + 太阳圆放大成满月并行 0.46s（圆到满月时光芒刚好在 r13 缩尽消失）→ 满月变月牙 0.18s，共 0.64s；反向为月牙→满月→圆缩小 + 光芒向内聚拢恢复）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
 **`KxThemeRevealTransition`（V2.11.9，RFIDPostPro 反哺）**
@@ -201,8 +201,9 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
   四周先露出。**V2.11.12 起**收缩方向在旧图上方叠一层按钮实时投影（`OverlayZIndex + 2` 的 `Canvas`）：
   22px 旧底色圆片擦掉旧图里的旧按钮（底色采样旧快照按钮内环：悬停态=旧浅紫柔光、非悬停=旧顶栏底色，
   保留外侧 26px 按钮描边环），再叠独立 `SunMoonGlyph` 图标镜像（**旧主题前景色**，`Phase`/`Radius`/`RayProgress`
-  单向绑定真实图标），按钮三段形变在旧背景上逐帧可见、收完移除覆盖层无缝接新主题按钮。
-  **V2.11.13 起**按钮总形变 0.82s（光芒段 0.46s），揭示 560ms 先结束、按钮在揭示后继续完成剩余光芒/月相形变
+  单向绑定真实图标），按钮连续形变在旧背景上逐帧可见、收完移除覆盖层无缝接新主题按钮。
+  **V2.11.14 起**按钮光芒改为外扩缩短、与圆放大并行，总形变 0.64s（光芒/圆主段 0.46s + 月相段 0.18s），
+  揭示 560ms 先结束、按钮在揭示后继续完成剩余光芒/月相形变
   （镜像层与真实图标绑定同一组 DP，移除覆盖层时形态一致无缝衔接）。
   （V2.11.9~2.11.11 收缩旧图把按钮整块遮住导致按钮形变看不见；V2.11.8 挖孔提前露深色又突兀，故改投影层。
   不要用 `VisualBrush(button)` 镜像：换肤后按钮 chrome 立即变新主题配色会出现“白底灰框”，且
@@ -210,7 +211,7 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 动效口径（V2.11.7 起，V2.11.9 修正收缩、V2.11.12 收缩投影按钮）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
   `SolidEdgeStart`；找不到按钮/`TryPlay` 退回 `DefaultStartRadius=16`），按钮自身太阳/月亮形变与涟漪
   全程在新主题下可见；收缩方向不挖孔，旧图完整盖住窗口、只有按钮图标区由实时投影层显示形变
-  （真实按钮在旧图后方 0.82s 完成，收完覆盖层移除时与新主题按钮无缝衔接）；总时长 560ms 分两段——扩散前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，
+  （真实按钮在旧图后方 0.64s 完成，收完覆盖层移除时与新主题按钮无缝衔接）；总时长 560ms 分两段——扩散前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，
   `QuadraticEase EaseOut`，对应按钮形变第一段起手），随后 420ms `SineEase EaseInOut` 扩散铺满并柔收；
   收缩为倒放（前 420ms `SineEase EaseInOut` 从全屏收近按钮，最后 140ms `QuadraticEase EaseIn`
   加速收束到按钮圆心后移除覆盖层）；柔边 `SolidEdgeStart=0.86`（渐变内多档 alpha 近似 S 曲线）；贴边一圈主色
