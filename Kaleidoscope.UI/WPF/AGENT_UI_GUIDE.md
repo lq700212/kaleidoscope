@@ -280,6 +280,10 @@ public partial class SomeDialog : ChromeDialogWindow
       return;       // 已播揭示过渡（回调已被调用）；可选第二参 Func<Color> 指定光晕主色
   ApplyCore(dark);  // 启动阶段窗口未显示/最小化时直接换
   ```
+  动效要点（V2.11.7）：起始透明孔包住按钮轮廓（按钮半径 + 1px），按钮自身月相形变/涟漪全程可见；
+  总 560ms 分两段（前 140ms 贴按钮蓄力晕开、后 420ms `SineEase EaseInOut` 铺满柔收）；柔边
+  `SolidEdgeStart=0.86`，边界是一圈同步扩散渐隐的主色柔光带（`RadialGradientBrush`，无硬描边圆环，
+  禁 `DropShadowEffect`）。
   窗口关闭 / 离屏截图前调 `KxThemeRevealTransition.CancelCurrent()`。详见
   `WPF/README.md` 的 `KxThemeRevealTransition` 段与 `cards/wpf/KxThemeRevealTransition.md`。
 

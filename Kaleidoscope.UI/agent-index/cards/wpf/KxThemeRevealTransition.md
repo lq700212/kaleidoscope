@@ -7,12 +7,12 @@ category: "装饰"
 aliases: ["主题切换过渡", "换肤动画", "换肤过渡", "圆形揭示", "从按钮扩散", "扩散换色", "theme reveal", "reveal transition"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeRevealTransition.cs"
-line: 57
+line: 69
 ---
 
 # KxThemeRevealTransition
 
-主题切换圆形揭示过渡（静态助手）：旧主题快照从顶栏主题按钮圆心向外推开露出新主题 + 扩散柔光圆环，宿主只传换主题字典回调。
+主题切换圆形揭示过渡（静态助手）：透明孔从顶栏主题按钮轮廓起跳、贴按钮蓄力后由主色光波把旧主题快照推开露出新主题（560ms，与按钮月相形变/涟漪同拍），宿主只传换主题字典回调。
 
 **不要用于**：普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件
 
@@ -41,4 +41,4 @@ HoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C
 
 ## 源码
 
-`WPF/Views/KxThemeRevealTransition.cs:57`
+`WPF/Views/KxThemeRevealTransition.cs:69`

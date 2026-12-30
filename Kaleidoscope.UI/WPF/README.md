@@ -190,18 +190,24 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 派生：`KxThemeSwitchButton`（月相形变）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
-**`KxThemeRevealTransition`（V2.11.6，RFIDPostPro 反哺）**
+**`KxThemeRevealTransition`（V2.11.7，RFIDPostPro 反哺）**
 - 主题切换的"从按钮扩散"圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?)`
   自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照盖最上层 → 调宿主的
-  `applyTheme` 换资源字典 → 径向遮罩从顶栏 `KxThemeSwitchButton` 圆心把旧图推开（0~0.96 透明柔边、
-  560ms `CubicEase EaseOut`）+ 三层同心描边光晕圆环同步扩散淡出；`TryPlay` 供自定义捕获源/宿主/圆心；
-  `CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧 Completed 回调误删）。
+  `applyTheme` 换资源字典 → 径向遮罩从顶栏 `KxThemeSwitchButton` 圆心把旧图推开；`TryPlay` 供自定义
+  捕获源/宿主/圆心；`CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧 Completed 回调误删）。
+- 动效口径（V2.11.7 实机反馈修复）：起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
+  `SolidEdgeStart`；找不到按钮/`TryPlay` 退回 `DefaultStartRadius=16`），按钮自身月相形变与涟漪
+  全程在新主题下可见；总时长 560ms 分两段——前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，
+  `QuadraticEase EaseOut`，对应按钮"注墨/收光"），随后 420ms `SineEase EaseInOut` 扩散铺满并柔收；
+  柔边 `SolidEdgeStart=0.86`（0~0.86 全透明、14% 渐隐带多档 alpha 近似 S 曲线）；贴边一圈主色
+  柔光带（铺满 `Rectangle` + `RadialGradientBrush`，半径与遮罩共用同一套关键帧同步扩散、随后淡出）。
 - 与 `KxThemeSwitchButton` 的关联：圆心与默认光晕色来源自动从可见树里取 `KxThemeSwitchButton`
   （`RippleBrush` → `GlowBrush` → `HoverForeground`），找不到按钮回落内容中心；宿主不传色时再回落库键板
   `Brush.Shell.Primary` 与默认紫 `#7C3AED`。库内不出现任何宿主专有资源键 / x:Name。
-- 纪律：捕获源必须拍窗口内容根（含底色），不能拍内部 Grid（会丢旧底色闪新主题）；光晕用描边椭圆，
-  **不用 `DropShadowEffect`**（全窗大小挂 Effect 每帧位图化会拖慢动画）；`applyTheme` 与入树/启动动画
-  必须同一同步调用链；捕获失败返回 false 由调用方直接换肤，`applyTheme` 异常撤 overlay 后原样抛出。
+- 纪律：捕获源必须拍窗口内容根（含底色），不能拍内部 Grid（会丢旧底色闪新主题）；光晕用径向柔光带
+  （不用硬线描边圆环），**不用 `DropShadowEffect`**（全窗大小挂 Effect 每帧位图化会拖慢动画）；
+  `applyTheme` 与入树/启动动画必须同一同步调用链；捕获失败返回 false 由调用方直接换肤，
+  `applyTheme` 异常撤 overlay 后原样抛出。
 - 启动阶段窗口未显示/最小化 → `TryPlayForApplication` 返回 false（启动不播动画）。
 - RFIDPostPro 宿主用法：`ThemeService.Apply` 里 `KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), ResolveRevealAccentColor)`；
   `MainWindow.OnClosed` 调 `CancelCurrent()`；离屏截图 harness 在换肤后调 `CancelCurrent()`。

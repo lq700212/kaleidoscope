@@ -1,5 +1,34 @@
 # 版本改动记录
 
+## 未发布（2026-12-30）KxThemeRevealTransition 动效融合修复：从按钮轮廓起跳、光波与月相形变同拍
+
+### 修复
+
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**（主题切换揭示过渡，WPF 线 `V2.11.6 → V2.11.7`）：
+  - **揭示从按钮轮廓起跳、按钮自身动画全程可见**：`TryPlayForApplication` 找到
+    `KxThemeSwitchButton` 时按按钮实际尺寸算起始遮罩半径（透明孔 = 按钮半径 + 1px 余量，
+    `clearRadius / SolidEdgeStart`），圆心透明区全程覆盖按钮，旧主题快照不再盖住按钮；
+    按钮自身的月亮↔太阳形变（0.44s）与涟漪全程可见，成为扩散光波的起点。
+    找不到按钮 / 公开 `TryPlay` 时退回小半径 `DefaultStartRadius = 16`。
+  - **两段式节奏与按钮点击动画同拍**：总时长 560ms（与按钮月相形变 0.44s + 涟漪 0.5s 同节拍）。
+    前 140ms 为蓄力段（`QuadraticEase EaseOut`）：透明孔只从按钮边缘（约 14px）涨到约 43px，
+    贴合按钮"注墨/收光"先在小范围晕开；随后 420ms `SineEase EaseInOut` 平缓加速铺满窗口并柔收。
+    旧版 560ms `CubicEase EaseOut` 起手一帧就掀开半屏，观感像从右上角"拉窗帘"。
+  - **取消硬边描边圆环，改为贴边主色柔光带**：去掉三层同心 `Ellipse` 描边（固定线宽形成硬圆弧），
+    改为铺满层的 `Rectangle` + `RadialGradientBrush`（相对半径 78%~100%、峰值 alpha 110 的主色
+    光带），半径与遮罩共用同一套关键帧轨道（`CreateRadiusTrack`）严格同步，前段保持亮度、
+    后段 `QuadraticEase EaseIn` 淡出。依然**禁用 `DropShadowEffect`**（全窗挂 Effect 会整块
+    位图化，卡顿且发糊）。
+  - **柔边放宽**：`SolidEdgeStart` 0.96 → 0.86（14% 宽渐隐带，遮罩内用多档 alpha 近似 S 曲线），
+    扩散边界呈现光波漫开而非一条硬圆弧。
+- 文档同步：`WPF/README.md`、`AGENT_UI_GUIDE.md`、`agent-index` 卡片/索引与库 `CHANGELOG.md` 参数口径更新。
+
+### 已验证
+
+- 宿主 RFIDPostPro `tools/UiShot --live` 实机抓帧（顶栏主题按钮真实鼠标点击，30ms 间隔）：
+  浅→深 / 深→浅双向均为 0~140ms 按钮轮廓内月相形变 + 小范围光晕蓄力，随后光波边界单调外扩，
+  约 560ms 收尾；按钮在透明孔内全程无遮挡，无覆盖层残留。
+
 ## V2.11.9（2026-12-30）IntegrityGuard 中文验签修复 + LicenseIssuer 状态路径拆行 + 主题揭示过渡 + 相机并行枚举 + confuse-host 去水印
 
 > 把 V2.11.8 之后累积的 5 条改动（2026-12-26 ~ 12-30）一并定版；宿主 AgingTestSystem 2.0.8 起升级接入。
