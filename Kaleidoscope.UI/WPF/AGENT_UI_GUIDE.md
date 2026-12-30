@@ -270,7 +270,8 @@ public partial class SomeDialog : ChromeDialogWindow
 <ui:KxPairPhoneButton Command="{Binding PairCommand}" ...五件套... />
 ```
 
-- 尺寸、图标、动效、ToolTip、无障碍名都在控件构造里，宿主只给业务绑定。
+- 尺寸、图标、动效、ToolTip、无障碍名都在控件构造里，宿主只给业务绑定；三个语义按钮均为
+  26px 圆钮 + 20px 图标位（`KxIconButton.IconSize` 默认值），主题按钮 `GlyphSize` 与之一致（V2.11.15）。
 - **`KxThemeSwitchButton` 只绑 `IsDarkTheme`**。不要同时绑 `Click`/`Command` 去切主题，
   否则控件内部动画与宿主命令互相覆盖，表现为"闪一下又变回去"。
 - 按钮太阳↔月亮形变全程**线描无填充**（`SunMoonGlyph` 一个图形承载太阳圆/光芒与满月/月牙，只画描边）：

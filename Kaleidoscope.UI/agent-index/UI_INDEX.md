@@ -1,6 +1,6 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.11.14｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.11.15｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。

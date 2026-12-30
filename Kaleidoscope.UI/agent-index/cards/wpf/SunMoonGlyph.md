@@ -27,7 +27,7 @@ line: 57
 ```xml
 通常由 <see cref="KxThemeSwitchButton"/> 内部使用，宿主不需要直接创建它：
 <code>
-&lt;views:SunMoonGlyph Width="14" Height="14" Stroke="..." StrokeThickness="2.2" /&gt;
+&lt;views:SunMoonGlyph Width="20" Height="20" Stroke="..." StrokeThickness="2.2" /&gt;
 </code>
 静态太阳 = <see cref="ShowStaticSun"/>（Radius=4, Phase=0, RayProgress=1）；
 静态月亮 = <see cref="ShowStaticMoon"/>（Radius=9, Phase=1, RayProgress=0）。

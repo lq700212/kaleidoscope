@@ -961,7 +961,7 @@
       "line": 57,
       "purpose": "在 24 单位设计坐标系里只画描边（无填充），一个控件覆盖三种可连续演化的形态： · 太阳：中心圆 R4 + 8 条放射光芒（内端 r9、外端 r11）； · 满月：中心圆 R9（<see cref=\"Phase\"/>=0，咬洞圆完全在外，是线描整圆）； · 月牙：中心圆 R9 被右上咬洞 R7 切去一块（<see cref=\"Phase\"/>=1）。",
       "why": "早前版本用\"注墨/抽墨\"（FillOpacity 与 StrokeOpacity 此消彼长）做空心↔实心过渡， 月亮在动画中途会变成实心色块。2026-12-30 确认：月亮全程保持线描月牙外观， 过渡只靠边缘线（月相轮廓）变化——所以本控件只画描边，不提供填充。",
-      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"14\" Height=\"14\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
+      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"20\" Height=\"20\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
       "props": [
         "Phase",
         "Radius",
@@ -2816,7 +2816,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.11.14",
+  "version": "2.11.15",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3779,7 +3779,7 @@
       "line": 57,
       "purpose": "在 24 单位设计坐标系里只画描边（无填充），一个控件覆盖三种可连续演化的形态： · 太阳：中心圆 R4 + 8 条放射光芒（内端 r9、外端 r11）； · 满月：中心圆 R9（<see cref=\"Phase\"/>=0，咬洞圆完全在外，是线描整圆）； · 月牙：中心圆 R9 被右上咬洞 R7 切去一块（<see cref=\"Phase\"/>=1）。",
       "why": "早前版本用\"注墨/抽墨\"（FillOpacity 与 StrokeOpacity 此消彼长）做空心↔实心过渡， 月亮在动画中途会变成实心色块。2026-12-30 确认：月亮全程保持线描月牙外观， 过渡只靠边缘线（月相轮廓）变化——所以本控件只画描边，不提供填充。",
-      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"14\" Height=\"14\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
+      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"20\" Height=\"20\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
       "props": [
         "Phase",
         "Radius",

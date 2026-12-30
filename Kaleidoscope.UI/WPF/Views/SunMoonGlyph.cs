@@ -36,7 +36,7 @@ namespace Kaleidoscope.UI.Views
     /// 【怎么用】
     ///   通常由 <see cref="KxThemeSwitchButton"/> 内部使用，宿主不需要直接创建它：
     ///   <code>
-    ///   &lt;views:SunMoonGlyph Width="14" Height="14" Stroke="..." StrokeThickness="2.2" /&gt;
+    ///   &lt;views:SunMoonGlyph Width="20" Height="20" Stroke="..." StrokeThickness="2.2" /&gt;
     ///   </code>
     ///   静态太阳 = <see cref="ShowStaticSun"/>（Radius=4, Phase=0, RayProgress=1）；
     ///   静态月亮 = <see cref="ShowStaticMoon"/>（Radius=9, Phase=1, RayProgress=0）。
@@ -47,7 +47,7 @@ namespace Kaleidoscope.UI.Views
     ///   · 8 条光芒沿径向向外扩散并越来越短：progress=1 严格位于 r9~r11（静态太阳），progress→0 时
     ///     内端 r9→r13（行程 4 单位）、外端 r11→r13（行程 2 单位），长度 2→0，到 progress=0 在 r13
     ///     缩成一点消失（不画）；与太阳圆放大并行（R4→R9）时圆始终在光芒内侧，互不重叠；
-    ///   · 描边宽度按 24 单位坐标系换算（2.2 单位 ≈ 14px 下的 1.28px，与旧 XAML Path 一致）；
+    ///   · 描边宽度按 24 单位坐标系换算（2.2 单位 ≈ 20px 下的 1.83px，与旧 XAML Path 一致）；
     ///   · 控件不碰主题；颜色由 Stroke 绑定，尺寸由宿主 Width/Height 决定。
     ///
     /// 【跨框架注意（net472 + net8.0-windows 双目标）】
@@ -75,8 +75,8 @@ namespace Kaleidoscope.UI.Views
         private const double RayOuterRadius = 11.0;
 
         // 光芒外扩缩短的终点半径（24 单位坐标系）：内端 r9→r13、外端 r11→r13，长度 2→0，
-        // 到满月时刚好在此归零消失。绘制允许超出 14px 图标框（内联控件与父级均不裁剪，
-        // 26px 按钮内 r13 ≈ 7.58px 远小于按钮半径 13px）。
+        // 到满月时刚好在此归零消失。绘制允许超出 20px 图标框（内联控件与父级均不裁剪，
+        // 26px 按钮内 r13 ≈ 10.8px 仍小于按钮半径 13px）。
         private const double RayFadeRadius = 13.0;
 
         // 8 个放射方向（上/下/左/右 + 4 条 45° 斜线）；+Y 向下，所以 up = (0,-1)。
@@ -160,7 +160,7 @@ namespace Kaleidoscope.UI.Views
 
         /// <summary>
         /// 光芒主段时长（秒）：太阳 ↔ 满月 期间"光芒外扩缩短 + 太阳圆放大 / 反向聚拢 + 缩小"同段并行，
-        /// 0.46s 让 14px 图标下的光芒外扩行程（内端 4 单位 ≈ 2.3px）看得清。
+        /// 0.46s 让 20px 图标下的光芒外扩行程（内端 4 单位 ≈ 3.3px）看得清。
         /// </summary>
         private const double RaySegmentSeconds = 0.46;
 
@@ -307,8 +307,8 @@ namespace Kaleidoscope.UI.Views
             // 外扩进度 spread = 1 - rays：内端 r9→r13（走 4 单位）、外端 r11→r13（走 2 单位），
             // 两端都向外滑而间距 2→0，线条越走越短；rays=0 时长度归零、不画（在 r13 缩成一点消失）。
             // 与圆放大同拍（0.46s）结束：圆长到满月 R9 时光芒刚好消失。
-            // 绘制允许超出 14px 图标框（FrameworkElement 默认不裁剪，父级 Grid 也没裁剪，
-            // 26px 按钮内 r13 ≈ 7.58px 远小于按钮半径 13px，不会被裁）。
+            // 绘制允许超出 20px 图标框（FrameworkElement 默认不裁剪，父级 Grid 也没裁剪，
+            // 26px 按钮内 r13 ≈ 10.8px 仍小于按钮半径 13px，不会被裁）。
             double rays = Clamp01(RayProgress);
             if (rays > 0)
             {
@@ -334,7 +334,7 @@ namespace Kaleidoscope.UI.Views
             {
                 // 没有咬洞时直接画整圆：Radius 在 4 → 9 缩放期间只走这条分支。
                 // 这里用 4 段三次贝塞尔（而不是 EllipseGeometry）：小半径下 WPF 的
-                // EllipseGeometry 细分很粗（R4 在 14px 图标上会渲染成八边形），
+                // EllipseGeometry 细分很粗（R4 在 20px 图标上会渲染成八边形），
                 // 贝塞尔能保持全程圆滑，动画从太阳圆长到满月时不出现"多边形变圆"。
                 shape = CreateCircle(new Point(cx, cy), radius);
             }
@@ -373,7 +373,7 @@ namespace Kaleidoscope.UI.Views
         /// 用 4 段三次贝塞尔画一个整圆（kappa ≈ 0.5523），返回冻结的 <see cref="StreamGeometry"/>。
         /// <para>
         /// 为什么不用 <see cref="EllipseGeometry"/>：它在小半径下被渲染器粗分成八边形
-        /// （实测 R4 在 14px 图标上棱角明显），贝塞尔曲线会按像素自适应细分，全程圆滑。
+        /// （实测 R4 在小尺寸图标上棱角明显），贝塞尔曲线会按像素自适应细分，全程圆滑。
         /// </para>
         /// </summary>
         private static StreamGeometry CreateCircle(Point center, double radius)

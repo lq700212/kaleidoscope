@@ -1,5 +1,31 @@
 # 版本改动记录
 
+## V2.11.15（2026-12-30）KxThemeSwitchButton：图标位 14px → 20px，与同组 KxRefreshButton / KxPairPhoneButton 等大
+
+### 改动（WPF 线 `2.11.14 → 2.11.15`）
+
+- **背景**：司南顶栏实机反馈主题切换按钮"比左边两个明显小一圈"。根因：`KxIconButton.IconSize`
+  默认值早在 V1.11.2 已从 14 调大到 20（26px 圆钮里 14px 图标实际内容只有 ~10px），
+  但 V2.6.1 新增的 `KxThemeSwitchButton` 里 `GlyphSize` 仍写死 14；`SunMoonGlyph` 在 24 单位
+  坐标系里月亮外圆 R9（含描边约 20.2 单位），缩到 14px 框后实际只有 ~12px，而手机 / 刷新图标
+  走 `PART_Glyph`（IconSize=20）在 24 网格里画满（视觉约 16~18px），三个按钮并排明显不等大。
+- **`Kaleidoscope.UI/WPF/Views/KxThemeSwitchButton.cs`**：`GlyphSize` 14 → 20（与
+  `KxIconButton.IconSize` 默认值 20 一致）；月亮外径约 17px、太阳光芒外径约 20px，
+  与同组图标按钮视觉等大；模板 `PART_Glyph`（20×20）正好容纳，悬停 1.1 放大 / 按压 0.86 /
+  揭示镜像层（读取真实图标 `ActualWidth/Height`）自动跟随。
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**：镜像层尺寸兜底 14 → 20
+  （正常路径仍读真实图标 ActualWidth/Height）。
+- **注释同步**：`SunMoonGlyph.cs` 中 14px 换算示例改按 20px 计（描边 2.2 单位 ≈ 1.83px、
+  光芒行程 4 单位 ≈ 3.3px、r13 ≈ 10.8px 仍 < 按钮半径 13px）。
+- **文档同步**：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md` §4.4 补图标位 20px 口径，重建 `agent-index`，库版本 2.11.15。
+
+#### 已验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error（仅既有 nullable 警告）。
+- 司南桌面端 `dotnet build` 0 错 0 警；实机顶栏截图放大目检：月牙与左侧手机 / 刷新图标视觉等大，
+  悬停放大与揭示镜像层无裁剪、无错位。
+- `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --check` PASS。
+
 ## V2.11.14（2026-12-30）KxThemeSwitchButton：深→浅改光芒向外扩散缩短 + 太阳圆同步放大成满月
 
 ### 改动（WPF 线 `2.11.13 → 2.11.14`）

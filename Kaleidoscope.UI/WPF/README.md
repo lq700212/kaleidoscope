@@ -187,7 +187,7 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 圆形图标按钮：`Icon`(Geometry) + `ClickMotion`(None/Spin/Wobble/Flip/Nod) + 悬停柔光/放大 +
   按压缩放 + 点击涟漪 + `ShowMotionArc` 光弧 + `IsNudging` 循环提醒（V2.5.1）。
 - 颜色全由调用方注入（`Foreground`/`HoverForeground`/`GlowBrush`/`RingBrush`/`RippleBrush`），库内零主题键。
-- 派生：`KxThemeSwitchButton`（太阳↔月亮连续形变，全程线描无填充：光芒外扩缩短 + 太阳圆放大成满月并行 0.46s（圆到满月时光芒刚好在 r13 缩尽消失）→ 满月变月牙 0.18s，共 0.64s；反向为月牙→满月→圆缩小 + 光芒向内聚拢恢复）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
+- 派生：`KxThemeSwitchButton`（太阳↔月亮连续形变，全程线描无填充：光芒外扩缩短 + 太阳圆放大成满月并行 0.46s（圆到满月时光芒刚好在 r13 缩尽消失）→ 满月变月牙 0.18s，共 0.64s；反向为月牙→满月→圆缩小 + 光芒向内聚拢恢复；**V2.11.15 起图标位 20px 与 `KxIconButton.IconSize` 默认值一致**，与同组手机 / 刷新图标视觉等大）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
 **`KxThemeRevealTransition`（V2.11.9，RFIDPostPro 反哺）**

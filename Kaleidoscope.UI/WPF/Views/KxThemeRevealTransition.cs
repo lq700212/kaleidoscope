@@ -561,8 +561,8 @@ namespace Kaleidoscope.UI.Views
                 // 图标镜像：用旧前景色绘制，三形态属性单向绑定真实图标的 DP（动画实时同步）。
                 double gw = sourceGlyph.ActualWidth > 0 ? sourceGlyph.ActualWidth : sourceGlyph.Width;
                 double gh = sourceGlyph.ActualHeight > 0 ? sourceGlyph.ActualHeight : sourceGlyph.Height;
-                if (double.IsNaN(gw) || gw <= 0) gw = 14.0;
-                if (double.IsNaN(gh) || gh <= 0) gh = 14.0;
+                if (double.IsNaN(gw) || gw <= 0) gw = 20.0;
+                if (double.IsNaN(gh) || gh <= 0) gh = 20.0;
 
                 SunMoonGlyph mirrorGlyph = new SunMoonGlyph
                 {

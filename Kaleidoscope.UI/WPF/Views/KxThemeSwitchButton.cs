@@ -6,7 +6,7 @@ using System.Windows.Automation;
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeSwitchButton —— 深色 / 浅色主题切换按钮（精致版）【V2.6.1；V2.11.11 连续形变；V2.11.13 光芒段加长；V2.11.14 光芒外扩缩短】。
+    /// KxThemeSwitchButton —— 深色 / 浅色主题切换按钮（精致版）【V2.6.1；V2.11.11 连续形变；V2.11.13 光芒段加长；V2.11.14 光芒外扩缩短；V2.11.15 图标尺寸对齐 20px】。
     ///
     /// 【干什么】
     ///   一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref="KxIconButton"/>），
@@ -97,8 +97,17 @@ namespace Kaleidoscope.UI.Views
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
                 OnIsDarkThemeChanged));
 
-        /// <summary>图标显示边长（与 KxIconButton.IconSize 默认值一致）。</summary>
-        private const double GlyphSize = 14.0;
+        /// <summary>
+        /// 图标显示边长（与 <see cref="KxIconButton.IconSize"/> 默认值 20 一致）。
+        /// <para>
+        /// V2.11.15 由 14 调大到 20：<see cref="SunMoonGlyph"/> 在 24 单位设计坐标系里
+        /// 满月/月牙外圆只有 R9、太阳光芒外端 r11，14px 框换算下来月亮实际只有 ~12px，
+        /// 在 26px 顶栏圆钮里比同组 <see cref="KxPairPhoneButton"/> / <see cref="KxRefreshButton"/>
+        /// （IconSize 默认 20）小一圈（2026-12-30 实机反馈"和左边两个明显不是一个大小"）。
+        /// 20px 与其余图标按钮同口径，太阳外径约 20px、月亮约 17px，视觉重量一致。
+        /// </para>
+        /// </summary>
+        private const double GlyphSize = 20.0;
 
         /// <summary>太阳 / 月亮合一图形（纯描边线描，无填充，见 <see cref="SunMoonGlyph"/>）。</summary>
         private readonly SunMoonGlyph _glyph;
