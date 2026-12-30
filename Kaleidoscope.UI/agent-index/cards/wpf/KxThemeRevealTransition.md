@@ -7,12 +7,12 @@ category: "装饰"
 aliases: ["主题切换过渡", "换肤动画", "换肤过渡", "圆形揭示", "从按钮扩散", "反向收缩", "扩散换色", "theme reveal", "reveal transition"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeRevealTransition.cs"
-line: 106
+line: 107
 ---
 
 # KxThemeRevealTransition
 
-主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。
+主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，旧图完整覆盖整窗；V2.11.18 起按钮投影为新旧两套 stage（旧快照底色+旧前景色 / 新快照底色+新前景色，均同步真实图标 Phase/Radius/RayProgress）按揭示遮罩权重混合，收尾只用新 stage，消除浅→深收尾旧浅色圆盘；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、环带在窗外早退、收尾 120ms 驻留（仅形变 DP 变化才刷新按钮镜像），原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。
 
 **不要用于**：普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件
 
@@ -45,4 +45,4 @@ HoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C
 
 ## 源码
 
-`WPF/Views/KxThemeRevealTransition.cs:106`
+`WPF/Views/KxThemeRevealTransition.cs:107`

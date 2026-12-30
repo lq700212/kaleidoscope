@@ -1,5 +1,66 @@
 # 版本改动记录
 
+## V2.11.18（2026-12-31）KxThemeRevealTransition：双按钮 stage 按揭示权重混合 + 收尾改新主题终态，修浅→深收尾浅色圆盘/衔接生硬与卡顿
+
+### 改动（WPF 线 `2.11.17 → 2.11.18`）
+
+- **背景（实机反馈）**：
+  - 浅→深（收缩）收尾到太阳按钮时，按钮区出现一整块旧浅色圆盘（21×21px，约等于顶栏旧底色 `#F3EFFE`），
+    与收缩回深色的揭示圆不连贯，驻留 300ms 后才突然跳成深色真实按钮；
+  - 整体动画不如上一版丝滑：点击后有长同步阻塞（旧图/新图两次整窗捕获 + `UpdateLayout`），
+    开头约 176ms 帧间隔抖动并出现 40ms 级尖刺，收尾驻留期（300ms）与主窗恢复呈递争抢也出现尖刺。
+- **根因**：
+  1. 揭示期间按钮叠层始终是同一个「旧快照采样底色 + 旧前景色」的不透明 22 DIP 圆盘 stage，
+     不随揭示半径收缩/裁切；收缩末段半径（收到 `ConvergeEndRadius=0.5`）已小于按钮圆盘时，
+     圆盘仍整块盖在新主题之上，形成浅色圆盘；
+  2. `BeginFinish`/收尾驻留每帧用收缩终态半径 `EvaluateRadius(1.0)` 对按钮区 `RecomputeRect`
+     后再叠同一个旧 stage，底色被重新算回旧图并持续重涂，直到覆盖窗销毁才跳变；
+  3. 收尾无条件驻留 300ms 且每帧无条件重渲按钮 + `UpdateLayeredWindowIndirect` 局部提交，
+     此时按钮 0.64s 形变早已走完，纯属与主窗恢复呈递争抢 UI 线程；
+  4. 收缩前段外圆半径大于窗口最远角时，环带完全在窗口外，仍每帧整窗重写 + 整窗提交；扩散末段同理。
+- **改动文件**：
+  - `Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`：按钮 stage 不再按方向只建一套，
+    `StartReveal` 同时构建「旧主题 stage（旧快照采底色 + 旧前景色）」与「新主题 stage
+    （新快照采底色 + 换肤后新前景色）」；`ButtonStageInfo` 结构不变；文档注释同步双 stage 口径；
+    换肤后拍新快照前保留 `source.UpdateLayout()`；`SampleButtonFill` 由 8 次单像素
+    `CopyPixels` 改为一次按钮外接方框 `CopyPixels` 再取样。
+  - `Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.Bitmap.cs`：
+    - `RevealSynthesis` 新增 `OverlayButtonStages`：按当前揭示遮罩静态 LUT 的旧图权重（`_maskLut`）
+      逐像素混合旧/新按钮 stage 再 source-over 叠到按钮矩形——揭示半径大于按钮时整块显示旧按钮，
+      半径收进按钮区时圆内保留旧按钮、圆外已是新按钮，随揭示圆一起收束到新按钮；扩散方向按钮区
+      权重全在新图侧，与旧行为一致；
+    - 新增 `CopyNewRect`（收尾按钮区底色直接恢复为新图）；
+    - `UpdateRingCore` 增加环带完全在窗口外时早退（仍刷新帧权重 LUT，返回空脏区），
+      去掉收缩前段/扩散末段的整窗无效重写；
+    - 降级 `WpfRevealSession` 改为挂新旧两层 stage（新在下、旧在上），收缩方向按半径线性淡出旧 stage，
+      扩散方向隐藏旧 stage，与原生路径同口径（降级路径用整层淡出近似逐像素混合）。
+  - `Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.Native.cs`：
+    - 持有新旧两套 stage 与各自离屏 RTB/像素缓冲，`RenderButtonOverlay` 双 stage 渲染 + 权重混合；
+    - 新增 `RenderButtonNewOnly`：`BeginFinish` 与收尾驻留强制新主题 stage（新图底色 + 新前景色），
+      彻底消除收尾旧浅色圆盘；
+    - 收尾驻留 `FinishTailMs` 300ms → 120ms，且仅在真实按钮形变 DP 真的变化时才重渲按钮并局部提交，
+      形变已结束时驻留期零工作；
+    - `Dispose` 清理双 stage 缓冲。
+
+#### 已验证
+
+- 构建：`dotnet build src\RFIDPostPro.App\RFIDPostPro.App.csproj --nologo -v q` 0 error（仅既有 nullable 警告）；
+  `kx_ui_index.py --check` 类 67｜样式键 172｜别名覆盖 67/67 PASS；`kx_ui_audit.py src --strict` PASS（0 命中）。
+- 实机耗时（`00_ExeBuild\RFIDPostPro.exe`，1800×1030 物理快照 @125% DPI，临时打点测量后已删除）：
+  - 浅→深 SYNC 总阻塞约 `136ms`（old≈44.6 / apply≈7.0 / UpdateLayout≈23 / new≈39.3 / start≈26.8）；
+    深→浅 `97ms`（old≈38.2 / apply≈8.8 / UpdateLayout 内含 / new≈37.9 / start≈12.6）。
+    `UpdateLayout()` 的 18~44ms 是必要代价：曾试删掉它，结果 `DynamicResource` 延迟求值导致
+    换肤后新快照仍拍到旧主题（实测 old/new 中心像素同为旧主题 `#12203A`），整段揭示播放旧图、
+    结束时才瞬间变色，用户观感就是“深色和浅色页面切换的颜色刷新动效没有了”；恢复后新快照为
+    新主题像素，真机抓帧可见完整过渡（过渡帧在点击后约 0.25s 出现、约 0.45s 完成）。
+  - 动画期每帧合成 work：环带中位 0.8ms / p90 2.0ms、按钮 stage 中位 0.4ms / p90 0.5ms、`Present` 中位 0.8ms / p90 1.2ms；
+    帧间隔中位 16.0ms（两轮合并；第二段切换首帧 60.8ms 为覆盖窗创建冷启动）。
+  - 收尾驻留 `FinishTailMs=120ms` 实测约 126~133ms；按钮形变走完后驻留期 work 恒 0.0（中位 0.0ms），
+    不再无意义重渲/局部提交（旧版 300ms 驻留每帧 work 0.3~0.5ms）。
+- 实机逐帧抓帧（浅→深，32×32 按钮区 16ms 间隔抓 60 帧）：`b000~b044` 浅色阶段按钮底色正常，
+  `b045` 起按钮区统一变为新深色 `(10,10,19)` 并随后渐变至悬停深色 `(32,28,51)`，收尾无旧浅色圆盘残留。
+- `tools\UiShot` 全页离屏渲染正常（`Docs/images/desktop/*.png` 已重生成）。
+
 ## V2.11.17（2026-12-30）KxThemeSwitchButton：图标位默认恢复 14px，宿主按需设 IconSize（司南显式 20px）
 
 ### 改动（WPF 线 `2.11.16 → 2.11.17`）

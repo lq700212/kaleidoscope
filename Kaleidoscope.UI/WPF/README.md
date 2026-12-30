@@ -190,7 +190,7 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 派生：`KxThemeSwitchButton`（太阳↔月亮连续形变，全程线描无填充：光芒外扩缩短 + 太阳圆放大成满月并行 0.46s（圆到满月时光芒刚好在 r13 缩尽消失）→ 满月变月牙 0.18s，共 0.64s；反向为月牙→满月→圆缩小 + 光芒向内聚拢恢复；**V2.11.17 起图标位默认 14px**——覆盖 `IconSize` 默认值，`KxIconButton` 其它按钮仍默认 20；需要与同组手机 / 刷新图标（20px）视觉等大的宿主在实例上显式设 `IconSize="20"`，司南顶栏即此做法）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
-**`KxThemeRevealTransition`（V2.11.9；V2.11.16 原生分层覆盖窗 + 双快照位图合成重写，RFIDPostPro 反哺）**
+**`KxThemeRevealTransition`（V2.11.9；V2.11.16 原生分层覆盖窗 + 双快照位图合成重写；V2.11.18 双按钮 stage 权重混合 + 收尾新主题终态，RFIDPostPro 反哺）**
 - 主题切换的双向圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?, converge = false)`
   自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照 → 调宿主的
   `applyTheme` 换资源字典 → 拍新主题快照 → 以顶栏 `KxThemeSwitchButton` 为圆心做圆形揭示；
@@ -203,19 +203,28 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
   - **主路径 = 原生分层覆盖窗**：独立 owned 窗口（`WS_EX_LAYERED|TRANSPARENT|TOOLWINDOW|NOACTIVATE`，
     点击穿透不抢焦点）+ `CreateDIBSection` 32bpp 内存 + 首帧整窗 / 后续 `UpdateLayeredWindowIndirect`
     脏区提交；动画期间隐藏主窗口内容根 `_host` 停掉 WPF 软件呈递（按钮形变 DP 仍由 WPF 动画时钟
-    推进），覆盖窗每帧离屏渲染 26×26 DIP 局部 stage（底板 + 独立 `SunMoonGlyph` 镜像同步三形态 DP）
-    按预乘 alpha 叠到 DIB；实测动画阶段帧间隔中位数 6.9~8.5ms；
-  - **收尾防空白帧**：`t ≥ 1` 先把覆盖窗整窗换成新主题终态并恢复 `_host` 可见，再驻留
-    `FinishTailMs=300ms`（至少 2 帧 `Rendering`）继续刷新按钮镜像同步 0.64s 形变尾段，等主窗口完成
+    推进），覆盖窗每帧离屏渲染 26×26 DIP 局部 stage（V2.11.18 起新旧两套 stage：底板 + 独立
+    `SunMoonGlyph` 镜像同步三形态 DP，按遮罩旧图权重混合）按预乘 alpha 叠到 DIB；V2.11.18 起
+    环带完全在窗口外时 `UpdateRingCore` 早退（收缩前段/扩散末段不再整窗无效重写）；
+  - **收尾防空白帧（V2.11.18）**：`t ≥ 1` 先把覆盖窗整窗换成新主题终态（按钮区直接新 stage，
+    不再按收缩终态半径重涂旧浅色 stage）并恢复 `_host` 可见，再驻留 `FinishTailMs=120ms`（至少 2 帧
+    `Rendering`；仅真实按钮形变 DP 还在变化时重渲镜像并局部提交，形变走完后零工作），等主窗口完成
     呈递才销毁覆盖窗；
+  - **同步耗时（V2.11.18）**：换肤后拍新快照前必须保留 `UpdateLayout()` 同步刷新 `DynamicResource`
+    （实测 18~44ms；删掉会导致新快照仍为旧主题、过渡期间只播旧图，用户反馈“切换动效没有了”），
+    `SampleButtonFill` 单次矩形 `CopyPixels` 采样；实测 1800×1030 @125% 下 SYNC 总阻塞约 136ms
+    （浅→深）/ 97ms（深→浅），主要剩两次整窗快照捕获与必要的资源刷新；
   - **降级路径 `WpfRevealSession`**（原生覆盖窗创建/提交失败时）：隐藏宿主子元素 + `WriteableBitmap`
-    整窗覆盖层，仍是位图合成（比旧径向渐变快约 6 倍），受 WPF 呈递地板限制约 27~29ms/帧。
+    整窗覆盖层，仍是位图合成（比旧径向渐变快约 6 倍），受 WPF 呈递地板限制约 27~29ms/帧；
+    V2.11.18 起按钮镜像同口径为新旧两层 stage（新在下、旧在上按半径线性淡出）。
 - 方向（`converge` 参数）：`false`（默认）= 正向扩散（深→浅 / 太阳→月亮），旧图被从按钮圆心向外推开的
   透明孔擦除；`true` = 反向收缩（浅→深 / 月亮→太阳），旧图完整覆盖整窗（不挖按钮孔），外圆半径从
   全屏收到按钮圆心（`ConvergeEndRadius=0.5`）后移除覆盖层、新主题从窗口四周先露出。
-  **V2.11.12 起**收缩方向叠按钮实时投影（旧底色底板 + 独立 `SunMoonGlyph` 镜像，旧主题前景色，
-  形态 DP 同源同步真实图标），**V2.11.16 起**该投影由位图合成器/原生覆盖窗统一渲染（扩散方向用新主题
-  配色镜像）；**V2.11.14 起**按钮总形变 0.64s（光芒/圆主段 0.46s + 月相段 0.18s），揭示 560ms 先结束、
+  **V2.11.12 起**收缩方向叠按钮实时投影（独立 `SunMoonGlyph` 镜像，形态 DP 同源同步真实图标），
+  **V2.11.16 起**该投影由位图合成器/原生覆盖窗统一渲染；**V2.11.18 起**改新旧两套 stage
+  （旧：旧快照底色 + 旧前景色；新：新快照底色 + 新前景色）按揭示遮罩权重逐像素混合——揭示圆大于
+  按钮时显示旧按钮、收进按钮区后自然切到新按钮，收尾驻留只用新 stage，消除浅→深收尾旧浅色圆盘；
+  **V2.11.14 起**按钮总形变 0.64s（光芒/圆主段 0.46s + 月相段 0.18s），揭示 560ms 先结束、
   按钮在揭示后继续完成剩余光芒/月相形变（收尾驻留期间镜像继续同步）。
 - 动效口径（节奏不变）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
   `SolidEdgeStart`；找不到按钮/`TryPlay` 退回 `DefaultStartRadius=16`），按钮自身太阳/月亮形变与涟漪

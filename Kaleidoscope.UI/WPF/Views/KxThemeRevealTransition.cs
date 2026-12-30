@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9；V2.11.12 收缩方向实时投影按钮；V2.11.14 按钮形变改光芒外扩；V2.11.16 整窗重写为双快照位图合成 + 原生分层覆盖窗】。
+    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9；V2.11.12 收缩方向实时投影按钮；V2.11.14 按钮形变改光芒外扩；V2.11.16 整窗重写为双快照位图合成 + 原生分层覆盖窗；V2.11.18 双按钮 stage 权重混合 + 收尾新主题终态 + 保留换肤后 UpdateLayout 刷新新快照】。
     ///
     /// 【干什么】
     ///   点击顶栏主题开关时拍下「旧主题快照」→ 调宿主 <c>applyTheme</c> 换资源字典并拍下
@@ -35,14 +35,14 @@ namespace Kaleidoscope.UI.Views
     ///        覆盖窗 `UpdateLayeredWindowIndirect` 首帧整窗、后续脏区提交（DWM 直接合成分层表面）；
     ///        动画期间把主窗口内容根 `_host` 设为 `Visibility.Hidden` 停掉主窗背后 WPF 软件呈递，
     ///        真实按钮的太阳/月亮形变仍由 WPF 动画时钟推进 DP，覆盖窗每帧离屏渲染 26×26 DIP
-    ///        局部 stage（底板 + 独立 `SunMoonGlyph` 镜像同步三形态 DP）叠进 DIB；实测动画阶段
-    ///        帧间隔中位数 6.9~8.5ms、每帧合成+提交 ~2~3ms；
-    ///     ③ t ≥ 1 收尾：覆盖窗先整窗换成新主题终态并恢复 `_host` 可见，再驻留 `FinishTailMs`
-    ///        （300ms 且至少 2 帧 Rendering，期间镜像继续同步按钮 0.64s 形变尾段）等主窗口完成
-    ///        呈递才销毁覆盖窗，避免结尾露出空白一帧；
+    ///        局部 stage（新旧两套底板 + 独立 `SunMoonGlyph` 镜像同步三形态 DP，按遮罩权重混合）
+    ///        叠进 DIB；实测动画阶段帧间隔中位数 6.9~8.5ms、每帧合成+提交 ~1~3ms；
+    ///     ③ t ≥ 1 收尾：覆盖窗先整窗换成新主题终态（按钮区直接新 stage）并恢复 `_host` 可见，
+    ///        再驻留 `FinishTailMs`（120ms 且至少 2 帧 Rendering；仅在按钮形变 DP 还在变化时刷新
+    ///        镜像并局部提交，形变走完即零工作）等主窗口完成呈递才销毁覆盖窗，避免结尾露出空白一帧；
     ///     ④ 原生覆盖窗创建/提交失败才降级 `WpfRevealSession`（隐藏宿主子元素 + `WriteableBitmap`
     ///        整窗覆盖层，仍是位图合成，受 WPF 呈递地板约 27~29ms/帧）。
-    ///   代价：换肤瞬间同步拍新旧两张快照（本机 2560×1400 各约 60ms，比旧实现多拍一次新图），
+    ///   代价：换肤瞬间同步拍新旧两张快照（本机 1800×1030 @125% 各约 38~45ms，比旧实现多拍一次新图），
     ///   换来动画期不再重绘整棵视觉树。
     ///
     /// 【两个方向（`converge` 参数）】
@@ -51,9 +51,10 @@ namespace Kaleidoscope.UI.Views
     ///     露出新主题；按钮镜像用新主题配色（底板底色采自新图、图标前景取换肤后的新主题色）。
     ///   · <b>收缩（converge = true；浅→深 / 月亮→太阳）</b>：旧图完整覆盖整窗（不挖按钮孔，避免
     ///     中心提前露出新主题背景），外圆半径从全屏收到按钮圆心后移除覆盖层，新主题从窗口四周先
-    ///     露出来、逐步向按钮圆心合拢；旧图上方叠「旧按钮区底色圆片 + 旧前景色 SunMoonGlyph 镜像」
-    ///     （底板底色采自旧图、图标前景取换肤前的旧主题色），按钮形变全程可见，收完移除覆盖层露出
-    ///     真实新主题按钮（位置与终态一致）。
+    ///     露出来、逐步向按钮圆心合拢；按钮区同时叠新旧两套镜像 stage（旧：旧快照底色 + 换肤前
+    ///     前景色；新：新快照底色 + 换肤后前景色），按当前揭示遮罩的旧图权重逐像素混合——揭示圆
+    ///     大于按钮时显示旧按钮，圆收进按钮区后自然切到新按钮，收尾驻留只用新 stage，不再残留旧
+    ///     浅色圆盘（V2.11.18）。
     ///   · 方向由宿主按实际切换方向传入（切到深色传 `converge: true`）；两个方向共用同一套总时长 /
     ///     柔边 / 光晕与节奏参数，互为倒放。
     ///
@@ -301,7 +302,7 @@ namespace Kaleidoscope.UI.Views
         /// 揭示过渡核心实现（公开 <see cref="TryPlay"/> 与 <see cref="TryPlayForApplication"/> 共用）。
         /// <para>
         /// 流程：打断上一轮 → 拍旧主题快照（失败返回 false，此时尚未换肤）→ 调 <paramref name="applyTheme"/>（抛异常原样抛出）
-        /// → 拍新主题快照 → 启动位图合成会话（<see cref="StartBitmapReveal"/>）。换肤后的准备工作失败只降级为
+        /// → 拍新主题快照 → 启动位图合成会话（<see cref="StartReveal"/>）。换肤后的准备工作失败只降级为
         /// "直接显示新主题、不播动画"并返回 true，绝不回滚主题。
         /// </para>
         /// </summary>
@@ -319,7 +320,8 @@ namespace Kaleidoscope.UI.Views
         /// 两个方向都用它做实时镜像，让按钮连续形变在旧图/新图上可见。
         /// </param>
         /// <param name="oldForeground">
-        /// 换肤前按钮的前景色（旧主题配色）：收缩方向的图标镜像用它着色，避免形变图标提前变新主题色。
+        /// 换肤前按钮的前景色（旧主题配色）：构建旧主题按钮 stage 的图标镜像用它着色，
+        /// 与换肤后的新主题 stage 按揭示遮罩权重混合，避免形变图标提前变新主题色。
         /// </param>
         private static bool TryPlayCore(
             FrameworkElement? captureSource,
@@ -379,9 +381,12 @@ namespace Kaleidoscope.UI.Views
             // 换肤已成功。下面准备位图揭示会话；出任何问题只降级为直接显示新主题、不播动画，不能回滚主题。
             try
             {
-                // 资源字典替换后 DynamicResource 属性值已同步更新；UpdateLayout 确保布局/渲染数据在位图捕获前刷新，
-                // 否则新图可能拍到过渡前的旧配色。
-                try { source.UpdateLayout(); } catch { }
+                // 换肤只替换资源字典里的画刷，但 DynamicResource 对已挂到视觉树的元素是延迟求值：
+                // 不跑一遍布局/资源更新，RenderTargetBitmap.Render 拍到的仍是旧主题画面
+                // （实测去 UpdateLayout 后 old/new 快照中心像素相同，整段揭示播放旧图，
+                //  结束时才瞬间变色，用户观感就是“切换动效没有了”）。必须在这里同步刷新，
+                // 实测同步阻塞约 18~44ms，是保证新快照正确的必要代价。
+                source.UpdateLayout();
                 RenderTargetBitmap newSnapshot = Capture(source, host);
                 StartReveal(
                     host, window, oldSnapshot, newSnapshot, origin, start, leadInEnd, endRadius,
@@ -412,8 +417,9 @@ namespace Kaleidoscope.UI.Views
         ///   这里在按钮位置叠一层 Canvas：先用采样到的按钮区底色圆片盖住快照里的静态图标，
         ///   再叠一个独立 <see cref="SunMoonGlyph"/> 镜像——形态属性（Phase / Radius / RayProgress）
         ///   单向绑定真实按钮图标的 DP，真实按钮的连续形变逐帧反映到镜像上。
-        ///   收缩方向传旧快照 + 旧前景色（旧背景上完成月亮→太阳）；扩散方向传新快照 + 新前景色
-        ///   （新背景上完成太阳→月亮）。
+        ///   V2.11.18 起每次揭示同时构建「旧主题 stage（旧快照底色 + 旧前景色）」与「新主题 stage
+        ///   （新快照底色 + 换肤后新前景色）」，按当前揭示遮罩权重在两者之间混合；收尾驻留只用新
+        ///   stage，不再出现旧实现收尾固定不动的旧浅色圆盘。
         ///
         /// 【为什么不用 VisualBrush 镜像整个按钮（V2.11.12 首版踩坑）】
         ///   ① 换肤后按钮 chrome（圆壳边框 / 悬停底 / 前景色）立即变成新主题配色，
@@ -581,20 +587,36 @@ namespace Kaleidoscope.UI.Views
                 double scaleX = host.ActualWidth > 0 ? pixelWidth / host.ActualWidth : 1.0;
                 double scaleY = host.ActualHeight > 0 ? pixelHeight / host.ActualHeight : 1.0;
                 double ring = buttonRadius * 0.76;
-                byte[] pixel = new byte[4];
-                int r = 0, g = 0, b = 0, n = 0;
+                // 一次把按钮外接方框拷进缓冲再取 8 个采样点（原先 8 次单像素 CopyPixels 跨层调用
+                // 每次都有封送/锁定开销，两次 stage 共 16 次，实测能吃掉好几毫秒同步时间）。
+                double reach = (buttonRadius + 1.0) * Math.Max(scaleX, scaleY);
+                int x0 = (int)Math.Floor(centerX * scaleX - reach);
+                int y0 = (int)Math.Floor(centerY * scaleY - reach);
+                int x1 = (int)Math.Ceiling(centerX * scaleX + reach);
+                int y1 = (int)Math.Ceiling(centerY * scaleY + reach);
+                if (x0 < 0) x0 = 0;
+                if (y0 < 0) y0 = 0;
+                if (x1 > pixelWidth) x1 = pixelWidth;
+                if (y1 > pixelHeight) y1 = pixelHeight;
+                if (x1 <= x0 || y1 <= y0) return Colors.Transparent;
+                int boxW = x1 - x0;
+                int boxH = y1 - y0;
+                int boxStride = boxW * 4;
+                byte[] box = new byte[boxStride * boxH];
+                snapshot.CopyPixels(new Int32Rect(x0, y0, boxW, boxH), box, boxStride, 0);
 
+                int r = 0, g = 0, b = 0, n = 0;
                 for (int i = 0; i < 8; i++)
                 {
                     double angle = (i * Math.PI / 4.0) + Math.PI / 8.0;
                     int px = (int)Math.Round((centerX + Math.Cos(angle) * ring) * scaleX);
                     int py = (int)Math.Round((centerY + Math.Sin(angle) * ring) * scaleY);
-                    if (px < 0 || py < 0 || px >= pixelWidth || py >= pixelHeight) continue;
-                    snapshot.CopyPixels(new Int32Rect(px, py, 1, 1), pixel, 4, 0);
-                    if (pixel[3] != 255) continue;
-                    b += pixel[0];
-                    g += pixel[1];
-                    r += pixel[2];
+                    if (px < x0 || py < y0 || px >= x1 || py >= y1) continue;
+                    int off = (py - y0) * boxStride + (px - x0) * 4;
+                    if (box[off + 3] != 255) continue;
+                    b += box[off];
+                    g += box[off + 1];
+                    r += box[off + 2];
                     n++;
                 }
 

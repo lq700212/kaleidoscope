@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeRevealTransition 的位图合成实现（V2.11.16 性能根因重写，见主文件类头注释）。
+    /// KxThemeRevealTransition 的位图合成实现（V2.11.16 性能根因重写，V2.11.18 双按钮 stage 权重混合，见主文件类头注释）。
     ///
     /// 【文件职责】
     ///   · <see cref="RevealSynthesis"/>：与渲染介质无关的像素合成核心（快照字节、几何、LUT、
@@ -81,13 +81,16 @@ namespace Kaleidoscope.UI.Views
                 origin, scaleX, scaleY,
                 start, leadInEnd, endRadius, converge, accent);
 
-            // 按钮实时投影层：收缩方向 = 旧快照底色 + 旧前景色；扩散方向 = 新快照底色 + 新前景色。
-            RenderTargetBitmap? sampleSnapshot = null;
-            Brush? glyphBrush = null;
+            // 按钮实时投影层（V2.11.18 双 stage）：同时准备「旧主题 stage（旧快照底色 + 旧前景色）」
+            // 与「新主题 stage（新快照底色 + 换肤后新前景色）」。揭示期间按遮罩 LUT 权重在两者之间
+            // 混合（收缩方向随揭示圆收进按钮区自然切到新按钮），收尾驻留只用新主题 stage，
+            // 彻底去掉旧实现收尾时固定不动的旧浅色圆盘。
+            double buttonRadiusDip = 1.0;
             if (button != null)
             {
-                sampleSnapshot = converge ? oldSnapshot : newSnapshot;
-                glyphBrush = converge ? oldForeground : button.Foreground;
+                double bw = button.ActualWidth;
+                double bh = button.ActualHeight;
+                if (bw > 0 && bh > 0) buttonRadiusDip = Math.Max(1.0, Math.Min(bw, bh) * 0.5);
             }
 
             // ① 首选：原生分层覆盖窗（独立 HWND + UpdateLayeredWindowIndirect 局部脏区提交）。
@@ -97,12 +100,14 @@ namespace Kaleidoscope.UI.Views
                 NativeRevealSession? native = null;
                 try
                 {
-                    ButtonStageInfo? localStage = null;
-                    if (button != null && sampleSnapshot != null)
+                    ButtonStageInfo? oldLocalStage = null;
+                    ButtonStageInfo? newLocalStage = null;
+                    if (button != null)
                     {
-                        localStage = BuildButtonStage(button, origin, host, sampleSnapshot, glyphBrush, true);
+                        oldLocalStage = BuildButtonStage(button, origin, host, oldSnapshot, oldForeground, true);
+                        newLocalStage = BuildButtonStage(button, origin, host, newSnapshot, button.Foreground, true);
                     }
-                    native = new NativeRevealSession(window, host, synthesis, localStage);
+                    native = new NativeRevealSession(window, host, synthesis, oldLocalStage, newLocalStage);
                     native.Start();
                     _active = native;
                     return;
@@ -115,12 +120,16 @@ namespace Kaleidoscope.UI.Views
             }
 
             // ② 降级：WPF 位图覆盖层（挂在 host 上，每帧 WriteableBitmap + Image 呈递）。
-            ButtonStageInfo? wpfStage = null;
-            if (button != null && sampleSnapshot != null)
+            ButtonStageInfo? oldWpfStage = null;
+            ButtonStageInfo? newWpfStage = null;
+            if (button != null)
             {
-                wpfStage = BuildButtonStage(button, origin, host, sampleSnapshot, glyphBrush, false);
+                oldWpfStage = BuildButtonStage(button, origin, host, oldSnapshot, oldForeground, false);
+                newWpfStage = BuildButtonStage(button, origin, host, newSnapshot, button.Foreground, false);
             }
-            WpfRevealSession session = new WpfRevealSession(host, synthesis, oldSnapshot.DpiX, oldSnapshot.DpiY, wpfStage);
+            WpfRevealSession session = new WpfRevealSession(
+                host, synthesis, oldSnapshot.DpiX, oldSnapshot.DpiY,
+                oldWpfStage, newWpfStage, buttonRadiusDip);
             session.Start();
             _active = session;
         }
@@ -204,6 +213,8 @@ namespace Kaleidoscope.UI.Views
             private readonly byte _accB;
             private readonly byte _accG;
             private readonly byte _accR;
+            /// <summary>窗口内距揭示圆心最远点的距离（DIP，含 2px 余量），用于环带早退判定。</summary>
+            private readonly double _maxCornerDist;
 
             // 静态曲线 LUT（构造时按方向生成一次）：mask 的旧图权重、柔光基础 alpha。
             private readonly byte[] _maskLut = new byte[LutSize];
@@ -244,6 +255,13 @@ namespace Kaleidoscope.UI.Views
                 _accB = accent.B;
                 _accG = accent.G;
                 _accR = accent.R;
+                double originXDip = origin.X;
+                double originYDip = origin.Y;
+                double widthDip = width / ScaleX;
+                double heightDip = height / ScaleY;
+                double maxDx = Math.Max(originXDip, Math.Max(0.0, widthDip - originXDip));
+                double maxDy = Math.Max(originYDip, Math.Max(0.0, heightDip - originYDip));
+                _maxCornerDist = Math.Sqrt(maxDx * maxDx + maxDy * maxDy) + 2.0;
                 BuildStaticLuts();
             }
 
@@ -398,6 +416,10 @@ namespace Kaleidoscope.UI.Views
                 double outer = maxR;
                 double inner2 = inner * inner;
                 double outer2 = outer * outer;
+
+                // 早退（V2.11.18）：内圈（0.78 × 半径）已覆盖整窗时环带与窗口无交，没有像素需要重写；
+                // 本帧权重 LUT 已刷新（按钮矩形 RecomputeRect 等仍可能复用），返回空脏区即可。
+                if (inner >= _maxCornerDist) return new Int32Rect(0, 0, 0, 0);
 
                 float invSx = (float)(1.0 / ScaleX);
                 float r2Scale = (float)((LutSize - 1) / (r * r));
@@ -573,6 +595,117 @@ namespace Kaleidoscope.UI.Views
             }
 
             /// <summary>
+            /// 把新主题快照的矩形区域 [x0,x1)×[y0,y1) 拷回目标缓冲（V2.11.18 收尾驻留期按钮区
+            /// 重涂前先恢复新图底色，避免上一帧镜像残影）。
+            /// </summary>
+            public unsafe void CopyNewRect(byte* dst, int dstStride, int x0, int y0, int x1, int y1)
+            {
+                if (x0 < 0) x0 = 0;
+                if (y0 < 0) y0 = 0;
+                if (x1 > Width) x1 = Width;
+                if (y1 > Height) y1 = Height;
+                if (x0 >= x1 || y0 >= y1) return;
+                int length = (x1 - x0) * 4;
+                fixed (byte* src = _newPixels)
+                {
+                    for (int y = y0; y < y1; y++)
+                    {
+                        Buffer.MemoryCopy(src + y * Stride + x0 * 4, dst + y * dstStride + x0 * 4, length, length);
+                    }
+                }
+            }
+
+            /// <summary>
+            /// 在按钮矩形上叠「旧/新两套按钮 stage」的混合层（V2.11.18 修浅→深收尾浅色圆盘）：
+            /// 按当前揭示半径查静态遮罩 LUT 得到旧图权重 wo，逐像素在 oldStage 与 newStage 之间线性混合，
+            /// 再按预乘 alpha source-over 叠到目标位图（调用前本帧 RecomputeRect 已把按钮区底色重算好）。
+            ///   · 收缩方向：半径大于按钮区时 wo=255 → 整块旧按钮；半径收进按钮区时圆内保留旧按钮、
+            ///     圆外切到新按钮，随揭示圆一起收束到新主题按钮终态（不再出现固定 22 DIP 浅色圆盘）；
+            ///   · 扩散方向：按钮区位于揭示圆内 (wo=0) → 整块新按钮，与旧行为一致。
+            /// </summary>
+            public unsafe void OverlayButtonStages(
+                byte* dst, int dstStride,
+                byte* oldStage, byte* newStage, int stageStride,
+                int stageW, int stageH, int stageX, int stageY,
+                double radius)
+            {
+                int sx0 = 0, sy0 = 0;
+                int sx1 = stageW, sy1 = stageH;
+                if (stageX < 0) sx0 = -stageX;
+                if (stageY < 0) sy0 = -stageY;
+                if (stageX + sx1 > Width) sx1 = Width - stageX;
+                if (stageY + sy1 > Height) sy1 = Height - stageY;
+                if (sx1 <= sx0 || sy1 <= sy0) return;
+
+                double r = Math.Max(0.0001, radius);
+                float invSx = (float)(1.0 / ScaleX);
+                float invSy = (float)(1.0 / ScaleY);
+                float r2Scale = (float)((LutSize - 1) / (r * r));
+
+                fixed (byte* pMask = _maskLut)
+                {
+                    for (int row = sy0; row < sy1; row++)
+                    {
+                        int dyPix = stageY + row;
+                        double dyDip = ((dyPix + 0.5) - OriginY) * invSy;
+                        double dy2 = dyDip * dyDip;
+                        byte* so = oldStage + row * stageStride + sx0 * 4;
+                        byte* sn = newStage + row * stageStride + sx0 * 4;
+                        byte* dp = dst + dyPix * dstStride + (stageX + sx0) * 4;
+                        for (int col = sx0; col < sx1; col++)
+                        {
+                            int dxPix = stageX + col;
+                            double dxDip = ((dxPix + 0.5) - OriginX) * invSx;
+                            int idx = (int)((dxDip * dxDip + dy2) * r2Scale);
+                            if (idx < 0) idx = 0;
+                            else if (idx >= LutSize) idx = LutSize - 1;
+                            int wo = pMask[idx]; // 旧图权重 0..255
+
+                            int sb, sg, sr, sa;
+                            if (wo == 255)
+                            {
+                                sb = so[0]; sg = so[1]; sr = so[2]; sa = so[3];
+                            }
+                            else if (wo == 0)
+                            {
+                                sb = sn[0]; sg = sn[1]; sr = sn[2]; sa = sn[3];
+                            }
+                            else
+                            {
+                                int wn = 255 - wo;
+                                int v0 = so[0] * wo + sn[0] * wn + 127;
+                                int v1 = so[1] * wo + sn[1] * wn + 127;
+                                int v2 = so[2] * wo + sn[2] * wn + 127;
+                                int v3 = so[3] * wo + sn[3] * wn + 127;
+                                sb = (v0 + 1 + (v0 >> 8)) >> 8;
+                                sg = (v1 + 1 + (v1 >> 8)) >> 8;
+                                sr = (v2 + 1 + (v2 >> 8)) >> 8;
+                                sa = (v3 + 1 + (v3 >> 8)) >> 8;
+                            }
+
+                            if (sa == 255)
+                            {
+                                dp[0] = (byte)sb; dp[1] = (byte)sg; dp[2] = (byte)sr; dp[3] = 255;
+                            }
+                            else if (sa != 0)
+                            {
+                                int inv = 255 - sa;
+                                int v0 = dp[0] * inv + 127;
+                                int v1 = dp[1] * inv + 127;
+                                int v2 = dp[2] * inv + 127;
+                                int v3 = dp[3] * inv + 127;
+                                dp[0] = (byte)(sb + ((v0 + 1 + (v0 >> 8)) >> 8));
+                                dp[1] = (byte)(sg + ((v1 + 1 + (v1 >> 8)) >> 8));
+                                dp[2] = (byte)(sr + ((v2 + 1 + (v2 >> 8)) >> 8));
+                                dp[3] = (byte)(sa + ((v3 + 1 + (v3 >> 8)) >> 8));
+                            }
+                            so += 4; sn += 4; dp += 4;
+                        }
+                    }
+                }
+            }
+
+            /// <summary>
             /// 写一行内连续的一段像素（同一行、同一个环带）：r² 查 1024 档权重 LUT，
             /// 4 通道做 (旧×wOld + 新×wNew + 主色×wAcc + 127)/255 的整数混合（预乘 BGRA）。
             /// 纯旧图 / 纯新图权重特判直接 4 字节拷贝（环带内大部分像素落在纯色段）。
@@ -658,6 +791,8 @@ namespace Kaleidoscope.UI.Views
         /// 流程与 V2.11.16 初版一致：隐藏宿主原界面 → 挂一张 WriteableBitmap 覆盖层 + 按钮镜像层 →
         /// 每帧只更新环带并 AddDirtyRect。软件渲染下 WPF 仍会整窗呈递（实测约 28ms/帧），
         /// 但相对旧版径向渐变（175~220ms/帧）已流畅得多，作为原生路径失败时的兜底。
+        /// V2.11.18 起按钮镜像与原生路径一致改为「新/旧两层 stage」：新层（新快照底色 + 新前景色）
+        /// 常驻下方，旧层（旧快照底色 + 旧前景色）叠在上方由收缩半径线性淡出，避免收尾残留旧浅色圆盘。
         /// </summary>
         private sealed class WpfRevealSession : IRevealSession
         {
@@ -665,7 +800,9 @@ namespace Kaleidoscope.UI.Views
             private readonly RevealSynthesis _syn;
             private readonly WriteableBitmap _bitmap;
             private readonly Image _overlay;
-            private readonly Canvas? _buttonStage;
+            private readonly Canvas? _oldButtonStage;
+            private readonly Canvas? _newButtonStage;
+            private readonly double _buttonRadiusDip;
             private readonly int _dstStride;
             private readonly List<UIElement> _hiddenElements = new List<UIElement>();
             private readonly List<Visibility> _hiddenStates = new List<Visibility>();
@@ -680,11 +817,15 @@ namespace Kaleidoscope.UI.Views
                 RevealSynthesis syn,
                 double dpiX,
                 double dpiY,
-                ButtonStageInfo? stage)
+                ButtonStageInfo? oldStageInfo,
+                ButtonStageInfo? newStageInfo,
+                double buttonRadiusDip)
             {
                 _host = host;
                 _syn = syn;
-                _buttonStage = stage?.Stage;
+                _oldButtonStage = oldStageInfo?.Stage;
+                _newButtonStage = newStageInfo?.Stage;
+                _buttonRadiusDip = Math.Max(1.0, buttonRadiusDip);
 
                 _bitmap = new WriteableBitmap(syn.Width, syn.Height, dpiX, dpiY, PixelFormats.Pbgra32, null);
                 _dstStride = _bitmap.BackBufferStride;
@@ -724,6 +865,8 @@ namespace Kaleidoscope.UI.Views
                 {
                     _bitmap.Unlock();
                 }
+
+                ApplyButtonStageOpacity(radius0);
             }
 
             public void Start()
@@ -738,10 +881,34 @@ namespace Kaleidoscope.UI.Views
                 }
 
                 SpanAcross(_host, _overlay, OverlayZIndex);
-                if (_buttonStage != null) SpanAcross(_host, _buttonStage, OverlayZIndex + 2);
+                if (_newButtonStage != null) SpanAcross(_host, _newButtonStage, OverlayZIndex + 2);
+                if (_oldButtonStage != null && !ReferenceEquals(_oldButtonStage, _newButtonStage))
+                    SpanAcross(_host, _oldButtonStage, OverlayZIndex + 3);
+                ApplyButtonStageOpacity(_lastRadius);
 
                 _clock.Start();
                 CompositionTarget.Rendering += OnRendering;
+            }
+
+            /// <summary>
+            /// 降级路径的按钮层透明度近似（原生路径按遮罩 LUT 逐像素混合，这里用整层淡出近似）：
+            /// 收缩方向旧层随揭示半径收进按钮区线性淡出，新层在下方；扩散方向旧层始终隐藏。
+            /// </summary>
+            private void ApplyButtonStageOpacity(double radius)
+            {
+                if (_oldButtonStage == null || ReferenceEquals(_oldButtonStage, _newButtonStage)) return;
+                double opacity = 0.0;
+                if (_syn.Converge)
+                {
+                    // 收缩方向：半径收进按钮区后旧层线性淡出，到 ConvergeEndRadius 正好为 0，避免收尾残留旧层。
+                    double span = Math.Max(0.5, _buttonRadiusDip - ConvergeEndRadius);
+                    opacity = Math.Max(0.0, Math.Min(1.0, (radius - ConvergeEndRadius) / span));
+                }
+                if (Math.Abs(_oldButtonStage.Opacity - opacity) > 0.0001)
+                {
+                    _oldButtonStage.Opacity = opacity;
+                    if (_newButtonStage != null) _newButtonStage.Opacity = 1.0;
+                }
             }
 
             private unsafe void OnRendering(object? sender, EventArgs e)
@@ -776,6 +943,7 @@ namespace Kaleidoscope.UI.Views
                     }
                     _lastRadius = radius;
                     _lastGlow = glow;
+                    ApplyButtonStageOpacity(radius);
                 }
                 catch
                 {
@@ -793,7 +961,9 @@ namespace Kaleidoscope.UI.Views
 
                 try
                 {
-                    if (_buttonStage != null) _host.Children.Remove(_buttonStage);
+                    if (_oldButtonStage != null && !ReferenceEquals(_oldButtonStage, _newButtonStage))
+                        _host.Children.Remove(_oldButtonStage);
+                    if (_newButtonStage != null) _host.Children.Remove(_newButtonStage);
                     _host.Children.Remove(_overlay);
                 }
                 catch { }

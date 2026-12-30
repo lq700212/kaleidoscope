@@ -768,14 +768,14 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxThemeRevealTransition.cs",
-      "line": 106,
+      "line": 107,
       "purpose": "点击顶栏主题开关时拍下「旧主题快照」→ 调宿主 <c>applyTheme</c> 换资源字典并拍下 「新主题快照」→ 围绕 <see cref=\"KxThemeSwitchButton\"/> 圆心做圆形过渡： 深→浅（太阳→月亮）从按钮向外扩散；浅→深（月亮→太阳）从四周向按钮圆心收缩。 两个方向都配一圈跟着边界同步移动并渐隐的主色柔光带，整窗揭示 560ms（前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收）。V2.11.14 起按钮形变总长 0.64s（光芒外扩 / 圆放大主段 0.46s + 月相段 0.18s），揭示只负责整窗换色，揭示结束后按钮继续在已换好的主题上把余下形变做完。",
       "why": "旧实现（V2.11.9~V2.11.14）是「旧图 Image 盖顶 + RadialGradientBrush 作 OpacityMask 动画 + 另一个 RadialGradientBrush 作柔光层动画」。在软件渲染 / 分层透明窗（WPF 的 AllowsTransparency=true 强制 CPU 合成）下实测 **175~220ms/帧（约 5fps）**； 去掉遮罩与柔光、只让整窗覆盖层做 Opacity 动画仍要 130~170ms/帧；即使只更新 64×64 脏区 的 WPF WriteableBitmap 覆盖层，每次呈递仍约 27~29ms/帧——根因是 WPF 在软件渲染下 整窗呈递有 ~28ms/帧的地板，**画面只要走 WPF 呈递管线就流畅不了**。 本实现从根上换掉整条渲染链路（三文件分工：本文件 = 公开 API/快照捕获/按钮 stage 几何； `KxThemeRevealTransition.Bitmap.cs` = 位图合成核心 `RevealSynthesis` + 降级会话 `WpfRevealSession`；`KxThemeRevealTransition.Native.cs` = 原生覆盖窗 `NativeRevealSession`）： ① 换肤瞬间拍「旧主题 / 新主题」两张冻结快照，转 32bpp 预乘 BGRA 字节；每帧在",
       "example": "宿主只写自己的换肤逻辑（替换资源字典 / 保存配置等），把\"真正换字典\"这一步作为回调传进来：\n<code>\nif (dark != IsDark\n&amp;&amp; KxThemeRevealTransition.TryPlayForApplication(\n() =&gt; ApplyCore(dark),\naccentColorProvider: null,\nconverge: dark))   // 切深色（月亮→太阳）反向收缩，切浅色向外扩散\n{\nreturn;   // 已播揭示过渡（回调已被调用）\n}\nApplyCore(dark);   // 启动阶段主窗未可见 / 无法播放过渡时直接换\n</code>\n· 可选第二个参数 <c>Func&lt;Color&gt;</c> 指定光晕主色（在换肤之后调用，可读新主题配色）；\n不传时自动取 <see cref=\"KxThemeSwitchButton\"/> 的 RippleBrush / GlowBrush\nHoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C3AED。\n· 可选第三个参数 <c>converge</c>：false = 从按钮向外扩散；true = 从四周向按钮圆心收缩。\n· 高级用法：自己指定捕获源与覆盖层宿主，用 <see cref=\"TryPlay\"/>。\n· 窗口关闭 / 切换页面 / 离屏截图前调用 <see cref=\"CancelCurrent\"/> 清掉正在播的覆盖层。",
       "props": [],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。",
+      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，旧图完整覆盖整窗；V2.11.18 起按钮投影为新旧两套 stage（旧快照底色+旧前景色 / 新快照底色+新前景色，均同步真实图标 Phase/Radius/RayProgress）按揭示遮罩权重混合，收尾只用新 stage，消除浅→深收尾旧浅色圆盘；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、环带在窗外早退、收尾 120ms 驻留（仅形变 DP 变化才刷新按钮镜像），原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。",
       "aliases": [
         "主题切换过渡",
         "换肤动画",
@@ -805,7 +805,7 @@
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize=\"20\"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
+      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize=\"20\"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动；V2.11.18 起新旧两套按钮 stage 按揭示权重混合、收尾驻留只用新主题 stage，浅→深收尾不再残留旧浅色圆盘；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
       "aliases": [
         "主题切换",
         "深浅色切换",
@@ -2816,7 +2816,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.11.17",
+  "version": "2.11.18",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3586,14 +3586,14 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxThemeRevealTransition.cs",
-      "line": 106,
+      "line": 107,
       "purpose": "点击顶栏主题开关时拍下「旧主题快照」→ 调宿主 <c>applyTheme</c> 换资源字典并拍下 「新主题快照」→ 围绕 <see cref=\"KxThemeSwitchButton\"/> 圆心做圆形过渡： 深→浅（太阳→月亮）从按钮向外扩散；浅→深（月亮→太阳）从四周向按钮圆心收缩。 两个方向都配一圈跟着边界同步移动并渐隐的主色柔光带，整窗揭示 560ms（前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收）。V2.11.14 起按钮形变总长 0.64s（光芒外扩 / 圆放大主段 0.46s + 月相段 0.18s），揭示只负责整窗换色，揭示结束后按钮继续在已换好的主题上把余下形变做完。",
       "why": "旧实现（V2.11.9~V2.11.14）是「旧图 Image 盖顶 + RadialGradientBrush 作 OpacityMask 动画 + 另一个 RadialGradientBrush 作柔光层动画」。在软件渲染 / 分层透明窗（WPF 的 AllowsTransparency=true 强制 CPU 合成）下实测 **175~220ms/帧（约 5fps）**； 去掉遮罩与柔光、只让整窗覆盖层做 Opacity 动画仍要 130~170ms/帧；即使只更新 64×64 脏区 的 WPF WriteableBitmap 覆盖层，每次呈递仍约 27~29ms/帧——根因是 WPF 在软件渲染下 整窗呈递有 ~28ms/帧的地板，**画面只要走 WPF 呈递管线就流畅不了**。 本实现从根上换掉整条渲染链路（三文件分工：本文件 = 公开 API/快照捕获/按钮 stage 几何； `KxThemeRevealTransition.Bitmap.cs` = 位图合成核心 `RevealSynthesis` + 降级会话 `WpfRevealSession`；`KxThemeRevealTransition.Native.cs` = 原生覆盖窗 `NativeRevealSession`）： ① 换肤瞬间拍「旧主题 / 新主题」两张冻结快照，转 32bpp 预乘 BGRA 字节；每帧在",
       "example": "宿主只写自己的换肤逻辑（替换资源字典 / 保存配置等），把\"真正换字典\"这一步作为回调传进来：\n<code>\nif (dark != IsDark\n&amp;&amp; KxThemeRevealTransition.TryPlayForApplication(\n() =&gt; ApplyCore(dark),\naccentColorProvider: null,\nconverge: dark))   // 切深色（月亮→太阳）反向收缩，切浅色向外扩散\n{\nreturn;   // 已播揭示过渡（回调已被调用）\n}\nApplyCore(dark);   // 启动阶段主窗未可见 / 无法播放过渡时直接换\n</code>\n· 可选第二个参数 <c>Func&lt;Color&gt;</c> 指定光晕主色（在换肤之后调用，可读新主题配色）；\n不传时自动取 <see cref=\"KxThemeSwitchButton\"/> 的 RippleBrush / GlowBrush\nHoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C3AED。\n· 可选第三个参数 <c>converge</c>：false = 从按钮向外扩散；true = 从四周向按钮圆心收缩。\n· 高级用法：自己指定捕获源与覆盖层宿主，用 <see cref=\"TryPlay\"/>。\n· 窗口关闭 / 切换页面 / 离屏截图前调用 <see cref=\"CancelCurrent\"/> 清掉正在播的覆盖层。",
       "props": [],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。",
+      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，旧图完整覆盖整窗；V2.11.18 起按钮投影为新旧两套 stage（旧快照底色+旧前景色 / 新快照底色+新前景色，均同步真实图标 Phase/Radius/RayProgress）按揭示遮罩权重混合，收尾只用新 stage，消除浅→深收尾旧浅色圆盘；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、环带在窗外早退、收尾 120ms 驻留（仅形变 DP 变化才刷新按钮镜像），原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。",
       "aliases": [
         "主题切换过渡",
         "换肤动画",
@@ -3623,7 +3623,7 @@
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize=\"20\"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
+      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize=\"20\"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动；V2.11.18 起新旧两套按钮 stage 按揭示权重混合、收尾驻留只用新主题 stage，浅→深收尾不再残留旧浅色圆盘；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
       "aliases": [
         "主题切换",
         "深浅色切换",

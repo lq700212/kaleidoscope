@@ -29,19 +29,20 @@ namespace Kaleidoscope.UI.Views
     ///      DWM 直接拿分层表面合成；同时把主窗口内容根 `_host` 设为 `Visibility.Hidden`，
     ///      停掉主窗背后 WPF 软件呈递（否则按钮形变每帧触发的整窗呈递会把节拍拖回 28ms/帧）。
     ///      实测动画阶段帧间隔中位数 6.9~8.5ms、平均每帧合成+提交约 1.4~1.7ms（见 CHANGELOG 实测数据）；
-    ///   ④ 按钮太阳/月亮形变镜像：每帧把 26×26 DIP 的局部 Canvas（底板 + 独立 SunMoonGlyph 镜像，
-    ///      形态 DP 手动同步自真实按钮图标）用 RenderTargetBitmap 离屏渲染成小位图，再按预乘 alpha
-    ///      合成到 DIB 的按钮位置（原位底色先用当前帧 LUT 重算，避免上一帧镜像残留）。
-    ///      host 隐藏只停呈递、不停 WPF 动画时钟，真实按钮的形变 DP 照常按 0.64s 推进，镜像逐帧同源。
+    ///   ④ 按钮太阳/月亮形变镜像：每帧把 26×26 DIP 的局部 Canvas（V2.11.18 起为新旧两套 stage：
+    ///      底板 + 独立 SunMoonGlyph 镜像，形态 DP 手动同步自真实按钮图标）用 RenderTargetBitmap
+    ///      离屏渲染成小位图，再按预乘 alpha 以当前 LUT 权重混合后合成到 DIB 的按钮位置（原位底色
+    ///      先用当前帧 LUT 重算，避免上一帧镜像残留）。host 隐藏只停呈递、不停 WPF 动画时钟，
+    ///      真实按钮的形变 DP 照常按 0.64s 推进，镜像逐帧同源。
     ///
     /// 【与主窗口的时序关系（不能乱）】
     ///   换肤 `applyTheme` 已同步执行、主窗口已是新主题（WPF 还没让出线程，屏幕上仍是旧主题），
     ///   本会话创建覆盖窗并**首次整窗提交旧图 + ShowWindow(SW_SHOWNOACTIVATE)** 后立刻盖住主窗；
     ///   Start 把 `_host` 设为 Hidden 停止主窗呈递，覆盖窗按 560ms 时间轴揭示；
-    ///   t ≥ 1 时 BeginFinish 把覆盖窗整窗换成新主题终态并恢复 `_host` 可见，随后进入收尾驻留：
-    ///   等主窗口完成新主题呈递（至少两帧 Rendering）且按钮 0.64s 形变走完（FinishTailMs 兜底），
-    ///   期间覆盖窗每帧继续刷新按钮镜像，最后才 CompleteSession 销毁覆盖窗——直接露出新主题主窗口，
-    ///   避免主窗口尚未呈递时露出空白一帧（抓帧实测修复见 CHANGELOG）。
+    ///   t ≥ 1 时 BeginFinish 把覆盖窗整窗换成新主题终态（按钮区直接叠新主题 stage，不再按旧半径
+    ///   重涂旧浅色 stage）并恢复 `_host` 可见，随后进入收尾驻留：等主窗口完成新主题呈递（至少两帧
+    ///   Rendering）且按钮 0.64s 形变走完（FinishTailMs 120ms 兜底，仅形变 DP 变化时才重渲/局部提交），
+    ///   最后才 CompleteSession 销毁覆盖窗——直接露出新主题主窗口，避免主窗口尚未呈递时露出空白一帧。
     ///
     /// 【失败语义】
     ///   构造/Start 抛异常表示覆盖窗未能提交（占位资源已尽力清理），由 StartReveal 统一降级到
@@ -83,7 +84,10 @@ namespace Kaleidoscope.UI.Views
             private readonly Window _window;
             private readonly FrameworkElement _host;
             private readonly RevealSynthesis _syn;
-            private readonly ButtonStageInfo? _stage;
+            /// <summary>旧主题按钮 stage（旧快照底色 + 换肤前旧前景色；V2.11.18 起与新 stage 按遮罩权重混合）。</summary>
+            private readonly ButtonStageInfo? _oldStage;
+            /// <summary>新主题按钮 stage（新快照底色 + 换肤后新前景色；收尾驻留期只用这一套）。</summary>
+            private readonly ButtonStageInfo? _newStage;
             private readonly int _width;
             private readonly int _height;
             private readonly int _stride;
@@ -115,28 +119,40 @@ namespace Kaleidoscope.UI.Views
             /// 目的有两个：① 主窗口从隐藏恢复可见需要重新光栅化/呈递（软件渲染整窗约 28ms 一帧，需数帧），
             /// 提前销毁会露出只有窗口底色的空白一帧（抓帧 a10 实测）；② 按钮形变总长 0.64s 比揭示 0.56s 长 80ms，
             /// 期间镜像继续同步形变，等形变走完再销毁，真实按钮与镜像终态无缝衔接。
+            /// V2.11.18：300 → 120ms。形变尾段只剩 80ms，且驻留期只在真实按钮形变 DP 真的变化时才
+            /// 重渲/局部提交（形变走完即零工作），不再长时间与主窗恢复后的整窗呈递争抢 UI 线程。
             /// </summary>
-            private const double FinishTailMs = 300.0;
+            private const double FinishTailMs = 120.0;
 
-            // 按钮镜像离屏渲染（局部 stage 固定尺寸，RTB 与像素缓冲复用，避免每帧分配）
-            private RenderTargetBitmap? _stageRtb;
-            private byte[]? _stagePixels;
+            // 按钮镜像离屏渲染（局部 stage 固定尺寸，新旧两套 RTB 与像素缓冲各一套，避免每帧分配）
+            private RenderTargetBitmap? _oldStageRtb;
+            private RenderTargetBitmap? _newStageRtb;
+            private byte[]? _oldStagePixels;
+            private byte[]? _newStagePixels;
             private int _stageW;
             private int _stageH;
             private int _stageStride;
             private int _stageX;
             private int _stageY;
 
+            // 收尾驻留期用于判断真实按钮形变 DP 是否还在变化（形变走完即跳过重渲与提交）
+            private double _lastGlyphPhase = double.NaN;
+            private double _lastGlyphRadius = double.NaN;
+            private double _lastGlyphRay = double.NaN;
+
             public NativeRevealSession(
                 Window window,
                 FrameworkElement host,
                 RevealSynthesis syn,
-                ButtonStageInfo? stage)
+                ButtonStageInfo? oldStage,
+                ButtonStageInfo? newStage)
             {
                 _window = window;
                 _host = host;
                 _syn = syn;
-                _stage = stage;
+                // 任一侧缺失时复用另一侧（正常路径两侧同源同尺寸；仅旧前景色取不到等异常情况退化）。
+                _oldStage = oldStage ?? newStage;
+                _newStage = newStage ?? oldStage;
                 _width = syn.Width;
                 _height = syn.Height;
                 _stride = _width * 4;
@@ -216,12 +232,14 @@ namespace Kaleidoscope.UI.Views
                 // 每帧继续刷新按钮镜像（同步真实按钮 0.64s 形变的最后 80ms），等主窗口完成呈递再销毁覆盖窗。
                 if (_finishing)
                 {
-                    if (_stage != null)
+                    // 收尾驻留：按钮已是新主题终态，只在真实按钮形变 DP 仍在变化时才重渲按钮并局部提交；
+                    // 形变（0.64s）走完后本分支零像素工作、零 Win32 提交，不再与主窗恢复呈递争抢。
+                    if (_newStage != null && GlyphStateChanged(_newStage))
                     {
                         try
                         {
                             byte* fdst = (byte*)_bits;
-                            RenderButtonOverlay(fdst, _stride, _syn.EvaluateRadius(1.0));
+                            RenderButtonNewOnly(fdst, _stride);
                             Int32Rect buttonRect = GetButtonRect();
                             if (buttonRect.Width > 0 && buttonRect.Height > 0)
                                 Present(buttonRect, fullWindow: false);
@@ -269,10 +287,11 @@ namespace Kaleidoscope.UI.Views
                         }
                     }
 
-                    if (_stage != null)
+                    if (_oldStage != null)
                     {
                         // 按钮镜像的形变（0.64s）比揭示（0.56s）长，但揭示期间每帧都在变：
-                        // 先把按钮矩形底色按当前帧 LUT 重算成无镜像的正确底色，再叠新镜像。
+                        // 先把按钮矩形底色按当前帧 LUT 重算成无镜像的正确底色，再叠新旧 stage 混合层
+                        // （按遮罩权重：收缩时圆内保留旧按钮、圆外切到新按钮，与揭示圆同步收束）。
                         RenderButtonOverlay(dst, _stride, radius);
                         Int32Rect buttonRect = GetButtonRect();
                         if (buttonRect.Width > 0 && buttonRect.Height > 0)
@@ -306,11 +325,12 @@ namespace Kaleidoscope.UI.Views
                 {
                     byte* dst = (byte*)_bits;
                     _syn.CopyNewTo(dst, _stride);
-                    _syn.PrepareFrameLuts(0.0);
-                    if (_stage != null)
+                    if (_newStage != null)
                     {
-                        // 终态底色已是新快照，按钮处按终态 LUT 重算（r=EndRadius 处即新图）后叠镜像。
-                        RenderButtonOverlay(dst, _stride, _syn.EvaluateRadius(1.0));
+                        // 终态：整窗已是新主题快照，按钮区叠新主题 stage（新快照底色 + 换肤后新前景色）。
+                        // V2.11.18：不再按收缩终态 LUT 重涂旧 stage（那是收尾浅色圆盘的根源）。
+                        GlyphStateChanged(_newStage);
+                        RenderButtonNewOnly(dst, _stride);
                     }
                     Present(new Int32Rect(0, 0, _width, _height), fullWindow: true);
                 }
@@ -388,17 +408,22 @@ namespace Kaleidoscope.UI.Views
                 }
             }
 
-            /// <summary>初始化按钮镜像离屏渲染器并叠上 t=0 的初始形态。</summary>
+            /// <summary>初始化两套按钮镜像离屏渲染器并叠上 t=0 的初始形态。</summary>
             private void PrepareButtonStage(byte* dst, double radius)
             {
-                if (_stage == null) return;
+                if (_oldStage == null || _newStage == null) return;
 
                 // 局部 stage 尺寸是 DIP（约 26~30px），按与快照相同的 DPI 比例换算成物理像素。
-                _stageW = Math.Max(1, (int)Math.Ceiling(_stage.Size * _syn.ScaleX));
-                _stageH = Math.Max(1, (int)Math.Ceiling(_stage.Size * _syn.ScaleY));
+                _stageW = Math.Max(1, (int)Math.Ceiling(_newStage.Size * _syn.ScaleX));
+                _stageH = Math.Max(1, (int)Math.Ceiling(_newStage.Size * _syn.ScaleY));
                 _stageStride = _stageW * 4;
-                _stagePixels = new byte[_stageStride * _stageH];
-                _stageRtb = new RenderTargetBitmap(
+                _oldStagePixels = new byte[_stageStride * _stageH];
+                _newStagePixels = new byte[_stageStride * _stageH];
+                _oldStageRtb = new RenderTargetBitmap(
+                    _stageW, _stageH,
+                    96.0 * _syn.ScaleX, 96.0 * _syn.ScaleY,
+                    PixelFormats.Pbgra32);
+                _newStageRtb = new RenderTargetBitmap(
                     _stageW, _stageH,
                     96.0 * _syn.ScaleX, 96.0 * _syn.ScaleY,
                     PixelFormats.Pbgra32);
@@ -411,38 +436,56 @@ namespace Kaleidoscope.UI.Views
             }
 
             /// <summary>
-            /// 渲染一帧按钮镜像叠到 DIB：
-            ///   ① 同步镜像 glyph 的三个形变 DP（Phase/Radius/RayProgress）自真实按钮图标；
+            /// 渲染一帧按钮镜像叠到 DIB（V2.11.18 双 stage）：
+            ///   ① 同步两套 stage 镜像 glyph 的三个形变 DP（Phase/Radius/RayProgress）自真实按钮图标，各自离屏渲染；
             ///   ② 用当前帧 LUT 重算按钮矩形底色（RecomputeRect），抹掉上一帧叠过的镜像；
-            ///   ③ 离屏渲染局部 stage（底板 + 镜像 glyph），按预乘 alpha source-over 叠到按钮矩形。
+            ///   ③ 按当前揭示遮罩权重在「旧主题 stage / 新主题 stage」间逐像素混合，按预乘 alpha source-over
+            ///      叠到按钮矩形（收缩方向揭示圆内保留旧按钮、圆外切到新按钮，随揭示圆一起收束）。
             /// 调用方需保证本帧 `PrepareFrameLuts` 已执行（UpdateRingCore 或构造初始帧已做）。
             /// </summary>
             private void RenderButtonOverlay(byte* dst, int dstStride, double radius)
             {
-                ButtonStageInfo? stage = _stage;
-                RenderTargetBitmap? rtb = _stageRtb;
-                byte[]? pixels = _stagePixels;
-                if (stage == null || rtb == null || pixels == null) return;
+                ButtonStageInfo? oldStage = _oldStage;
+                ButtonStageInfo? newStage = _newStage;
+                RenderTargetBitmap? oldRtb = _oldStageRtb;
+                RenderTargetBitmap? newRtb = _newStageRtb;
+                byte[]? oldPixels = _oldStagePixels;
+                byte[]? newPixels = _newStagePixels;
+                if (oldStage == null || newStage == null
+                    || oldRtb == null || newRtb == null
+                    || oldPixels == null || newPixels == null) return;
 
-                SunMoonGlyph? mirror = stage.MirrorGlyph;
-                SunMoonGlyph? source = stage.SourceGlyph;
-                if (mirror != null && source != null)
-                {
-                    mirror.Phase = source.Phase;
-                    mirror.Radius = source.Radius;
-                    mirror.RayProgress = source.RayProgress;
-                }
+                RenderStage(oldStage, oldRtb, oldPixels);
+                RenderStage(newStage, newRtb, newPixels);
 
                 _syn.RecomputeRect(dst, dstStride, _stageX, _stageY, _stageX + _stageW, _stageY + _stageH, radius);
 
-                // 脱离视觉树的 stage 每次手动 Measure/Arrange（DP 变化可能触发 InvalidateMeasure/Visual），
-                // 再清空 RTB 重绘，保证拿到的是本帧形变状态而不是上一帧残留。
-                Size layoutSize = new Size(stage.Size, stage.Size);
-                stage.Stage.Measure(layoutSize);
-                stage.Stage.Arrange(new Rect(0, 0, stage.Size, stage.Size));
-                rtb.Clear();
-                rtb.Render(stage.Stage);
-                rtb.CopyPixels(pixels, _stageStride, 0);
+                fixed (byte* pOld = oldPixels)
+                fixed (byte* pNew = newPixels)
+                {
+                    _syn.OverlayButtonStages(
+                        dst, dstStride,
+                        pOld, pNew, _stageStride,
+                        _stageW, _stageH, _stageX, _stageY,
+                        radius);
+                }
+            }
+
+            /// <summary>
+            /// 渲染并叠上「新主题按钮 stage」（收尾驻留期用，V2.11.18）：先把按钮矩形底色恢复为新快照
+            /// （CopyNewRect，抹掉上一帧镜像），再按预乘 alpha source-over 叠新 stage 当前形变形态。
+            /// 不再按半径做旧/新混合，也不再使用旧浅色 stage，彻底消除收尾浅色圆盘。
+            /// </summary>
+            private void RenderButtonNewOnly(byte* dst, int dstStride)
+            {
+                ButtonStageInfo? newStage = _newStage;
+                RenderTargetBitmap? rtb = _newStageRtb;
+                byte[]? pixels = _newStagePixels;
+                if (newStage == null || rtb == null || pixels == null) return;
+
+                RenderStage(newStage, rtb, pixels);
+
+                _syn.CopyNewRect(dst, dstStride, _stageX, _stageY, _stageX + _stageW, _stageY + _stageH);
 
                 fixed (byte* src = pixels)
                 {
@@ -452,10 +495,57 @@ namespace Kaleidoscope.UI.Views
                 }
             }
 
+            /// <summary>
+            /// 同步镜像 glyph 的三形态 DP 自真实按钮图标，把单个 stage 离屏渲染到 RTB 并拷回像素缓冲。
+            /// 脱离视觉树的 stage 每次手动 Measure/Arrange（DP 变化可能触发 InvalidateMeasure/Visual），
+            /// 再清空 RTB 重绘，保证拿到的是本帧形变状态而不是上一帧残留。
+            /// </summary>
+            private static void RenderStage(ButtonStageInfo stage, RenderTargetBitmap rtb, byte[] pixels)
+            {
+                SunMoonGlyph? mirror = stage.MirrorGlyph;
+                SunMoonGlyph? source = stage.SourceGlyph;
+                if (mirror != null && source != null)
+                {
+                    mirror.Phase = source.Phase;
+                    mirror.Radius = source.Radius;
+                    mirror.RayProgress = source.RayProgress;
+                }
+
+                Size layoutSize = new Size(stage.Size, stage.Size);
+                stage.Stage.Measure(layoutSize);
+                stage.Stage.Arrange(new Rect(0, 0, stage.Size, stage.Size));
+                rtb.Clear();
+                rtb.Render(stage.Stage);
+                rtb.CopyPixels(pixels, rtb.PixelWidth * 4, 0);
+            }
+
+            /// <summary>
+            /// 读取真实按钮图标当前形变 DP（Phase / Radius / RayProgress），与上次收尾渲染记录的值不同
+            /// 则更新记录并返回 true（调用方需要重渲新主题镜像并局部提交）；相同返回 false（形变已停）。
+            /// </summary>
+            private bool GlyphStateChanged(ButtonStageInfo stage)
+            {
+                SunMoonGlyph? source = stage.SourceGlyph;
+                if (source == null) return false;
+                double phase = source.Phase;
+                double radius = source.Radius;
+                double ray = source.RayProgress;
+                if (phase.Equals(_lastGlyphPhase)
+                    && radius.Equals(_lastGlyphRadius)
+                    && ray.Equals(_lastGlyphRay))
+                {
+                    return false;
+                }
+                _lastGlyphPhase = phase;
+                _lastGlyphRadius = radius;
+                _lastGlyphRay = ray;
+                return true;
+            }
+
             /// <summary>按钮矩形在本帧位图内的裁剪脏区（供 Office 脏区并集提交与测试）。</summary>
             private Int32Rect GetButtonRect()
             {
-                if (_stage == null) return new Int32Rect(0, 0, 0, 0);
+                if (_newStage == null) return new Int32Rect(0, 0, 0, 0);
                 int x0 = Math.Max(0, _stageX);
                 int y0 = Math.Max(0, _stageY);
                 int x1 = Math.Min(_width, _stageX + _stageW);
@@ -574,8 +664,10 @@ namespace Kaleidoscope.UI.Views
                 ReleaseSurface();
                 RestoreHostVisibility();
 
-                _stageRtb = null;
-                _stagePixels = null;
+                _oldStageRtb = null;
+                _newStageRtb = null;
+                _oldStagePixels = null;
+                _newStagePixels = null;
             }
 
             /// <summary>把源小位图（预乘 BGRA）按 source-over 叠到目标位图 (x,y) 处（两端自动裁剪）。</summary>
