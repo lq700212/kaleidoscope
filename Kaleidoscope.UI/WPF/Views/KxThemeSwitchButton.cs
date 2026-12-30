@@ -6,7 +6,7 @@ using System.Windows.Automation;
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeSwitchButton —— 深色 / 浅色主题切换按钮（精致版）【V2.6.1；V2.11.11 连续形变；V2.11.13 光芒段加长；V2.11.14 光芒外扩缩短；V2.11.15 图标尺寸对齐 20px】。
+    /// KxThemeSwitchButton —— 深色 / 浅色主题切换按钮（精致版）【V2.6.1；V2.11.11 连续形变；V2.11.13 光芒段加长；V2.11.14 光芒外扩缩短；V2.11.17 图标位默认 14px、可设 IconSize】。
     ///
     /// 【干什么】
     ///   一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref="KxIconButton"/>），
@@ -36,6 +36,9 @@ namespace Kaleidoscope.UI.Views
     ///       RingBrush="{DynamicResource PrimaryLineBrush}"
     ///       RippleBrush="{DynamicResource PrimaryBrush}"/&gt;
     ///   </code>
+    ///
+    ///   需要与同组 20px 图标按钮视觉等大时，在实例上补 <c>IconSize="20"</c>；
+    ///   不设则用本类默认 14px（V2.11.17 起；V2.11.15 曾把默认临时改为 20px，现回退）。
     ///
     ///   宿主 ViewModel：
     ///   <code>
@@ -98,16 +101,15 @@ namespace Kaleidoscope.UI.Views
                 OnIsDarkThemeChanged));
 
         /// <summary>
-        /// 图标显示边长（与 <see cref="KxIconButton.IconSize"/> 默认值 20 一致）。
+        /// 图标显示边长默认值（14px，V2.11.17 恢复）。
         /// <para>
-        /// V2.11.15 由 14 调大到 20：<see cref="SunMoonGlyph"/> 在 24 单位设计坐标系里
-        /// 满月/月牙外圆只有 R9、太阳光芒外端 r11，14px 框换算下来月亮实际只有 ~12px，
-        /// 在 26px 顶栏圆钮里比同组 <see cref="KxPairPhoneButton"/> / <see cref="KxRefreshButton"/>
-        /// （IconSize 默认 20）小一圈（2026-12-30 实机反馈"和左边两个明显不是一个大小"）。
-        /// 20px 与其余图标按钮同口径，太阳外径约 20px、月亮约 17px，视觉重量一致。
+        /// 本类把继承自 <see cref="KxIconButton"/> 的 <see cref="KxIconButton.IconSize"/>
+        /// 默认值覆盖为 14（基类其它图标按钮仍默认 20），图标 <see cref="SunMoonGlyph"/> 的
+        /// Width / Height 跟随 IconSize。宿主如希望主题按钮与同组 20px 图标按钮（如司南
+        /// 顶栏的手机 / 刷新按钮）视觉等大，在实例上显式设 <c>IconSize="20"</c> 即可。
         /// </para>
         /// </summary>
-        private const double GlyphSize = 20.0;
+        private const double DefaultGlyphSize = 14.0;
 
         /// <summary>太阳 / 月亮合一图形（纯描边线描，无填充，见 <see cref="SunMoonGlyph"/>）。</summary>
         private readonly SunMoonGlyph _glyph;
@@ -126,6 +128,11 @@ namespace Kaleidoscope.UI.Views
         /// </summary>
         static KxThemeSwitchButton()
         {
+            // V2.11.17：只覆盖主题按钮的 IconSize 默认值（14px），基类其它图标按钮保持 20。
+            // 需要与同组 20px 图标按钮等大的宿主在实例上设 IconSize="20"。
+            IconSizeProperty.OverrideMetadata(
+                typeof(KxThemeSwitchButton),
+                new PropertyMetadata(DefaultGlyphSize));
             DefaultStyleKeyProperty.OverrideMetadata(
                 typeof(KxThemeSwitchButton),
                 new FrameworkPropertyMetadata(typeof(KxThemeSwitchButton)));
@@ -145,11 +152,17 @@ namespace Kaleidoscope.UI.Views
 
             _glyph = new SunMoonGlyph
             {
-                Width = GlyphSize,
-                Height = GlyphSize,
                 StrokeThickness = 2.2,
                 IsHitTestVisible = false
             };
+            // 图标以按钮的 IconSize（本类默认 14，宿主可设 20）为显示边长，
+            // 与模板 PART_Glyph 的 TemplateBinding IconSize 同源。
+            _glyph.SetBinding(
+                FrameworkElement.WidthProperty,
+                new System.Windows.Data.Binding(nameof(IconSize)) { Source = this });
+            _glyph.SetBinding(
+                FrameworkElement.HeightProperty,
+                new System.Windows.Data.Binding(nameof(IconSize)) { Source = this });
             _glyph.ShowStaticMoon();
             // 颜色跟随按钮 Foreground：悬停变色、主题换色都自动跟手，不用代码重设。
             _glyph.SetBinding(

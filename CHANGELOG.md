@@ -1,5 +1,28 @@
 # 版本改动记录
 
+## V2.11.17（2026-12-30）KxThemeSwitchButton：图标位默认恢复 14px，宿主按需设 IconSize（司南显式 20px）
+
+### 改动（WPF 线 `2.11.16 → 2.11.17`）
+
+- **纠正 V2.11.15 的默认值方向**：V2.11.15 把库默认图标位从 14 调到 20，是司南单个项目的
+  顶栏等大诉求，不应成为所有宿主的默认。库默认恢复 14px；司南改由宿主实例显式设
+  `IconSize="20"` 保持与同组手机 / 刷新图标视觉等大（宿主侧改动在 Sinan 仓）。
+- **`Kaleidoscope.UI/WPF/Views/KxThemeSwitchButton.cs`**：静态构造对继承来的 `IconSizeProperty`
+  覆盖默认值 20 → 14（`KxIconButton` 其它按钮仍默认 20）；`SunMoonGlyph` 的 Width/Height 由
+  写死常量改为绑定本按钮 `IconSize`，模板 `PART_Glyph` 仍随 `TemplateBinding IconSize`，宿主在
+  实例上设 `IconSize="20"` 即整体放大（形变动画 / 悬停 / 揭示镜像自动跟随）。
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**：按钮镜像尺寸兜底不再写死 20，
+  改为读 `button.IconSize`（无效时回落 14）；正常路径仍读真实图标 `ActualWidth/Height`，
+  默认 14px 与宿主显式 20px 都能自适应。
+- **注释同步**：`SunMoonGlyph.cs` 换算示例恢复按 14px 默认（并注明 20px 对应数值）；
+  `WPF/README.md`、`WPF/AGENT_UI_GUIDE.md` §4.4、`agent-index/overrides.json` 与重建卡片同步，
+  库版本 2.11.17。
+
+#### 已验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error（仅既有 nullable 警告）；
+- `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --build` / `--check`：类 67｜样式键 172｜别名覆盖 67/67 PASS。
+
 ## V2.11.16（2026-12-30）KxThemeRevealTransition：原生分层覆盖窗 + 双快照位图合成重写，消除软件渲染换肤卡顿
 
 ### 改动（WPF 线 `2.11.15 → 2.11.16`）

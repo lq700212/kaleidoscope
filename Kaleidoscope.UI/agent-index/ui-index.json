@@ -775,7 +775,7 @@
       "props": [],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层），宿主只传换主题字典回调并按方向传 converge。",
+      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。",
       "aliases": [
         "主题切换过渡",
         "换肤动画",
@@ -796,16 +796,16 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxThemeSwitchButton.cs",
-      "line": 87,
+      "line": 90,
       "purpose": "一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref=\"KxIconButton\"/>）， 图标位用同一个 <see cref=\"SunMoonGlyph\"/> 做\"太阳 ↔ 月亮\"的连续单链形变（全程线描、没有填充）： · 深 → 浅（太阳 → 月亮）：光芒向外扩散并越来越短、太阳圆同时放大成满月（圆到满月时 光芒刚好短到消失）→ 满月边缘收出缺口变月牙； · 浅 → 深（月亮 → 太阳）：月牙铺满成满月 → 满月缩小成太阳圆的同一段里光芒从外围聚拢恢复成太阳。 每一段的起点形状就是上一段的终点，中途没有图层交叉淡入淡出，也没有折返； 月亮只用描边画（<see cref=\"SunMoonGlyph\"/> 没有填充层），过渡靠边缘线与轮廓变化完成。",
       "why": "主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先变圆还是先换肤、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是\"实心突然消失、只剩一根线\"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成\"月亮突然变太阳\"。 本控件把视觉、太阳/月亮几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。",
-      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 内部播揭示过渡并换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
+      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n需要与同组 20px 图标按钮视觉等大时，在实例上补 <c>IconSize=\"20\"</c>；\n不设则用本类默认 14px（V2.11.17 起；V2.11.15 曾把默认临时改为 20px，现回退）。\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 内部播揭示过渡并换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
       "props": [
         "IsDarkTheme"
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.15 起图标位 14→20px（GlyphSize=20，与同组图标按钮视觉等大）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
+      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize=\"20\"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
       "aliases": [
         "主题切换",
         "深浅色切换",
@@ -961,7 +961,7 @@
       "line": 57,
       "purpose": "在 24 单位设计坐标系里只画描边（无填充），一个控件覆盖三种可连续演化的形态： · 太阳：中心圆 R4 + 8 条放射光芒（内端 r9、外端 r11）； · 满月：中心圆 R9（<see cref=\"Phase\"/>=0，咬洞圆完全在外，是线描整圆）； · 月牙：中心圆 R9 被右上咬洞 R7 切去一块（<see cref=\"Phase\"/>=1）。",
       "why": "早前版本用\"注墨/抽墨\"（FillOpacity 与 StrokeOpacity 此消彼长）做空心↔实心过渡， 月亮在动画中途会变成实心色块。2026-12-30 确认：月亮全程保持线描月牙外观， 过渡只靠边缘线（月相轮廓）变化——所以本控件只画描边，不提供填充。",
-      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"20\" Height=\"20\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
+      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"14\" Height=\"14\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
       "props": [
         "Phase",
         "Radius",
@@ -2816,7 +2816,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.11.16",
+  "version": "2.11.17",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3593,7 +3593,7 @@
       "props": [],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层），宿主只传换主题字典回调并按方向传 converge。",
+      "intent": "主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层；按钮图标镜像尺寸读真实图标 ActualWidth/Height、兜底取按钮 IconSize（14/20 自适应）），宿主只传换主题字典回调并按方向传 converge。",
       "aliases": [
         "主题切换过渡",
         "换肤动画",
@@ -3614,16 +3614,16 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxThemeSwitchButton.cs",
-      "line": 87,
+      "line": 90,
       "purpose": "一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref=\"KxIconButton\"/>）， 图标位用同一个 <see cref=\"SunMoonGlyph\"/> 做\"太阳 ↔ 月亮\"的连续单链形变（全程线描、没有填充）： · 深 → 浅（太阳 → 月亮）：光芒向外扩散并越来越短、太阳圆同时放大成满月（圆到满月时 光芒刚好短到消失）→ 满月边缘收出缺口变月牙； · 浅 → 深（月亮 → 太阳）：月牙铺满成满月 → 满月缩小成太阳圆的同一段里光芒从外围聚拢恢复成太阳。 每一段的起点形状就是上一段的终点，中途没有图层交叉淡入淡出，也没有折返； 月亮只用描边画（<see cref=\"SunMoonGlyph\"/> 没有填充层），过渡靠边缘线与轮廓变化完成。",
       "why": "主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先变圆还是先换肤、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是\"实心突然消失、只剩一根线\"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成\"月亮突然变太阳\"。 本控件把视觉、太阳/月亮几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。",
-      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 内部播揭示过渡并换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
+      "example": "<code>\n&lt;views:KxThemeSwitchButton\nIsDarkTheme=\"{Binding IsDarkTheme, Mode=TwoWay}\"\nForeground=\"{DynamicResource MutedBrush}\"\nHoverForeground=\"{DynamicResource PrimaryBrush}\"\nGlowBrush=\"{DynamicResource PrimaryDimBrush}\"\nRingBrush=\"{DynamicResource PrimaryLineBrush}\"\nRippleBrush=\"{DynamicResource PrimaryBrush}\"/&gt;\n</code>\n需要与同组 20px 图标按钮视觉等大时，在实例上补 <c>IconSize=\"20\"</c>；\n不设则用本类默认 14px（V2.11.17 起；V2.11.15 曾把默认临时改为 20px，现回退）。\n宿主 ViewModel：\n<code>\npublic bool IsDarkTheme\n{\nget => ThemeService.IsDark;\nset\n{\nif (value == ThemeService.IsDark) return;\nThemeService.Apply(value);   // 内部播揭示过渡并换主题字典\nRaise(nameof(IsDarkTheme));\n}\n}\n</code>",
       "props": [
         "IsDarkTheme"
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.15 起图标位 14→20px（GlyphSize=20，与同组图标按钮视觉等大）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
+      "intent": "顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize=\"20\"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。",
       "aliases": [
         "主题切换",
         "深浅色切换",
@@ -3779,7 +3779,7 @@
       "line": 57,
       "purpose": "在 24 单位设计坐标系里只画描边（无填充），一个控件覆盖三种可连续演化的形态： · 太阳：中心圆 R4 + 8 条放射光芒（内端 r9、外端 r11）； · 满月：中心圆 R9（<see cref=\"Phase\"/>=0，咬洞圆完全在外，是线描整圆）； · 月牙：中心圆 R9 被右上咬洞 R7 切去一块（<see cref=\"Phase\"/>=1）。",
       "why": "早前版本用\"注墨/抽墨\"（FillOpacity 与 StrokeOpacity 此消彼长）做空心↔实心过渡， 月亮在动画中途会变成实心色块。2026-12-30 确认：月亮全程保持线描月牙外观， 过渡只靠边缘线（月相轮廓）变化——所以本控件只画描边，不提供填充。",
-      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"20\" Height=\"20\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
+      "example": "通常由 <see cref=\"KxThemeSwitchButton\"/> 内部使用，宿主不需要直接创建它：\n<code>\n&lt;views:SunMoonGlyph Width=\"14\" Height=\"14\" Stroke=\"...\" StrokeThickness=\"2.2\" /&gt;\n</code>\n静态太阳 = <see cref=\"ShowStaticSun\"/>（Radius=4, Phase=0, RayProgress=1）；\n静态月亮 = <see cref=\"ShowStaticMoon\"/>（Radius=9, Phase=1, RayProgress=0）。",
       "props": [
         "Phase",
         "Radius",

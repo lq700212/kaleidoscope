@@ -7,12 +7,12 @@ category: "按钮"
 aliases: ["主题切换", "深浅色切换", "暗黑模式", "换肤按钮", "月亮太阳", "theme toggle"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeSwitchButton.cs"
-line: 87
+line: 90
 ---
 
 # KxThemeSwitchButton
 
-顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.15 起图标位 14→20px（GlyphSize=20，与同组图标按钮视觉等大）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。
+顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.17 起图标位默认 14px（覆盖 IconSize 默认值，KxIconButton 其它按钮仍默认 20；需要与同组 20px 图标按钮视觉等大的宿主在实例上显式设 IconSize="20"，司南顶栏做法；V2.11.15 曾把库默认改 20，已回退）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。
 
 **不要用于**：普通 ToggleButton（用 KxSwitch）
 
@@ -36,6 +36,8 @@ GlowBrush="{DynamicResource PrimaryDimBrush}"
 RingBrush="{DynamicResource PrimaryLineBrush}"
 RippleBrush="{DynamicResource PrimaryBrush}"/&gt;
 </code>
+需要与同组 20px 图标按钮视觉等大时，在实例上补 <c>IconSize="20"</c>；
+不设则用本类默认 14px（V2.11.17 起；V2.11.15 曾把默认临时改为 20px，现回退）。
 宿主 ViewModel：
 <code>
 public bool IsDarkTheme
@@ -53,4 +55,4 @@ Raise(nameof(IsDarkTheme));
 
 ## 源码
 
-`WPF/Views/KxThemeSwitchButton.cs:87`
+`WPF/Views/KxThemeSwitchButton.cs:90`

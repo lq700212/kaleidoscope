@@ -462,10 +462,12 @@ namespace Kaleidoscope.UI.Views
                 if (fill.A == 0) return null;
 
                 // 图标镜像：用指定主题前景色绘制，三形态属性与真实图标的 DP 同步。
+                // 尺寸取真实图标 ActualWidth/Height；读不到时按按钮 IconSize 兜底
+                // （KxThemeSwitchButton 默认 14px，宿主可设 IconSize="20"，不能再写死 20）。
                 double gw = sourceGlyph.ActualWidth > 0 ? sourceGlyph.ActualWidth : sourceGlyph.Width;
                 double gh = sourceGlyph.ActualHeight > 0 ? sourceGlyph.ActualHeight : sourceGlyph.Height;
-                if (double.IsNaN(gw) || gw <= 0) gw = 20.0;
-                if (double.IsNaN(gh) || gh <= 0) gh = 20.0;
+                if (double.IsNaN(gw) || gw <= 0) gw = button.IconSize > 0 ? button.IconSize : 14.0;
+                if (double.IsNaN(gh) || gh <= 0) gh = button.IconSize > 0 ? button.IconSize : 14.0;
 
                 double stageSize = 0.0;
                 double half = 0.0;
