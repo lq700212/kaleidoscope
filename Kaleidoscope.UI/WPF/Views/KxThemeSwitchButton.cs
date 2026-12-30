@@ -54,13 +54,16 @@ namespace Kaleidoscope.UI.Views
     ///   </code>
     ///
     ///   【换肤过渡】主题字典替换是宿主自己的事（库不碰宿主资源键），
-    ///   但"从按钮扩散的圆形揭示过渡"由库内 <see cref="KxThemeRevealTransition"/> 提供：
-    ///   它在应用窗口里自动找到本控件做圆心与默认光晕色，宿主只需传换字典回调：
+    ///   但"按钮圆心扩散 / 四周向按钮收缩"的双向圆形揭示过渡由库内 <see cref="KxThemeRevealTransition"/> 提供：
+    ///   它在应用窗口里自动找到本控件做圆心与默认光晕色，宿主只需传换字典回调与方向（`converge: dark`——切深色
+    ///   反向收缩、切浅色正向扩散）：
     ///   <code>
-    ///   if (KxThemeRevealTransition.TryPlayForApplication(() =&gt; ApplyCore(dark)))
+    ///   if (KxThemeRevealTransition.TryPlayForApplication(() =&gt; ApplyCore(dark), null, converge: dark))
     ///       return;        // 已播揭示过渡（回调已被调用）
     ///   ApplyCore(dark);   // 启动阶段主窗未可见时直接换
     ///   </code>
+    ///   收缩方向（切深色）覆盖层完整盖住按钮（不挖按钮孔），旧图连同旧按钮一起缩向圆心，
+    ///   本控件的月相形变仍在覆盖层下方按原时序进行，收缩结束移除覆盖层后才露出深色太阳。
     ///
     /// 【三条纪律】
     ///   ① <b>不要再给按钮绑 Click/Command 去切主题</b>：控件会在动画的对应拍子自己翻转

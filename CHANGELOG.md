@@ -1,10 +1,48 @@
 # 版本改动记录
 
-## 未发布（2026-12-30）KxThemeRevealTransition 动效融合修复：从按钮轮廓起跳、光波与月相形变同拍
+## V2.11.10（2026-12-30）KxThemeRevealTransition 双向揭示（收缩不挖孔、按钮保持旧外观）+ 动效融合修复
 
-### 修复
+### 双向揭示与收缩不挖孔：Kaleidoscope.UI WPF 线 2.11.7 → 2.11.9
 
-- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**（主题切换揭示过渡，WPF 线 `V2.11.6 → V2.11.7`）：
+#### 新增 / 修复
+
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**：
+  - **双向揭示（`converge` 参数）**：`TryPlayForApplication(Action applyTheme, Func<Color>? accentColorProvider = null, bool converge = false)`
+    与 `TryPlay(FrameworkElement? captureSource, Panel host, Point origin, Action applyTheme, Func<Color>? accentColorProvider = null, bool converge = false)`
+    新增可选第三参 `converge`。`false`（默认）= 正向扩散（深→浅 / 太阳→月亮，旧图从按钮圆心向外推开）；
+    `true` = 反向收缩（浅→深 / 月亮→太阳，旧图从窗口四周向按钮圆心收缩消失，露出新主题）。
+    宿主按切换方向传：`converge: dark`（切深色收缩、切浅色扩散）。
+  - **收缩模式不挖按钮孔、按钮保持旧外观（2.11.9 修正）**：覆盖层 `Image` 不加 `Clip`（不再用
+    EvenOdd 复合几何挖按钮透明圆孔）——旧主题快照完整覆盖整窗（含按钮本身）；径向遮罩渐变与扩散
+    互为镜像（中心不透明 → `SolidEdgeStart` → 多档 alpha 衰减 → 外缘透明），初始半径 = `endRadius`
+    （全窗不透明旧图），收向 `ConvergeEndRadius = 0.5` 后由清理回调移除。收缩全程按钮维持旧浅色月亮
+    外观，完全收缩结束后才露出新主题深色太阳（按钮月相形变仍在后台 0.44s 同拍完成，被旧图遮挡）。
+    （UI 线 2.11.8 曾挖按钮圆孔让按钮提前露出深色，实机反馈突兀，2.11.9 改为不挖孔。）
+  - **半径轨道倒放**：`CreateRadiusTrack` 新增 `converge` 分支——扩散 `start → leadInEnd`（前 140ms
+    `QuadraticEase EaseOut` 蓄力）`→ endRadius`（`SineEase EaseInOut`）；收缩倒放
+    `endRadius → leadInEnd`（前 420ms `SineEase EaseInOut`）`→ ConvergeEndRadius`（最后 140ms
+    `QuadraticEase EaseIn` 收束到按钮圆心）；柔光带共用同一轨道、初始半径与遮罩一致
+    （`converge ? endRadius : start`）。
+  - **收缩柔光渐隐**：收缩模式从 0 渐入（避免首帧四角突现紫光），尾段与边界一起淡出；扩散保持原口径。
+- 文档同步：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md`、`KxThemeSwitchButton.cs` 头部接线说明、
+  `agent-index` 卡片/索引与库 `CHANGELOG.md`。
+- 宿主 RFIDPostPro `ThemeService.Apply` 传 `converge: dark`；`AGENTS.md` 坑位行、`CHANGELOG.md`、
+  `README.md` 与 `Docs/00_项目总纲.md` 同步。
+
+#### 已验证
+
+- 宿主 `dotnet build src\RFIDPostPro.App\RFIDPostPro.App.csproj` 与 `dotnet build tools\UiShot\UiShot.csproj` 0 error。
+- 真机鼠标点击顶栏主题按钮双向抓帧（10~15ms 间隔）：
+  - 浅→深（收缩）：四周先露深色新主题、旧浅色圆向按钮圆心收拢；按钮中心在 0~约 690ms 全程保持浅色
+    旧外观（亮度约 241），无提前变深；收缩结束覆盖层移除后才露出深色太阳，最终界面完整。
+  - 深→浅（扩散）：从按钮轮廓蓄力晕开后光波边界单调外扩，约 560ms 铺满窗口。
+- 快速连点可打断上一轮（代际号保护），结束后 `CancelCurrent` 清理干净。
+
+### 动效融合修复：从按钮轮廓起跳、光波与月相形变同拍（4af07f4 未发布条目归档）
+
+#### 修复
+
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**（主题切换揭示过渡，4af07f4 未发布条目，WPF 线 `2.11.6 → 2.11.7`，随 2.11.9 一并定版）：
   - **揭示从按钮轮廓起跳、按钮自身动画全程可见**：`TryPlayForApplication` 找到
     `KxThemeSwitchButton` 时按按钮实际尺寸算起始遮罩半径（透明孔 = 按钮半径 + 1px 余量，
     `clearRadius / SolidEdgeStart`），圆心透明区全程覆盖按钮，旧主题快照不再盖住按钮；
@@ -23,7 +61,7 @@
     扩散边界呈现光波漫开而非一条硬圆弧。
 - 文档同步：`WPF/README.md`、`AGENT_UI_GUIDE.md`、`agent-index` 卡片/索引与库 `CHANGELOG.md` 参数口径更新。
 
-### 已验证
+#### 已验证
 
 - 宿主 RFIDPostPro `tools/UiShot --live` 实机抓帧（顶栏主题按钮真实鼠标点击，30ms 间隔）：
   浅→深 / 深→浅双向均为 0~140ms 按钮轮廓内月相形变 + 小范围光晕蓄力，随后光波边界单调外扩，

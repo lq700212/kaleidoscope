@@ -7,12 +7,12 @@ category: "按钮"
 aliases: ["主题切换", "深浅色切换", "暗黑模式", "换肤按钮", "月亮太阳", "theme toggle"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeSwitchButton.cs"
-line: 81
+line: 84
 ---
 
 # KxThemeSwitchButton
 
-顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤扩散过渡配合 KxThemeRevealTransition。
+顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤过渡配合 KxThemeRevealTransition（切深色收缩时按钮被旧图完整盖住、保持旧外观，收完才露出深色太阳）。
 
 **不要用于**：普通 ToggleButton（用 KxSwitch）
 
@@ -53,4 +53,4 @@ Raise(nameof(IsDarkTheme));
 
 ## 源码
 
-`WPF/Views/KxThemeSwitchButton.cs:81`
+`WPF/Views/KxThemeSwitchButton.cs:84`

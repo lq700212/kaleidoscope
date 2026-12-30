@@ -9,32 +9,48 @@ using System.Windows.Shapes;
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeRevealTransition —— 深浅主题切换的"从按钮扩散"圆形揭示过渡（WPF）【V2.11.7】。
+    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9】。
     ///
     /// 【干什么】
     ///   点击顶栏主题开关时，先给当前界面拍一张旧主题快照盖在最上层，再立刻调用宿主传入的
-    ///   <c>applyTheme</c> 把主题字典换成新主题；随后用一个以 <see cref="KxThemeSwitchButton"/>
-    ///   中心为圆心的 <see cref="RadialGradientBrush"/> 遮罩把旧快照从中心向外推开，
-    ///   露出下方已经切好的新主题 + 一圈跟着扩散淡出的柔光圆环。
-    ///   整段视觉：新主题像从按钮里"涌出来"逐步刷新整个窗口（双向通用：浅→深、深→浅）。
+    ///   <c>applyTheme</c> 把主题字典换成新主题；随后用径向遮罩围绕 <see cref="KxThemeSwitchButton"/>
+    ///   圆心做圆形过渡：深→浅（太阳→月亮）从按钮向外扩散；浅→深（月亮→太阳）从四周向按钮圆心收缩。
+    ///   两个方向都配一圈跟着边界同步移动并渐隐的主色柔光带，整段动画与按钮月相形变同拍（560ms）。
     ///
-    /// 【从按钮轮廓起跳，与月相形变同节奏（V2.11.7 实机反馈修复）】
-    ///   · 起始透明孔刚好包住按钮轮廓（按钮半径 + 1px 余量），圆心透明区全程覆盖按钮，
-    ///     按钮自身的月亮↔太阳形变完整可见，不会再被旧图快照盖住；
+    /// 【两个方向（`converge` 参数）】
+    ///   · <b>扩散（converge = false，默认；深→浅 / 太阳→月亮）</b>：旧图盖在最上层，圆心是
+    ///     刚好包住按钮的透明孔（按钮自身形变全程可见），透明孔从按钮轮廓向外涨到铺满窗口，
+    ///     把旧图推开、露出新主题。
+    ///   · <b>收缩（converge = true；浅→深 / 月亮→太阳）</b>：旧图<b>完整覆盖整窗（包括按钮本身）</b>，
+    ///     不挖按钮透明孔——收缩全程按钮都保持旧图的旧主题外观（不会提前变成深色），
+    ///     外圆半径从全屏收到按钮圆心后移除覆盖层，新主题从窗口四周先露出来、逐步向按钮圆心合拢，
+    ///     旧画面（含旧按钮）像被吸回按钮圆心；完全收缩完后覆盖层移除，才自然露出新主题按钮。
+    ///     按钮自身的月相形变仍在后台按 0.44s 同拍进行，揭示（560ms）结束时已收敛为新图标。
+    ///   · 方向由宿主按实际切换方向传入（例如宿主切到深色时传 `converge: true`）；两个方向共用
+    ///     同一套总时长/柔边/光晕与节奏参数，互为倒放。
+    ///
+    /// 【从按钮轮廓起跳，与月相形变同节奏（V2.11.7 实机反馈修复；V2.11.9 修正收缩提前变深）】
+    ///   · 扩散的起始透明孔刚好包住按钮轮廓（按钮半径 + 1px 余量），圆心透明区全程覆盖按钮，
+    ///     按钮自身的月亮↔太阳形变完整可见，不会再被旧图快照盖住；收缩反过来不挖孔，
+    ///     旧图盖住按钮直到收缩完成（V2.11.8 曾挖孔让按钮提前露出深色，实机反馈突兀）；
     ///   · 起始半径不为 0：扩散从按钮外缘（约 14px）接棒按钮涟漪（最大半径约 14.5px），
     ///     不再像从右上角"拉窗帘"；
-    ///   · 节奏分两段贴合按钮：前 140ms 跟随"注墨/收光"在按钮外缘蓄力晕开（透明孔 14→约 43px），
-    ///     随后 `SineEase EaseInOut` 平缓铺满窗口，尾段柔收；旧版 560ms `CubicEase EaseOut`
-    ///     起手一帧就冲到半屏，观感像硬圆帘子；
-    ///   · 柔边放宽到半径的 14%（S 曲线渐隐）并取消独立粗描边圆环：改用一层贴着扩散边界的
-    ///     主色柔光带（`RadialGradientBrush` 填充铺满层，随遮罩同步扩散并渐隐），边界像光波
-    ///     漫开而不是一圈硬圆线；按钮自身的涟漪/月相形变在新主题下完整可见，就是这圈光波的起点。
+    ///   · 节奏分两段贴合按钮：扩散是前 140ms 跟随"注墨/收光"在按钮外缘蓄力晕开
+    ///     （透明孔 14→约 43px），随后 420ms `SineEase EaseInOut` 平缓铺满窗口、尾段柔收；
+    ///     收缩是它的倒放：前 420ms 从全屏 `SineEase EaseInOut` 收近按钮，最后 140ms
+    ///     `QuadraticEase EaseIn` 收束到按钮圆心、移除覆盖层；
+    ///   · 柔边放宽到半径的 14%（S 曲线渐隐）并取消独立粗描边圆环：改用一层贴着边界的
+    ///     主色柔光带（`RadialGradientBrush` 填充铺满层，随边界同步移动并渐隐），边界像光波
+    ///     漫开而不是一圈硬圆线；按钮自身的涟漪/月相形变就是这圈光波的起点/终点。
     ///
     /// 【怎么用】
     ///   宿主只写自己的换肤逻辑（替换资源字典 / 保存配置等），把"真正换字典"这一步作为回调传进来：
     ///   <code>
     ///   if (dark != IsDark
-    ///       &amp;&amp; KxThemeRevealTransition.TryPlayForApplication(() =&gt; ApplyCore(dark)))
+    ///       &amp;&amp; KxThemeRevealTransition.TryPlayForApplication(
+    ///           () =&gt; ApplyCore(dark),
+    ///           accentColorProvider: null,
+    ///           converge: dark))   // 切深色（月亮→太阳）反向收缩，切浅色向外扩散
     ///   {
     ///       return;   // 已播揭示过渡（回调已被调用）
     ///   }
@@ -43,6 +59,7 @@ namespace Kaleidoscope.UI.Views
     ///   · 可选第二个参数 <c>Func&lt;Color&gt;</c> 指定光晕主色（在换肤之后调用，可读新主题配色）；
     ///     不传时自动取 <see cref="KxThemeSwitchButton"/> 的 RippleBrush / GlowBrush /
     ///     HoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C3AED。
+    ///   · 可选第三个参数 <c>converge</c>：false = 从按钮向外扩散；true = 从四周向按钮圆心收缩。
     ///   · 高级用法：自己指定捕获源与覆盖层宿主，用 <see cref="TryPlay"/>。
     ///   · 窗口关闭 / 切换页面 / 离屏截图前调用 <see cref="CancelCurrent"/> 清掉正在播的覆盖层。
     ///
@@ -103,7 +120,15 @@ namespace Kaleidoscope.UI.Views
         /// </summary>
         private const double DefaultStartRadius = 16.0;
 
-        /// <summary>动画终点半径留 2% 余量，保证窗口最远角也完全透明。</summary>
+        /// <summary>
+        /// 收缩方向终点半径（DIP，近似 0）：旧图收成按钮圆心一个亚像素点后由清理回调移除。
+        /// 不用 0 是为了避免径向渐变半径为 0 时的退化/除零边界；0.5 的不透明核心不足半个像素。
+        /// </summary>
+        private const double ConvergeEndRadius = 0.5;
+
+        /// <summary>
+        /// 动画终点半径留 2% 余量，保证窗口最远角也完全透明。
+        /// </summary>
         private const double EndOvershoot = 1.02;
 
         /// <summary>覆盖层 ZIndex（高于窗口内一切内容；Popup 是独立窗口不在此列）。</summary>
@@ -138,11 +163,18 @@ namespace Kaleidoscope.UI.Views
         /// 可选：光晕主色提供者，在 <paramref name="applyTheme"/> 之后调用（能取到新主题色）；
         /// 返回透明色或抛异常时自动回落按钮配色 / 库键板 / 默认紫。
         /// </param>
+        /// <param name="converge">
+        /// 过渡方向：false（默认）= 旧图被从按钮圆心推开的透明孔向外擦除（深→浅 / 太阳→月亮）；
+        /// true = 旧图完整覆盖整窗（含按钮）从四周向按钮圆心收缩淡出，收完才露出新主题按钮（浅→深 / 月亮→太阳）。
+        /// </param>
         /// <returns>
         /// true 表示 <paramref name="applyTheme"/> 已被调用（主题已切换）；
         /// false 表示尚未调用，调用方应立即自己执行换肤。
         /// </returns>
-        public static bool TryPlayForApplication(Action applyTheme, Func<Color>? accentColorProvider = null)
+        public static bool TryPlayForApplication(
+            Action applyTheme,
+            Func<Color>? accentColorProvider = null,
+            bool converge = false)
         {
             if (applyTheme == null) return false;
 
@@ -168,7 +200,7 @@ namespace Kaleidoscope.UI.Views
 
             // 光晕主色在换肤之后再解析（按钮 DynamicResource 此时已换成新主题配色）。
             Func<Color> accentProvider = () => ResolveAccentColor(button, accentColorProvider);
-            return TryPlayCore(captureSource, host, origin, startRadius, applyTheme, accentProvider);
+            return TryPlayCore(captureSource, host, origin, startRadius, applyTheme, accentProvider, converge);
         }
 
         /// <summary>
@@ -183,23 +215,33 @@ namespace Kaleidoscope.UI.Views
         /// <param name="origin">揭示圆心，相对 host 左上角的 DIP 坐标。</param>
         /// <param name="applyTheme">真正替换资源字典的回调（同步执行，禁止 await）。</param>
         /// <param name="accentColorProvider">可选：光晕主色提供者（换肤之后调用）。</param>
+        /// <param name="converge">
+        /// 过渡方向：false（默认）= 从按钮向外扩散；true = 从四周向按钮圆心收缩（旧图完整覆盖含按钮，收完淡出）。
+        /// </param>
         public static bool TryPlay(
             FrameworkElement? captureSource,
             Panel host,
             Point origin,
             Action applyTheme,
-            Func<Color>? accentColorProvider = null)
+            Func<Color>? accentColorProvider = null,
+            bool converge = false)
         {
-            // 自定义圆心不知道触发控件的尺寸：从 DefaultStartRadius 的小光点起跳，不瞬间掀开半屏。
-            return TryPlayCore(captureSource, host, origin, DefaultStartRadius, applyTheme, accentColorProvider);
+            // 自定义圆心不知道触发控件的尺寸：从 DefaultStartRadius 的小光点起跳；
+            // 收缩方向只借用该基准推导收近节奏，最终固定收到圆心点（ConvergeEndRadius）。
+            return TryPlayCore(captureSource, host, origin, DefaultStartRadius, applyTheme, accentColorProvider, converge);
         }
 
         /// <summary>
         /// 揭示过渡核心实现（公开 <see cref="TryPlay"/> 与 <see cref="TryPlayForApplication"/> 共用）。
         /// </summary>
         /// <param name="startRadius">
-        /// 遮罩 Radius 起始值（起始透明区半径 = SolidEdgeStart × 该值），需盖住触发控件外轮廓；
-        /// 为 0 时等价于从圆心起扩。会被夹到终点半径的四分之一以内，避免小窗口/极端参数下溢出。
+        /// 遮罩 Radius 起始基准值：扩散方向决定起始透明按钮孔半径（= SolidEdgeStart × 该值），
+        /// 需盖住触发控件外轮廓；收缩方向只用于推导前段收近的节奏半径（终点固定收到圆心）。
+        /// 会被夹到终点半径的四分之一以内，避免小窗口/极端参数下溢出。
+        /// </param>
+        /// <param name="converge">
+        /// false = 扩散（透明孔由 startRadius 涨到 endRadius）；true = 收缩（旧图完整覆盖整窗，
+        /// 不挖按钮孔，圆半径由 endRadius 收到 <see cref="ConvergeEndRadius"/> 后移除覆盖层）。
         /// </param>
         private static bool TryPlayCore(
             FrameworkElement? captureSource,
@@ -207,7 +249,8 @@ namespace Kaleidoscope.UI.Views
             Point origin,
             double startRadius,
             Action applyTheme,
-            Func<Color>? accentColorProvider)
+            Func<Color>? accentColorProvider,
+            bool converge)
         {
             if (applyTheme == null) return false;
             if (host == null || !host.IsVisible) return false;
@@ -254,27 +297,16 @@ namespace Kaleidoscope.UI.Views
             };
             RenderOptions.SetBitmapScalingMode(overlay, BitmapScalingMode.HighQuality);
 
+            // 收缩方向不挖按钮透明孔（V2.11.9）：旧图完整盖住按钮，收缩全程按钮维持旧主题外观，
+            // 等圆收缩到按钮圆心消失后才露出新主题按钮；扩散方向靠遮罩中心的透明孔露出按钮。
+
             // 径向遮罩（绝对坐标，以 host 左上角为原点）：
-            // 中心透明 → SolidEdgeStart（0.86）比例内透明（新主题露出）→ 1.0 处不透明（旧图保留）。
-            // 柔边内用近似 smoothstep 的多档 alpha，过渡更柔，不会出现一条硬边圆弧。
-            // 动画只改 RadiusX/RadiusY，从按钮轮廓对应的起始半径涨到 endRadius，透明圆孔随之扩大。
-            RadialGradientBrush mask = new RadialGradientBrush
-            {
-                MappingMode = BrushMappingMode.Absolute,
-                Center = origin,
-                GradientOrigin = origin,
-                RadiusX = start,
-                RadiusY = start,
-                GradientStops =
-                {
-                    new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.0),
-                    new GradientStop(Color.FromArgb(0, 0, 0, 0), SolidEdgeStart),
-                    new GradientStop(Color.FromArgb(12, 0, 0, 0), SolidEdgeStart + 0.03),
-                    new GradientStop(Color.FromArgb(64, 0, 0, 0), SolidEdgeStart + 0.07),
-                    new GradientStop(Color.FromArgb(170, 0, 0, 0), SolidEdgeStart + 0.105),
-                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 1.0)
-                }
-            };
+            // · 扩散：中心透明（新主题露出）→ SolidEdgeStart（0.86）比例内透明 → 1.0 不透明（旧图保留），
+            //   动画把 Radius 从按钮轮廓涨到 endRadius，透明孔向外扩大；
+            // · 收缩：中心不透明（旧图保留，含按钮本身）→ 0.86 不透明 → 1.0 透明
+            //   （外圈新主题露出），动画把 Radius 从 endRadius 缩到 ConvergeEndRadius，旧图从四周向按钮收缩。
+            // 柔边内用近似 smoothstep 的多档 alpha，两个方向的渐变互为镜像，不会出现硬边圆弧。
+            RadialGradientBrush mask = CreateMaskBrush(origin, converge ? endRadius : start, converge);
             overlay.OpacityMask = mask;
 
             SpanAcross(host, overlay, OverlayZIndex);
@@ -299,7 +331,8 @@ namespace Kaleidoscope.UI.Views
                 // 不用独立的粗描边圆环（硬圆弧=拉帘感），也不用 DropShadowEffect
                 // （全窗大小的元素挂 Effect 会整块位图化再模糊，每帧代价高、容易拖慢动画）。
                 Color accent = ResolveAccentColor(accentColorProvider);
-                RadialGradientBrush glowBrush = CreateGlowBrush(origin, start, accent);
+                // 柔光带初始半径必须与遮罩初始半径一致：扩散从按钮外缘起，收缩从全屏外圈起。
+                RadialGradientBrush glowBrush = CreateGlowBrush(origin, converge ? endRadius : start, accent);
                 Rectangle glowLayer = new Rectangle
                 {
                     Fill = glowBrush,
@@ -320,10 +353,11 @@ namespace Kaleidoscope.UI.Views
                 TimeSpan leadIn = TimeSpan.FromMilliseconds(LeadInMs);
                 TimeSpan duration = TimeSpan.FromMilliseconds(DurationMs);
 
-                // 半径轨道：前 140ms 在按钮外缘蓄力晕开（对应按钮注墨/收光），
-                // 之后平缓加速铺满窗口并柔收（旧版 EaseOut 起手一帧掀半屏 = 拉帘感来源）。
-                DoubleAnimationUsingKeyFrames radiusX = CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration);
-                DoubleAnimationUsingKeyFrames radiusY = CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration);
+                // 半径轨道：扩散是前 140ms 在按钮外缘蓄力晕开（对应按钮注墨/收光），
+                // 之后平缓加速铺满窗口并柔收（旧版 EaseOut 起手一帧掀半屏 = 拉帘感来源）；
+                // 收缩是它的倒放：先 420ms 从全屏收近按钮外圈，最后 140ms 加速收束到按钮圆心（收完移除覆盖层）。
+                DoubleAnimationUsingKeyFrames radiusX = CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge);
+                DoubleAnimationUsingKeyFrames radiusY = CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge);
                 radiusX.Completed += (s, e) =>
                 {
                     // 被新一轮揭示打断/替换后，旧回调不得清掉新元素。
@@ -334,16 +368,30 @@ namespace Kaleidoscope.UI.Views
                 mask.BeginAnimation(RadialGradientBrush.RadiusYProperty, radiusY);
 
                 // 柔光带半径与遮罩严格同步（同一套关键帧数据），光波始终贴着柔边。
-                glowBrush.BeginAnimation(RadialGradientBrush.RadiusXProperty, CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration));
-                glowBrush.BeginAnimation(RadialGradientBrush.RadiusYProperty, CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration));
+                glowBrush.BeginAnimation(RadialGradientBrush.RadiusXProperty,
+                    CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge));
+                glowBrush.BeginAnimation(RadialGradientBrush.RadiusYProperty,
+                    CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge));
 
-                // 柔光随扩散渐隐：前段保持亮度贴着按钮接力涟漪，随后淡到 0。
+                // 柔光渐隐：扩散全程从按钮外缘起亮、随后淡到 0（起点接按钮涟漪）；
+                // 收缩从 0 渐入（避免第一帧四角突然冒出紫光），收束尾段与边界一起淡出。
                 DoubleAnimationUsingKeyFrames glowFade = new DoubleAnimationUsingKeyFrames();
-                glowFade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LeadInMs * 0.6)),
-                    new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(duration),
-                    new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                if (converge)
+                {
+                    glowFade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LeadInMs * 0.8)),
+                        new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(duration),
+                        new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                }
+                else
+                {
+                    glowFade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LeadInMs * 0.6)),
+                        new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(duration),
+                        new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                }
                 glowLayer.BeginAnimation(UIElement.OpacityProperty, glowFade);
 
                 return true;
@@ -410,8 +458,8 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 创建柔光带径向渐变：中心与远处都透明，只有扩散边界附近（半径 78%~100%）
-        /// 叠一圈主色半透明光波，边界像光漫开而不是硬圆弧。
+        /// 创建柔光带径向渐变：中心与远处都透明，只有运动边界附近（半径 78%~100%）
+        /// 叠一圈主色半透明光波，边界像光漫开而不是硬圆弧（扩散/收缩共用，半径由调用方按方向传入）。
         /// </summary>
         private static RadialGradientBrush CreateGlowBrush(Point origin, double radius, Color accent)
         {
@@ -438,18 +486,74 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 生成半径扩散轨道（遮罩与柔光带共用同一套数值，保证边界严格重合）：
-        /// 0 → leadIn：按钮外缘蓄力晕开（QuadraticEase EaseOut）；
-        /// leadIn → 总时长：平缓加速铺满窗口并柔收（SineEase EaseInOut）。
+        /// 创建径向遮罩：扩散=中心透明、外缘不透明（透明孔向外涨，旧图被推开）；
+        /// 收敛=中心不透明、外缘透明（旧图圆向内缩，外圈先露出新主题）。
+        /// 两个方向的渐变互为镜像，柔边内用近似 smoothstep 的多档 alpha，不会出现硬边圆弧。
+        /// </summary>
+        private static RadialGradientBrush CreateMaskBrush(Point origin, double initialRadius, bool converge)
+        {
+            double radius = Math.Max(0.0, initialRadius);
+            RadialGradientBrush brush = new RadialGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                Center = origin,
+                GradientOrigin = origin,
+                RadiusX = radius,
+                RadiusY = radius
+            };
+
+            double s = SolidEdgeStart;
+            if (converge)
+            {
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.0));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), s));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(170, 0, 0, 0), s + 0.035));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(64, 0, 0, 0), s + 0.07));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(12, 0, 0, 0), s + 0.11));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 1.0));
+            }
+            else
+            {
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.0));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), s));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(12, 0, 0, 0), s + 0.03));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(64, 0, 0, 0), s + 0.07));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(170, 0, 0, 0), s + 0.105));
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), 1.0));
+            }
+
+            return brush;
+        }
+
+        /// <summary>
+        /// 生成半径轨道（遮罩与柔光带共用同一套数值，保证边界严格重合）。
+        /// 扩散：0 → leadIn 按钮外缘蓄力晕开（QuadraticEase EaseOut），
+        /// leadIn → 总时长 平缓加速铺满窗口并柔收（SineEase EaseInOut）。
+        /// 收缩是它的倒放：0 → (总时长−leadIn) 由 SineEase EaseInOut 从全屏收近到按钮外圈，
+        /// 最后 leadIn 由 QuadraticEase EaseIn 加速收束到按钮圆心（ConvergeEndRadius），
+        /// 旧图不透明区随之缩成圆心一点后由清理回调移除。
         /// </summary>
         private static DoubleAnimationUsingKeyFrames CreateRadiusTrack(
             double start,
             double leadInEnd,
             double endRadius,
             TimeSpan leadIn,
-            TimeSpan duration)
+            TimeSpan duration,
+            bool converge)
         {
             DoubleAnimationUsingKeyFrames track = new DoubleAnimationUsingKeyFrames();
+            if (converge)
+            {
+                // 终点半径收到按钮圆心：不挖按钮孔，旧图（含旧主题按钮画面）整体缩到中心点后消失，
+                // 收缩全程按钮保持旧外观，收完才露出新主题按钮。
+                track.KeyFrames.Add(new LinearDoubleKeyFrame(endRadius, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                track.KeyFrames.Add(new EasingDoubleKeyFrame(leadInEnd, KeyTime.FromTimeSpan(duration - leadIn),
+                    new SineEase { EasingMode = EasingMode.EaseInOut }));
+                track.KeyFrames.Add(new EasingDoubleKeyFrame(ConvergeEndRadius, KeyTime.FromTimeSpan(duration),
+                    new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                return track;
+            }
+
             track.KeyFrames.Add(new LinearDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)));
             track.KeyFrames.Add(new EasingDoubleKeyFrame(leadInEnd, KeyTime.FromTimeSpan(leadIn),
                 new QuadraticEase { EasingMode = EasingMode.EaseOut }));

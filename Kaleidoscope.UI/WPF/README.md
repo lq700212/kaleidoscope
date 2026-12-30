@@ -190,17 +190,24 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 派生：`KxThemeSwitchButton`（月相形变）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
-**`KxThemeRevealTransition`（V2.11.7，RFIDPostPro 反哺）**
-- 主题切换的"从按钮扩散"圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?)`
+**`KxThemeRevealTransition`（V2.11.9，RFIDPostPro 反哺）**
+- 主题切换的双向圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?, converge = false)`
   自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照盖最上层 → 调宿主的
-  `applyTheme` 换资源字典 → 径向遮罩从顶栏 `KxThemeSwitchButton` 圆心把旧图推开；`TryPlay` 供自定义
+  `applyTheme` 换资源字典 → 径向遮罩以顶栏 `KxThemeSwitchButton` 为圆心做圆形过渡；`TryPlay` 供自定义
   捕获源/宿主/圆心；`CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧 Completed 回调误删）。
-- 动效口径（V2.11.7 实机反馈修复）：起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
+- 方向（`converge` 参数）：`false`（默认）= 正向扩散（深→浅 / 太阳→月亮），旧图被从按钮圆心向外推开的
+  透明孔擦除；`true` = 反向收缩（浅→深 / 月亮→太阳），旧图完整覆盖整窗（**不挖按钮孔、按钮保持旧主题
+  外观**），渐变与扩散镜像（中心不透明 → 外缘透明），外圆半径从全屏收到按钮圆心（`ConvergeEndRadius=0.5`）
+  后移除覆盖层、新主题从窗口四周先露出，收完才露出新主题按钮。宿主按切换方向传 `converge: dark`。
+- 动效口径（V2.11.7 起，V2.11.9 修正收缩）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
   `SolidEdgeStart`；找不到按钮/`TryPlay` 退回 `DefaultStartRadius=16`），按钮自身月相形变与涟漪
-  全程在新主题下可见；总时长 560ms 分两段——前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，
+  全程在新主题下可见；收缩方向不挖孔，旧图完整盖住按钮（按钮月相形变仍在后台 0.44s 同拍完成、被旧图遮挡），
+  收完才露出新主题按钮；总时长 560ms 分两段——扩散前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，
   `QuadraticEase EaseOut`，对应按钮"注墨/收光"），随后 420ms `SineEase EaseInOut` 扩散铺满并柔收；
-  柔边 `SolidEdgeStart=0.86`（0~0.86 全透明、14% 渐隐带多档 alpha 近似 S 曲线）；贴边一圈主色
-  柔光带（铺满 `Rectangle` + `RadialGradientBrush`，半径与遮罩共用同一套关键帧同步扩散、随后淡出）。
+  收缩为倒放（前 420ms `SineEase EaseInOut` 从全屏收近按钮，最后 140ms `QuadraticEase EaseIn`
+  加速收束到按钮圆心后移除覆盖层）；柔边 `SolidEdgeStart=0.86`（渐变内多档 alpha 近似 S 曲线）；贴边一圈主色
+  柔光带（铺满 `Rectangle` + `RadialGradientBrush`，半径与遮罩共用同一套关键帧同步移动，扩散尾段渐隐、
+  收缩从 0 渐入后尾段淡出）。
 - 与 `KxThemeSwitchButton` 的关联：圆心与默认光晕色来源自动从可见树里取 `KxThemeSwitchButton`
   （`RippleBrush` → `GlowBrush` → `HoverForeground`），找不到按钮回落内容中心；宿主不传色时再回落库键板
   `Brush.Shell.Primary` 与默认紫 `#7C3AED`。库内不出现任何宿主专有资源键 / x:Name。
@@ -209,7 +216,7 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
   `applyTheme` 与入树/启动动画必须同一同步调用链；捕获失败返回 false 由调用方直接换肤，
   `applyTheme` 异常撤 overlay 后原样抛出。
 - 启动阶段窗口未显示/最小化 → `TryPlayForApplication` 返回 false（启动不播动画）。
-- RFIDPostPro 宿主用法：`ThemeService.Apply` 里 `KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), ResolveRevealAccentColor)`；
+- RFIDPostPro 宿主用法：`ThemeService.Apply` 里 `KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), ResolveRevealAccentColor, converge: dark)`；
   `MainWindow.OnClosed` 调 `CancelCurrent()`；离屏截图 harness 在换肤后调 `CancelCurrent()`。
 
 **`KxDonutChart` / `KxWaterRippleLayer` / `KxLiquidGlassBar`**

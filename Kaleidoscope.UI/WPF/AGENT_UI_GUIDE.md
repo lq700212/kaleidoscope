@@ -273,16 +273,20 @@ public partial class SomeDialog : ChromeDialogWindow
 - 尺寸、图标、动效、ToolTip、无障碍名都在控件构造里，宿主只给业务绑定。
 - **`KxThemeSwitchButton` 只绑 `IsDarkTheme`**。不要同时绑 `Click`/`Command` 去切主题，
   否则控件内部动画与宿主命令互相覆盖，表现为"闪一下又变回去"。
-- **主题切换"从按钮扩散"过渡**用 `KxThemeRevealTransition`（库内静态助手，圆心自动取顶栏
-  可见的 `KxThemeSwitchButton`）：宿主只传真正换主题字典的回调，换肤瞬间旧图从按钮圆心推开：
+- **主题切换双向揭示过渡**用 `KxThemeRevealTransition`（库内静态助手，圆心自动取顶栏
+  可见的 `KxThemeSwitchButton`）：宿主只传真正换主题字典的回调，并按方向传 `converge`
+  （切深色 = 月亮→太阳反向收缩，切浅色 = 太阳→月亮正向扩散）：
   ```csharp
-  if (dark != IsDark && KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark)))
+  if (dark != IsDark
+      && KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), null, converge: dark))
       return;       // 已播揭示过渡（回调已被调用）；可选第二参 Func<Color> 指定光晕主色
   ApplyCore(dark);  // 启动阶段窗口未显示/最小化时直接换
   ```
-  动效要点（V2.11.7）：起始透明孔包住按钮轮廓（按钮半径 + 1px），按钮自身月相形变/涟漪全程可见；
-  总 560ms 分两段（前 140ms 贴按钮蓄力晕开、后 420ms `SineEase EaseInOut` 铺满柔收）；柔边
-  `SolidEdgeStart=0.86`，边界是一圈同步扩散渐隐的主色柔光带（`RadialGradientBrush`，无硬描边圆环，
+  动效要点（V2.11.9）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px），按钮自身月相形变/涟漪全程可见；
+  收缩方向**不挖按钮孔**，旧图完整覆盖整窗（含按钮），收缩全程按钮保持旧主题外观、收完才露出新主题按钮；
+  总 560ms 分两段（扩散：前 140ms 贴按钮蓄力晕开 + 后 420ms `SineEase EaseInOut` 铺满柔收；
+  收缩倒放：前 420ms 从全屏收近 + 最后 140ms `QuadraticEase EaseIn` 收束到按钮圆心后移除覆盖层）；柔边
+  `SolidEdgeStart=0.86`，边界是一圈同步移动的主色柔光带（`RadialGradientBrush`，无硬描边圆环，
   禁 `DropShadowEffect`）。
   窗口关闭 / 离屏截图前调 `KxThemeRevealTransition.CancelCurrent()`。详见
   `WPF/README.md` 的 `KxThemeRevealTransition` 段与 `cards/wpf/KxThemeRevealTransition.md`。
