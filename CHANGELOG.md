@@ -1,8 +1,31 @@
 # 版本改动记录
 
-## 未发布（2026-12-29）KxThemeRevealTransition：主题切换"从按钮扩散"圆形揭示过渡下沉
+## V2.11.9（2026-12-30）IntegrityGuard 中文验签修复 + LicenseIssuer 状态路径拆行 + 主题揭示过渡 + 相机并行枚举 + confuse-host 去水印
 
-### 新增
+> 把 V2.11.8 之后累积的 5 条改动（2026-12-26 ~ 12-30）一并定版；宿主 AgingTestSystem 2.0.8 起升级接入。
+
+### LicenseIssuer：私钥状态与路径拆两行，修路径整段被裁掉（2026-12-30）
+
+#### 修复
+
+- **`Tools/LicenseIssuer/IssuerForm.cs`**：底部 `_lblKeyStatus` 原先把"私钥状态… —— 完整路径"
+  拼成一条放在 592px 宽的 Label 里，实测整串约 603px 越界；Label（非 AutoSize）超宽会按空格
+  断行，而路径无空格被整体挤到第二行，Label 只有 20px 一行高 → 路径整段被裁掉，界面上只剩
+  状态文案和破折号（看起来像一条横线）。改为**状态一行 + 路径一行**：`_lblKeyStatus` 只显示
+  状态，新增 `_lblKeyPath` 独占整行显示"路径：<完整路径>"（约 390px 可完整显示）；两行都设
+  `AutoEllipsis = true` 强制单行省略（路径再长也只省略尾部，不再自动换行吞字），路径行挂
+  `ToolTip` 悬停看完整文本（`Dispose` 释放）。窗体 `ClientSize` 640×560 → 640×580，
+  按钮行/消息行同步下移 24px，头部 ASCII 布局图同步更新。
+
+#### 已验证
+
+- 子模块 `Tools/LicenseIssuer/LicenseIssuer.csproj` Release 构建 0 error，产物复制回宿主
+  `tools/LicenseIssuer/LicenseIssuer.exe`；实机启动截图复核：DPAPI 保护态（绿）与临时无密钥
+  目录的缺失态（橙）都完整显示状态行 + 路径行，不再换行丢路径。
+
+### KxThemeRevealTransition：主题切换"从按钮扩散"圆形揭示过渡下沉（2026-12-29）
+
+#### 新增
 
 - **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**（WPF 静态助手，RFIDPostPro 反哺）：
   点击主题开关时把当前界面旧主题快照盖最上层 → 立刻调用宿主传入的换皮回调替换资源字典 →
@@ -27,14 +50,14 @@
 - **`Kaleidoscope.UI/WPF/Views/KxThemeSwitchButton.cs`**：类头注释补「换肤过渡」一节，说明控件
   自身只负责月相形变与 `IsDarkTheme`，揭幕过渡由 `KxThemeRevealTransition` 提供及标准接线方式。
 
-### 文档 / 索引
+#### 文档 / 索引
 
 - `Kaleidoscope.UI/agent-index/overrides.json` 补 `KxThemeRevealTransition` 别名条目，
   `KxThemeSwitchButton` 意图补「配合 KxThemeRevealTransition」；重建 `agent-index`（类 67、别名覆盖 67/67）。
 - `Kaleidoscope.UI/WPF/README.md` 新增 `KxThemeRevealTransition` 段；
   `Kaleidoscope.UI/WPF/AGENT_UI_GUIDE.md` §4.4 补扩散过渡接线；`Kaleidoscope.UI/README.md` 控件计数 66→67（WPF 33→34）。
 
-### 已验证
+#### 已验证
 
 - 宿主 RFIDPostPro Debug 构建 0 error（`Kaleidoscope.UI` 双目标 net472 / net8.0-windows 均通过，新文件 0 警告）。
 - 宿主实机复验（`tools/UiShot --live` 真实主窗）：鼠标点击顶栏主题按钮，浅→深 / 深→浅双向圆形揭示正常——
@@ -43,13 +66,13 @@
 - 索引与审计：`kx_ui_index.py --build` / `--check` 类 67、别名覆盖 67/67 全 PASS；
   宿主 `kx_ui_audit.py src --strict` 命中 0 条 PASS。
 
-### 版本
+#### 版本
 
 - `Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj` `<Version>2.11.5 → 2.11.6`。
 
-## 未发布（2026-12-27）KxCameraDiscovery 三品牌并行枚举提速
+### KxCameraDiscovery 三品牌并行枚举提速（2026-12-27）
 
-### 优化
+#### 优化
 
 - **`Kaleidoscope/Cameras/KxCameraDiscovery.cs` `EnumAllCameras` 三品牌改为并行枚举**（对位 HJVision
   原版 V4.4.476 相机识别提速同步）：大恒/海康/海康 3D 三路 SDK 彼此独立，原串行耗时相加
@@ -58,9 +81,9 @@
   ≈ 海康广播 1-2 秒。返回顺序仍固定为大恒→海康→3D（与旧版一致），每品牌异常独立记日志返回
   空表不弹框（类头注释已同步）。
 
-## 未发布（2026-12-27）confuse-host.ps1 支持 -RemoveProtections 去水印 + 发版链说明同步
+### confuse-host.ps1 支持 -RemoveProtections 去水印 + 发版链说明同步（2026-12-27）
 
-### 新增
+#### 新增
 
 - **`Tools/confuse-host.ps1` 新增 `-RemoveProtections` 参数**：可为动态生成的 ConfuserEx 工程追加
   `<protection id="..." action="remove" />` 规则，用于关闭 ConfuserEx 引擎强制插入的 `watermark`
@@ -71,9 +94,9 @@
   Authenticode 签名 + 完整性清单 `HuaJiVision.integrity` → 冒烟与混淆版功能验收 → zip + SHA256SUMS 的
   流程，明确原 `Tools\confuse_release.crproj` 已退役。
 
-## 未发布修复（2026-12-26）IntegrityGuard 托管验签对非 ASCII 文件名宿主必失败
+### IntegrityGuard 托管验签对非 ASCII 文件名宿主必失败（2026-12-26）
 
-### 修复
+#### 修复
 
 - **`Kaleidoscope/Security/IntegrityGuard.cs` `VerifyCore` 签名截取字符索引/字节索引混用**：
   `unsignedEnd` 来自 `content.LastIndexOf("\nSIG ")`（**字符**索引），原实现却用它当**字节**长度

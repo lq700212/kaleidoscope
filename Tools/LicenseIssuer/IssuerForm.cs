@@ -47,9 +47,11 @@ namespace LicenseIssuer
         private TextBox _txtCode;
         private Button _btnCopy;
         private Label _lblKeyStatus;
+        private Label _lblKeyPath;
         private Button _btnProtect;
         private Button _btnGenerate;
         private Label _lblMessage;
+        private readonly ToolTip _toolTip = new ToolTip();
 
         /// <summary>构造窗体：全部界面代码手写（无 .Designer 分部），避免设计器重排打乱注释里的布局图。</summary>
         public IssuerForm()
@@ -58,9 +60,15 @@ namespace LicenseIssuer
             RefreshKeyStatus();
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _toolTip.Dispose();
+            base.Dispose(disposing);
+        }
+
         // ════════════════════════════════════════════════════════════════════
         //  界面搭建
-        //  布局（ClientSize 640×560，自上而下）：
+        //  布局（ClientSize 640×580，自上而下）：
         //  ┌──────────────────────────────────────────────────────────┐
         //  │ pnlBanner 蓝横幅 52px：授权签发工具（厂商内部专用）          │
         //  ├──────────────────────────────────────────────────────────┤
@@ -74,7 +82,8 @@ namespace LicenseIssuer
         //  │    [ txtCode 只读多行 96px ]                               │
         //  │    [ 复制激活码 ]                                          │
         //  │ ── 分隔线 ──────────────────────────────────────────────── │
-        //  │ lblKeyStatus 私钥路径/状态（绿=可用，橙=缺失）              │
+        //  │ lblKeyStatus 私钥状态（绿=可用，橙=缺失/明文）              │
+        //  │ lblKeyPath   私钥文件完整路径（单行省略，悬停看全文）        │
         //  │ [ 保护私钥 ]  [ 生成新密钥对… ]                             │
         //  │ lblMessage 操作结果行                                      │
         //  └──────────────────────────────────────────────────────────┘
@@ -82,7 +91,7 @@ namespace LicenseIssuer
         private void BuildUi()
         {
             Text = "授权签发工具（厂商内部）";
-            ClientSize = new Size(640, 560);
+            ClientSize = new Size(640, 580);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -240,13 +249,24 @@ namespace LicenseIssuer
                 Text = "私钥状态：读取中…",
                 Left = left, Top = 480, Width = width, Height = 20,
                 ForeColor = MutedColor,
+                AutoEllipsis = true,   // 单行尾部省略：Label 非 AutoSize 时文本超宽会自动换行，第二行会被高度裁掉
             };
             Controls.Add(_lblKeyStatus);
+
+            // 路径独立一行：状态文案 + 路径拼在一条里会贴着 592px 上限，路径稍长就整段换行消失
+            _lblKeyPath = new Label
+            {
+                Text = "",
+                Left = left, Top = 502, Width = width, Height = 18,
+                ForeColor = MutedColor,
+                AutoEllipsis = true,
+            };
+            Controls.Add(_lblKeyPath);
 
             _btnProtect = new Button
             {
                 Text = "保护私钥（DPAPI）",
-                Left = left, Top = 504, Width = 150, Height = 28,
+                Left = left, Top = 528, Width = 150, Height = 28,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.White,
                 ForeColor = LabelColor,
@@ -258,7 +278,7 @@ namespace LicenseIssuer
             _btnGenerate = new Button
             {
                 Text = "生成新密钥对…",
-                Left = left + 162, Top = 504, Width = 150, Height = 28,
+                Left = left + 162, Top = 528, Width = 150, Height = 28,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.White,
                 ForeColor = WarnColor,
@@ -270,7 +290,7 @@ namespace LicenseIssuer
             _lblMessage = new Label
             {
                 Text = "",
-                Left = left + 324, Top = 510, Width = width - 324, Height = 20,
+                Left = left + 324, Top = 534, Width = width - 324, Height = 20,
                 ForeColor = MutedColor,
                 TextAlign = ContentAlignment.MiddleRight,
             };
@@ -453,26 +473,35 @@ namespace LicenseIssuer
             }
         }
 
-        /// <summary>刷新底部私钥状态（路径/存在/保护格式）。</summary>
+        /// <summary>
+        /// 刷新底部私钥状态（状态一行、路径一行）。
+        /// 【为什么拆两行】状态文案 + 完整路径拼成一条时已贴近 Label 宽度上限（592px），
+        /// 路径稍长就触发 Label 自动换行，而 Label 只有一行高——整段路径被裁掉只剩前面的破折号。
+        /// 拆开后路径独占整行（仍设 AutoEllipsis 单行省略保底），悬停路径行可看完整文本。
+        /// </summary>
         private void RefreshKeyStatus()
         {
+            string pathText = "路径：" + LicenseIssuerCore.KeyFilePath;
+            _lblKeyPath.Text = pathText;
+            _toolTip.SetToolTip(_lblKeyPath, pathText);
+
             bool exists = LicenseIssuerCore.HasPrivateKey();
             bool protectedKey = LicenseIssuerCore.IsProtectedKeyFile();
             if (!exists)
             {
-                _lblKeyStatus.Text = "私钥状态：缺失 —— " + LicenseIssuerCore.KeyFilePath;
+                _lblKeyStatus.Text = "私钥状态：缺失";
                 _lblKeyStatus.ForeColor = WarnColor;
                 _btnProtect.Enabled = false;
             }
             else if (protectedKey)
             {
-                _lblKeyStatus.Text = "私钥状态：可用（DPAPI 保护） —— " + LicenseIssuerCore.KeyFilePath;
+                _lblKeyStatus.Text = "私钥状态：可用（DPAPI 保护）";
                 _lblKeyStatus.ForeColor = OkColor;
                 _btnProtect.Enabled = false;
             }
             else
             {
-                _lblKeyStatus.Text = "私钥状态：可用（明文，建议点【保护私钥】） —— " + LicenseIssuerCore.KeyFilePath;
+                _lblKeyStatus.Text = "私钥状态：可用（明文，建议点【保护私钥】）";
                 _lblKeyStatus.ForeColor = WarnColor;
                 _btnProtect.Enabled = true;
             }
