@@ -247,7 +247,7 @@
        语义图标按钮子类族（V2.6.1）：开箱即用
 
        【干什么】把宿主反复手抄的"固定语义图标钮"收成四个子类，宿主只给 Command：
-         · KxThemeSwitchButton  深色/浅色主题切换（月亮↔太阳形变，IsDarkTheme 双向绑定）
+         · KxThemeSwitchButton  深色/浅色主题切换（太阳↔月亮三段连续形变，全程线描无填充，IsDarkTheme 双向绑定）
          · KxRefreshButton      刷新当前页（图标顺时针转一圈）
          · KxPairPhoneButton    手机扫码配对（图标左右摇摆）
          · KxSettingsButton     打开设置（齿轮顺时针转一圈，V2.10.0 新增）

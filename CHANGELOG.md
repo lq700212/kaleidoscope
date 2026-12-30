@@ -1,5 +1,134 @@
 # 版本改动记录
 
+## V2.11.13（2026-12-30）KxThemeSwitchButton：太阳光芒段加长到 0.46s + 中段外冲包络，收起/发散肉眼清晰可见
+
+### 改动（WPF 线 `2.11.12 → 2.11.13`）
+
+- **背景**：实机反馈太阳光芒的收起（深→浅）和发散（浅→深）太快，基本看不到动画。
+  根因：此前三段各 0.18s（总 0.54s），光芒段与圆/月相段同长，而光芒绘制从 0↔r11
+  且没有幅度变化，14px 图标上 0.18s 的细线短行程几乎一闪而过。
+- **`Kaleidoscope.UI/WPF/Views/SunMoonGlyph.cs`**：
+  - **时长拆开**：`ShapeSegmentSeconds = 0.18`（圆放大/缩小、月相）、
+    `RaySegmentSeconds = 0.46`（光芒收起/发散单独加长）、
+    `SwitchDurationSeconds = 0.18 + 0.18 + 0.46 = 0.82`。
+  - **`BeginSegment(property, from, to, beginSeconds, durationSeconds, IEasingFunction)`**：
+    显式传起止时间与缓动（原只有 beginSeconds，段长取统一常量）。
+  - **`PlayToSunAsync`**（浅→深，月亮→太阳）：
+    `Phase 1→0` @0s 0.18s `SineEase EaseInOut` → `Radius 9→4` @0.18s 0.18s `SineEase EaseInOut`
+    → `RayProgress 0→1` @0.36s **0.46s `QuadraticEase EaseOut`**（先快速甩出再缓缓落位）。
+  - **`PlayToMoonAsync`**（深→浅，太阳→月亮）：
+    `RayProgress 1→0` @0s **0.46s `QuadraticEase EaseIn`**（发散的时间倒放，先蓄势后加速收拢）
+    → `Radius 4→9` @0.46s 0.18s `SineEase EaseInOut` → `Phase 0→1` @0.64s 0.18s `SineEase EaseInOut`。
+  - **`OnRender` 光芒中段外冲包络**：`RaySwell = 4.4`（设计单位）；
+    `inner = (4 + 5 * rays) * scale`，`outer = (4 + 7 * rays + RaySwell * Math.Sin(Math.PI * rays)) * scale`。
+    `rays = 0` 不画、`rays = 1` 严格 r9~r11（**静态太阳/月亮外观完全不变**）；中段外端冲到约 r12.5、
+    线长拉长约 1 倍，先外冲再回落，动势明显。绘制允许中段超出 14×14 图标框（`KxIconButton` 模板与控件
+    全链路无 `ClipToBounds`/Clip，26px 按钮内峰值半径约 7.9px < 按钮半径 13px，不会被裁）。
+- **`KxThemeSwitchButton.cs` / `KxThemeRevealTransition.cs` 注释同步**：按钮总形变 0.82s；
+  揭示过渡仍 560ms（`DurationMs=560`、`LeadInMs=140` 未动），只负责整窗换色——深→浅在 560ms 时处于
+  光芒收起段中段、浅→深处于收缩揭示末尾，揭示结束后按钮继续完成剩余光芒/月相形变；
+  浅→深收缩方向旧图上方镜像层（V2.11.12）与真实图标绑定同一组 DP，移除覆盖层后无缝衔接。
+- **文档同步**：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md` §4.4、`agent-index/overrides.json`
+  （`SunMoonGlyph` / `KxThemeSwitchButton` / `KxThemeRevealTransition` 意图）、重建 `agent-index` 卡片，库版本 2.11.13。
+
+#### 已验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472`、宿主 App / UiShot 0 error。
+- 真机 `00_ExeBuild\RFIDPostPro.exe` 鼠标点击顶栏主题按钮抓帧（10~15ms 间隔，裁按钮区 92×66，8× 放大逐帧比对）：
+  - 浅→深（收缩）：月牙→满月→太阳圆缩小→光芒 0.46s 内从圆壳逐条甩出、中段外冲伸展更长、
+    再回落成静态太阳（r9~r11），揭示扩散结束后按钮继续完成光芒落位；
+  - 深→浅（扩散）：静态太阳 8 条光芒先外冲再逐条收回圆壳→圆放大成满月→切出月牙，三段衔接连续无跳变；
+  - 两方向结束后 `00_ExeBuild\appsettings.json` 的 `Ui.Theme` 回写 `light`。
+- `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --check` PASS；宿主 `kx_ui_audit.py src --strict` 0 命中 PASS。
+
+## V2.11.12（2026-12-30）KxThemeRevealTransition：收缩方向旧图上方叠「旧按钮区底色 + 独立 SunMoonGlyph 图标镜像」，按钮形变全程可见
+
+### 改动（WPF 线 `2.11.11 → 2.11.12`）
+
+- **`Kaleidoscope.UI/WPF/Views/KxThemeRevealTransition.cs`**：
+  - **背景（V2.11.9 遗留）**：收缩方向（浅→深）旧图完整覆盖整窗（不挖按钮透明孔，避免 V2.11.8 按钮中心提前
+    露出深色突兀），但按钮自己的月亮→太阳三段形变被旧图整块遮住，实机反馈“改了动画没生效”。
+  - **V2.11.12 修复**：换肤成功后、旧图与柔光之间叠一层 `Canvas _buttonStage`（`SpanAcross(host, stage, OverlayZIndex + 2)`，
+    高于旧图 `OverlayZIndex` 与柔光 `+1`），含两件：
+    - **底板**：只盖 22px 图标区圆片（`min(w,h) - 4`，即 `KxIconButton` 模板悬停柔光 `Glow` 的 22px 尺寸），
+      保留外侧 26px 按钮描边环不被盖掉、点击瞬间按钮外壳不闪；底色 `SampleButtonFill` 从旧快照按钮内环
+      （半径 `按钮半径 × 0.76`，图标外沿与圆壳描边之间）8 方向采样平均（只取 alpha=255 像素）——
+      悬停态采到旧浅紫柔光底、非悬停态采到旧顶栏底色，纯色顶栏零误差、渐变顶栏接近周边。
+    - **图标镜像**：独立 `SunMoonGlyph`（尺寸/描边沿用真实图标，`Stroke` 用 `applyTheme` 之前抓到的旧
+      `button.Foreground`），`Phase` / `Radius` / `RayProgress` 三个 DP 单向绑定真实图标（`button.Content as SunMoonGlyph`），
+      按钮三段形变逐帧同步到镜像；不镜像按钮外壳。
+  - **踩坑记录（V2.11.12 首版 `VisualBrush` 镜像，已删）**：
+    ① `VisualBrush(button)` 换肤后立刻画出新主题 chrome（深色 `RingBrush` 粗边 + 新悬停底/前景），
+       在旧浅色背景上出现“白底灰框”圆钮，像按钮提前变深色；改为独立 glyph 保留旧前景色；
+    ② `VisualBrush` 用 `ViewboxUnits=Absolute + (0,0,w,h)` 时坐标系相对 `Visual` 根而不是按钮局部，
+       按钮在窗口右上角会取到窗口左上空白块（镜像全空白）；必须用 `RelativeToBoundingBox`——最终方案不再用 VisualBrush。
+  - `TryPlayCore` 增 `KxThemeSwitchButton? button` 与 `Brush? oldForeground` 两参：
+    `TryPlayForApplication` 传入 `FindThemeSwitchButton(target)` 与 `button?.Foreground`（换肤前抓取）；
+    公开 `TryPlay` 两参传 `null`；`CleanupCurrent` 移除 `_buttonStage` 并清空引用；
+    采样不到完全不透明像素 / 找不到 `SunMoonGlyph` / 旧前景色为空时返回 `null`，退回仅旧图覆盖的原行为。
+  - 旧图遮罩、柔光带、半径轨道与节奏均不变（与按钮 0.54s 三段形变同拍）。
+- 文档同步：`WPF/README.md`（`KxThemeRevealTransition` 段收缩口径）、`WPF/AGENT_UI_GUIDE.md` §4.4、
+  `KxThemeSwitchButton.cs` / `KxThemeRevealTransition.cs` 注释、`agent-index/overrides.json` 与重建卡片。
+
+#### 已验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472`、宿主 App / UiShot 0 error。
+- 真机 `00_ExeBuild\RFIDPostPro.exe` 鼠标点击顶栏主题按钮抓帧（10~15ms 间隔，裁按钮区 92×66）：
+  - 浅→深（收缩）：全程旧浅色顶栏背景不变，按钮在旧背景上完成月牙→满月（R9）→太阳圆（R4）→光芒发散→太阳，
+    光晕收束结束后移除覆盖层露出深色新主题按钮；无白底灰框、无提前变深；
+  - 深→浅（扩散）：透明孔从按钮轮廓向外涨开，中心露出浅色悬停底 + 月牙，与静态终态一致；
+  - 两方向结束后 `00_ExeBuild\appsettings.json` 的 `Ui.Theme` 回写 `light`（验证前先回 light）。
+- `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --check` PASS；宿主 `kx_ui_audit.py src --strict` 0 命中 PASS。
+
+## V2.11.11（2026-12-30）KxThemeSwitchButton：太阳/月亮统一为 SunMoonGlyph，双向三段连续形变（全程线描无填充）
+
+### 改动（WPF 线 `2.11.9 → 2.11.11`）
+
+- **新增 `Kaleidoscope.UI/WPF/Views/SunMoonGlyph.cs`（替换已删除的 `MoonPhaseGlyph.cs`）**：
+  - 主题按钮的太阳/月亮合一图形，24 单位设计坐标系里只画描边（无填充）：
+    `Radius`（太阳圆 R4 ↔ 满月圆 R9）、`Phase`（满月 0 ↔ 月牙 1：外圆 R9 − 右上 45° 咬洞圆 R7，距 4.77）、
+    `RayProgress`（8 条放射光芒 r9~r11 收起/展开）三个 `AffectsRender` 依赖属性；
+    描边 `Stroke` / `StrokeThickness`（默认 2.2 设计单位，圆帽）。
+  - **三段同一条时间线**：`PlayToSunAsync()`（月牙→满月→太阳圆→光芒）与 `PlayToMoonAsync()`
+    （光芒→太阳圆→满月→月牙）一次挂上三段 `DoubleAnimation`（`BeginTime` 0 / 0.18 / 0.36s，
+    每段 0.18s、`SineEase EaseInOut`、`FillBehavior.HoldEnd`），三段用同一时钟起点、段间没有线程等待空档；
+    每段终点 = 下一段起点，总时长 0.54s（`SwitchDurationSeconds`）。
+    旧 `PlayPhaseAsync` / `PlayRadiusAsync` / `PlayRaysAsync` 分步驱动与 `AnimateAsync` 已删除。
+  - **整圆改 4 段三次贝塞尔 `CreateCircle`（kappa≈0.5523）**：`EllipseGeometry` 在 R4 小半径下被渲染器粗分
+    （14px 图标上略呈八边形），贝塞尔按像素自适应细分，`Radius` 4→9 缩放全程圆滑
+    （`Phase>0` 的月牙分支仍用 `CombinedGeometry(Exclude)` + `EllipseGeometry`，外圆 R9 不受影响）。
+  - `ShowStaticSun()`（R4 + 8 光芒 + Phase 0）/ `ShowStaticMoon()`（R9 + Phase 1 + 无光芒）。
+  - 删除上一版的 `MoonPhaseGlyph`（已无填充层，`Fill` / `FillOpacity` / `StrokeOpacity` / `PlayInkAsync` 在上一版即移除）。
+- **重写 `Kaleidoscope.UI/WPF/Views/KxThemeSwitchButton.cs`**：
+  - 视觉树由「太阳层 + 月亮层 + Viewbox 缩放 + 交叉淡入淡出」改为单个 `SunMoonGlyph`（14px、描边 2.2、
+    `Stroke` 绑 `Foreground`，点击涟漪与悬停配色仍继承 `KxIconButton`）；删除 `_sunGlyph` / `_moonGlyph` /
+    `_sunScale` / `_moonScale` / `FadeTo` / `ScaleTo` / `SegmentSeconds` 等旧图层与缩放实现。
+  - 双向三段链式形变（每段 0.18s 共 0.54s，与 560ms 揭示过渡同拍；每段终点 = 下一段起点，无交叉淡入淡出）：
+    - 深 → 浅（太阳 → 月亮）：收起光芒 `RayProgress 1→0` → 太阳圆放大成满月 `Radius 4→9` → 满月切开缺口 `Phase 0→1` 成月牙；
+    - 浅 → 深（月亮 → 太阳）：月牙铺平 `Phase 1→0` 成满月 → 满月缩小成太阳圆 `Radius 9→4` → 发散光芒 `RayProgress 0→1`。
+  - 月亮全程只描边、无任何填充；两方向都在点击瞬间换肤（播放第一段前 `SetCurrentValue(IsDarkThemeProperty, …)`）；
+    `_switching` 防连点重入，`finally` 收敛到 `ShowStaticSun` / `ShowStaticMoon`；外部改 `IsDarkTheme` 只在非动画中直接切静态图标；
+    静态外观不变（深色 = 太阳 R4 + 8 光芒，浅色 = 线描月牙，画廊截图无需重跑）。
+- 文档同步：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md` §4.4（三段时序 / 0.54s 同一时间线）、
+  `KxThemeRevealTransition.cs` 注释（按钮形变 0.54s 同拍，去掉月相旧措辞）、`agent-index/overrides.json`
+  （`MoonPhaseGlyph` → `SunMoonGlyph`、`KxThemeSwitchButton` 意图更新）、`Themes/Generic.xaml` 注释，重建 `agent-index`
+  （删除 `MoonPhaseGlyph` 旧卡片、生成 `SunMoonGlyph` 卡片，库版本 2.11.11）。
+
+#### 已验证
+
+- `dotnet build Kaleidoscope.UI/WPF/Kaleidoscope.UI.csproj -f net472` 0 error；宿主 App / UiShot 构建 0 error。
+- 4× 放大逐帧抓图（127 帧、约 15ms 间隔、`RenderTargetBitmap` 384 DPI，渲染后读 DP 与帧同步）：
+  - 月亮→太阳：`Phase 1→0`（0~180ms 区间采样 36~161ms）→ `Radius 9→4`（180~360ms 区间采样 178~348ms）
+    → `RayProgress 0→1`（360~540ms 区间采样 366~523ms），三段零重叠，终态 `P0 R4 Y1 IsDarkTheme=True`；
+  - 太阳→月亮：`RayProgress 1→0`（0~180ms 区间采样 29~153ms）→ `Radius 4→9`（180~360ms 区间采样 172~346ms）
+    → `Phase 0→1`（360~540ms 区间采样 364~523ms），三段零重叠，终态 `P1 R9 Y0 IsDarkTheme=False`；
+  - 目检：静态太阳 / 月牙正确，月亮全程只描边无实心填充（过渡帧中心像素变深系 R7 咬洞圆内弧描边扫过圆心，非填充），
+    R4 圆环改贝塞尔后放大圆滑无八边形棱角，三段首尾相接无 >1 帧等待空档。
+- 实机 `tools\UiShot.exe --live`（v1.0.7）点击顶栏主题按钮两次（浅→深→浅）：深色整窗 + 太阳、浅色整窗 + 线描月牙，
+  无覆盖层残留，`00_ExeBuild\appsettings.json` 的 `Ui.Theme` 落盘 `light`。
+- `python Kaleidoscope.UI/WPF/tools/kx_ui_index.py --check` PASS（67 类｜172 样式键｜67/67 别名覆盖）；
+  宿主 `kx_ui_audit.py src --strict` 命中 0 PASS。
+
 ## V2.11.10（2026-12-30）KxThemeRevealTransition 双向揭示（收缩不挖孔、按钮保持旧外观）+ 动效融合修复
 
 ### 双向揭示与收缩不挖孔：Kaleidoscope.UI WPF 线 2.11.7 → 2.11.9

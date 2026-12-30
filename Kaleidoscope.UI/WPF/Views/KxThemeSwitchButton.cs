@@ -2,30 +2,27 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeSwitchButton —— 深色 / 浅色主题切换按钮（精致版）【V2.6.1】。
+    /// KxThemeSwitchButton —— 深色 / 浅色主题切换按钮（精致版）【V2.6.1；V2.11.11 三段连续形变；V2.11.13 光芒段加长】。
     ///
     /// 【干什么】
     ///   一个开箱即用的主题开关：26px 圆形图标钮（外壳动效全部继承 <see cref="KxIconButton"/>），
-    ///   图标位做"月亮 ↔ 太阳"的单向链形变过渡：
-    ///     · 浅 → 深：线描月牙 →(注墨) 实心月牙 →(变圆) 满月 →(绽放) 太阳；
-    ///     · 深 → 浅：太阳 →(收光) 满月 →(变缺) 实心月牙 →(抽墨) 线描月牙。
-    ///   两个方向都只走一条单向链，每一段的起点形状等于上一段终点，中途没有折返。
+    ///   图标位用同一个 <see cref="SunMoonGlyph"/> 做"太阳 ↔ 月亮"的连续单链形变（全程线描、没有填充）：
+    ///     · 深 → 浅（太阳 → 月亮）：太阳收起光芒 → 太阳圆放大成满月 → 满月边缘收出缺口变月牙；
+    ///     · 浅 → 深（月亮 → 太阳）：月牙铺满成满月 → 满月缩小成太阳圆 → 发散光芒成太阳。
+    ///   每一段的起点形状就是上一段的终点，中途没有图层交叉淡入淡出，也没有折返；
+    ///   月亮只用描边画（<see cref="SunMoonGlyph"/> 没有填充层），过渡靠边缘线与轮廓变化完成。
     ///
     /// 【为什么需要它（Sinan 2026-11-30 三次实机反馈）】
     ///   主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排：
-    ///     · 动画时序（先注墨还是先变圆、主题在哪一拍切换）散落在宿主 code-behind；
+    ///     · 动画时序（先变圆还是先换肤、主题在哪一拍切换）散落在宿主 code-behind；
     ///     · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级，
     ///       看起来就是"实心突然消失、只剩一根线"；
     ///     · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成"月亮突然变太阳"。
-    ///   本控件把视觉、月相几何与动画时序收成一个类，宿主只做一件事：
+    ///   本控件把视觉、太阳/月亮几何与动画时序收成一个类，宿主只做一件事：
     ///   <c>IsDarkTheme</c> 双向绑定到自己的主题状态。
     ///
     /// 【怎么用】
@@ -62,12 +59,12 @@ namespace Kaleidoscope.UI.Views
     ///       return;        // 已播揭示过渡（回调已被调用）
     ///   ApplyCore(dark);   // 启动阶段主窗未可见时直接换
     ///   </code>
-    ///   收缩方向（切深色）覆盖层完整盖住按钮（不挖按钮孔），旧图连同旧按钮一起缩向圆心，
-    ///   本控件的月相形变仍在覆盖层下方按原时序进行，收缩结束移除覆盖层后才露出深色太阳。
+    ///   收缩方向（切深色）覆盖层不挖按钮孔，但在旧图上方叠「旧按钮区底色圆片 + 独立 SunMoonGlyph 图标镜像（旧前景色）」，
+    ///   旧背景不变、本控件的三段形变全程可见（V2.11.12 修复 V2.11.9 整块遮住按钮导致"像没生效"）。
     ///
     /// 【三条纪律】
-    ///   ① <b>不要再给按钮绑 Click/Command 去切主题</b>：控件会在动画的对应拍子自己翻转
-    ///      <see cref="IsDarkTheme"/>（浅→深在第三段开头、深→浅在第一段开头），
+    ///   ① <b>不要再给按钮绑 Click/Command 去切主题</b>：控件会在动画第一拍自己翻转
+    ///      <see cref="IsDarkTheme"/>（浅→深、深→浅都在点击瞬间），
     ///      宿主 Command 若也切一次，会和它互相覆盖，表现为"闪一下又变回去"。
     ///   ② <see cref="IsDarkTheme"/> 默认双向绑定；外部主动改（如 Ctrl+D 快捷键）时
     ///      控件不播动画，直接切到目标图标——快捷键要的是"立刻"，不是过渡。
@@ -75,9 +72,13 @@ namespace Kaleidoscope.UI.Views
     ///      全部由宿主给，库内不写死品牌色；不设时退回 Foreground，不会缺色。
     ///
     /// 【动画时序（改之前先读）】
-    ///   浅→深：[切主题 + 注墨 0.12s] → 变圆 0.16s → 太阳绽放 0.16s
-    ///   深→浅：[切主题 + 太阳收光] 0.16s → 变缺 0.16s → 抽墨 0.12s
-    ///   两个方向的换肤点都在<b>点击瞬间</b>（实机反馈：等 0.28s 到"满月"再换，
+    ///   深→浅（太阳→月亮）：收起光芒 0.46s → 太阳圆放大成满月 0.18s → 满月变月牙 0.18s
+    ///   浅→深（月亮→太阳）：月牙变满月 0.18s → 满月缩成太阳圆 0.18s → 发散光芒 0.46s
+    ///   三段共 0.82s；光芒段单独加长（0.46s，QuadraticEase EaseOut / EaseIn 互为倒放）并在中段叠外冲包络
+    ///   （<see cref="SunMoonGlyph"/> 的 RaySwell），解决 14px 图标下光芒几乎看不出动画的问题。
+    ///   <see cref="KxThemeRevealTransition"/> 的 560ms 揭示过渡只负责整窗换色：结束后按钮继续把光芒 / 月相做完
+    ///   （收缩方向镜像层移除时真实图标已由同一 DP 驱动到同一形态，无缝衔接）。
+    ///   两个方向的换肤点都在<b>点击瞬间</b>（实机反馈：旧版等到动画中段 0.28s 才换，
     ///   用户感知是"点了没反应、过一会儿才卡一下"）。背景先变，图标动画在
     ///   新主题色上继续，响应与动效都不丢。
     /// </summary>
@@ -97,26 +98,8 @@ namespace Kaleidoscope.UI.Views
         /// <summary>图标显示边长（与 KxIconButton.IconSize 默认值一致）。</summary>
         private const double GlyphSize = 14.0;
 
-        /// <summary>太阳/月亮的 24 单位设计坐标系。</summary>
-        private const double DesignSize = 24.0;
-
-        /// <summary>月相/交叉淡化的单段时长（秒）。</summary>
-        private const double SegmentSeconds = 0.16;
-
-        /// <summary>"注墨 / 抽墨"单段时长（秒）。</summary>
-        private const double InkSeconds = 0.12;
-
-        /// <summary>太阳图标宿主（含缩放变换，动画直接操作它）。</summary>
-        private readonly Viewbox _sunGlyph;
-
-        /// <summary>太阳的缩放变换（与月相缩放分层，交叉过渡互不覆盖）。</summary>
-        private readonly ScaleTransform _sunScale;
-
-        /// <summary>月相图形（同一几何同时画填充与描边，见 <see cref="MoonPhaseGlyph"/>）。</summary>
-        private readonly MoonPhaseGlyph _moonGlyph;
-
-        /// <summary>月相的缩放变换。</summary>
-        private readonly ScaleTransform _moonScale;
+        /// <summary>太阳 / 月亮合一图形（纯描边线描，无填充，见 <see cref="SunMoonGlyph"/>）。</summary>
+        private readonly SunMoonGlyph _glyph;
 
         /// <summary>动画进行中标志：挡住连点与外部属性回写造成的状态错乱。</summary>
         private bool _switching;
@@ -138,12 +121,8 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 构造：建立"太阳 + 月相"两个图层的视觉树，并设好默认尺寸与无障碍名。
-        /// <para>
-        /// 【为什么在构造函数里建视觉树，而不是写进 Generic.xaml 的 Style Setter】
-        /// Style Setter 里的 UIElement 会被多个实例共享，第二个实例就会报
-        /// "元素已经是另一个元素的逻辑子级"。代码构建保证每个按钮各有一份。
-        /// </para>
+        /// 构造：建立一个 <see cref="SunMoonGlyph"/> 作为图标内容（太阳与月亮共用同一个图形，
+        /// 形变阶段之间直接连续衔接），并设好默认尺寸与无障碍名。
         /// </summary>
         public KxThemeSwitchButton()
         {
@@ -153,62 +132,19 @@ namespace Kaleidoscope.UI.Views
             ToolTip = "切换深色 / 浅色主题";
             AutomationProperties.SetName(this, "切换主题");
 
-            // ---------- 太阳层：深色主题显示（点它回浅色） ----------
-            _sunScale = new ScaleTransform(1, 1);
-            _sunGlyph = new Viewbox
+            _glyph = new SunMoonGlyph
             {
                 Width = GlyphSize,
                 Height = GlyphSize,
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = _sunScale,
-                Opacity = 0,
+                StrokeThickness = 2.2,
                 IsHitTestVisible = false
             };
-
-            var sunCanvas = new Canvas { Width = DesignSize, Height = DesignSize };
-            var sunPath = new Path
-            {
-                Data = Geometry.Parse(
-                    "M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 Z " +
-                    "M12,1 V3 M12,21 V23 M1,12 H3 M21,12 H23 " +
-                    "M4.22,4.22 L5.64,5.64 M18.36,18.36 L19.78,19.78 " +
-                    "M19.78,4.22 L18.36,5.64 M5.64,18.36 L4.22,19.78"),
-                StrokeThickness = 2.2,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round
-            };
+            _glyph.ShowStaticMoon();
             // 颜色跟随按钮 Foreground：悬停变色、主题换色都自动跟手，不用代码重设。
-            sunPath.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
-            sunCanvas.Children.Add(sunPath);
-            _sunGlyph.Child = sunCanvas;
-
-            // ---------- 月亮层：浅色主题显示（点它进深色） ----------
-            _moonScale = new ScaleTransform(1, 1);
-            _moonGlyph = new MoonPhaseGlyph
-            {
-                Width = GlyphSize,
-                Height = GlyphSize,
-                StrokeThickness = 2.2,
-                Phase = 1,
-                FillOpacity = 0,
-                StrokeOpacity = 1,
-                IsHitTestVisible = false,
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = _moonScale
-            };
-            _moonGlyph.SetBinding(MoonPhaseGlyph.FillProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
-            _moonGlyph.SetBinding(MoonPhaseGlyph.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
-
-            var host = new Grid
-            {
-                Width = GlyphSize,
-                Height = GlyphSize,
-                RenderTransformOrigin = new Point(0.5, 0.5)
-            };
-            host.Children.Add(_sunGlyph);
-            host.Children.Add(_moonGlyph);
-            Content = host;
+            _glyph.SetBinding(
+                SunMoonGlyph.StrokeProperty,
+                new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
+            Content = _glyph;
 
             // 初次挂载时按 IsDarkTheme 摆好静态图标（绑定值通常在 Loaded 前已就位）。
             Loaded += (_, __) => UpdateStaticState();
@@ -227,8 +163,7 @@ namespace Kaleidoscope.UI.Views
         /// <summary>
         /// 点击：先走基类（涟漪 + Click 事件），再启动主题形变动画。
         /// <para>
-        /// 动画期间连点直接忽略——上一轮还没走到"切主题"那一拍，再点会让
-        /// IsDarkTheme 与图标状态错位（表现为月亮和太阳同时半透明卡住）。
+        /// 动画期间连点直接忽略——上一轮还没走完就再点会让 IsDarkTheme 与图标状态错位。
         /// </para>
         /// </summary>
         protected override void OnClick()
@@ -241,18 +176,31 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 播放一次完整的主题切换（0.44s）：按当前 IsDarkTheme 选方向，
-        /// 结束时清动画并把静态图标摆正（异常/快速连点也能收敛到正确状态）。
+        /// 播放一次完整的主题切换（0.82s = 0.18 + 0.18 + 光芒段 0.46s）：点击瞬间先换肤（两个方向的换肤点都在第 0 拍），
+        /// 再让 <see cref="SunMoonGlyph"/> 按"三段同一条时间线"做连续形变；结束时收敛到静态图标。
+        /// <para>
+        /// 浅 → 深（月亮 → 太阳）：月牙变满月 → 满月缩成太阳圆 → 发散光芒；
+        /// 深 → 浅（太阳 → 月亮）：收起光芒 → 太阳圆放大成满月 → 满月变月牙。
+        /// 月亮全程线描无填充。
+        /// </para>
         /// </summary>
         private async Task PlaySwitchAsync()
         {
             _switching = true;
             try
             {
+                // ⓪ 换肤放在第 0 拍：页面立刻换主题，动画在新主题色上继续。
+                //    早前版本等到动画中段才切，实机被反馈为"点了没反应、过一会儿才卡一下"。
                 if (!IsDarkTheme)
-                    await PlayMoonToSunAsync();
+                {
+                    SetCurrentValue(IsDarkThemeProperty, true);
+                    await _glyph.PlayToSunAsync();
+                }
                 else
-                    await PlaySunToMoonAsync();
+                {
+                    SetCurrentValue(IsDarkThemeProperty, false);
+                    await _glyph.PlayToMoonAsync();
+                }
             }
             catch
             {
@@ -267,52 +215,6 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 浅 → 深：点击瞬间先换肤，再播"注墨 → 变圆 → 绽成太阳"。三段共 0.44s。
-        /// </summary>
-        private async Task PlayMoonToSunAsync()
-        {
-            // ⓪ 换肤放在第 0 拍：页面立刻变深，动画在深色底上继续。
-            //    早前版本等到"满月"（0.28s 后）才切，实机被反馈为"点击后响应慢/卡顿"。
-            SetCurrentValue(IsDarkThemeProperty, true);
-
-            // ① 注墨：同一月牙轮廓，描边淡出、填充淡入，形状全程不动。
-            await _moonGlyph.PlayInkAsync(InkSeconds, 0, 1);
-
-            // ② 月牙 → 满月：Phase 1→0，月亮慢慢变圆满，没有倒退。
-            await _moonGlyph.PlayPhaseAsync(SegmentSeconds, 1, 0);
-
-            // ③ 满月 → 太阳：满月缩小淡出，太阳从同样小的尺寸放大淡入。
-            FadeTo(_moonGlyph, 0, SegmentSeconds);
-            ScaleTo(_moonScale, 0.72, SegmentSeconds);
-            FadeTo(_sunGlyph, 1, SegmentSeconds);
-            ScaleTo(_sunScale, 0.72, 1, SegmentSeconds);
-            await Task.Delay(TimeSpan.FromSeconds(SegmentSeconds));
-        }
-
-        /// <summary>
-        /// 深 → 浅：太阳"收光"成满月，再一路变缺、抽墨成线描月牙。三段共 0.44s，与反方向对称。
-        /// </summary>
-        private async Task PlaySunToMoonAsync()
-        {
-            // ① 太阳 → 满月：月相先摆成"实心满月"再淡入，避免先冒出一圈空心线再被填充的闪变。
-            _moonGlyph.Phase = 0;
-            _moonGlyph.FillOpacity = 1;
-            _moonGlyph.StrokeOpacity = 0;
-            SetCurrentValue(IsDarkThemeProperty, false);
-            FadeTo(_sunGlyph, 0, SegmentSeconds);
-            ScaleTo(_sunScale, 0.72, SegmentSeconds);
-            FadeTo(_moonGlyph, 1, SegmentSeconds);
-            ScaleTo(_moonScale, 0.72, 1, SegmentSeconds);
-            await Task.Delay(TimeSpan.FromSeconds(SegmentSeconds));
-
-            // ② 满月 → 月牙：Phase 0→1。
-            await _moonGlyph.PlayPhaseAsync(SegmentSeconds, 0, 1);
-
-            // ③ 抽墨：同一月牙轮廓，填充淡出、描边淡入 → 与静态线描图标严格重合。
-            await _moonGlyph.PlayInkAsync(InkSeconds, 1, 0);
-        }
-
-        /// <summary>
         /// 外部改 <see cref="IsDarkTheme"/>（快捷键/配置重载）时的处理：
         /// 动画中跳过（动画自己会收敛），否则直接切静态图标、不播过渡。
         /// </summary>
@@ -324,8 +226,8 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 把两个图层摆到与 <see cref="IsDarkTheme"/> 一致的静态状态：
-        /// 清掉所有动画残留，太阳/月亮二选一显示，缩放复位为 1。
+        /// 把图标摆到与 <see cref="IsDarkTheme"/> 一致的静态状态：
+        /// 清掉所有动画残留，太阳/月亮二选一显示。
         /// <para>动画结束、外部改值、初次加载三条路径都收敛到这里，保证没有"半透明卡住"的中间态。</para>
         /// </summary>
         private void UpdateStaticState()
@@ -333,51 +235,10 @@ namespace Kaleidoscope.UI.Views
             if (_switching)
                 return;
 
-            _sunGlyph.BeginAnimation(OpacityProperty, null);
-            _sunScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            _sunScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            _moonGlyph.BeginAnimation(OpacityProperty, null);
-            _moonScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            _moonScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-
-            _sunGlyph.Opacity = IsDarkTheme ? 1 : 0;
-            _sunScale.ScaleX = 1;
-            _sunScale.ScaleY = 1;
-
-            _moonGlyph.Reset();                       // 回线描月牙并清掉墨量动画
-            _moonGlyph.Opacity = IsDarkTheme ? 0 : 1; // Reset 会 ClearValue(Opacity)，这里补回显示状态
-            _moonScale.ScaleX = 1;
-            _moonScale.ScaleY = 1;
+            if (IsDarkTheme)
+                _glyph.ShowStaticSun();
+            else
+                _glyph.ShowStaticMoon();
         }
-
-        /// <summary>
-        /// 透明度缓动过渡（从元素当前 Opacity 到 <paramref name="to"/>）。
-        /// 用 <see cref="FillBehavior.HoldEnd"/> 保持终态，最后统一由 UpdateStaticState 清掉。
-        /// </summary>
-        private static void FadeTo(UIElement target, double to, double seconds)
-        {
-            target.BeginAnimation(
-                OpacityProperty,
-                new DoubleAnimation(target.Opacity, to, TimeSpan.FromSeconds(seconds))
-                {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
-                    FillBehavior = FillBehavior.HoldEnd
-                });
-        }
-
-        /// <summary>缩放过渡（X/Y 同值）：从 <paramref name="from"/> 到 <paramref name="to"/>。</summary>
-        private static void ScaleTo(ScaleTransform scale, double from, double to, double seconds)
-        {
-            var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
-            var duration = TimeSpan.FromSeconds(seconds);
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new DoubleAnimation(from, to, duration) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-                new DoubleAnimation(from, to, duration) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        }
-
-        /// <summary>缩放过渡（X/Y 同值）：从当前 ScaleX 到 <paramref name="to"/>。</summary>
-        private static void ScaleTo(ScaleTransform scale, double to, double seconds) =>
-            ScaleTo(scale, scale.ScaleX, to, seconds);
     }
 }

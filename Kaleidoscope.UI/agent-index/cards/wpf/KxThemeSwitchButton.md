@@ -7,18 +7,18 @@ category: "按钮"
 aliases: ["主题切换", "深浅色切换", "暗黑模式", "换肤按钮", "月亮太阳", "theme toggle"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeSwitchButton.cs"
-line: 84
+line: 85
 ---
 
 # KxThemeSwitchButton
 
-顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤过渡配合 KxThemeRevealTransition（切深色收缩时按钮被旧图完整盖住、保持旧外观，收完才露出深色太阳）。
+顶栏主题开关：太阳↔月亮单链连续形变（太阳先收光芒→圆放大成满月→满月变月牙；反向月牙→满月→圆缩小→发散光芒，圆/月相段各 0.18s、光芒段单独加长 0.46s 共 0.82s，光芒中段叠外冲包络清晰可见，全程线描无填充），只绑 IsDarkTheme，不要再绑切换命令；换肤过渡配合 KxThemeRevealTransition（V2.11.12 起切深色收缩时在旧图上方叠旧底色+独立 SunMoonGlyph 图标镜像，按钮三段形变在旧背景上可见，收完才露出深色太阳；V2.11.13 起按钮形变在揭示结束后继续完成）。
 
 **不要用于**：普通 ToggleButton（用 KxSwitch）
 
 ## 为什么库里这么实现
 
-主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先注墨还是先变圆、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是"实心突然消失、只剩一根线"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成"月亮突然变太阳"。 本控件把视觉、月相几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。
+主题按钮最初是宿主手写的 KxIconButton + 两个 Path + 一套 async 动画编排： · 动画时序（先变圆还是先换肤、主题在哪一拍切换）散落在宿主 code-behind； · 实心/空心用两套图形交叉淡入淡出，填充与描边的视觉重量差一个数量级， 看起来就是"实心突然消失、只剩一根线"； · 每个新项目都要把这段 200 行动画抄一遍，抄错时序就变成"月亮突然变太阳"。 本控件把视觉、太阳/月亮几何与动画时序收成一个类，宿主只做一件事： <c>IsDarkTheme</c> 双向绑定到自己的主题状态。
 
 ## 主要依赖属性
 
@@ -53,4 +53,4 @@ Raise(nameof(IsDarkTheme));
 
 ## 源码
 
-`WPF/Views/KxThemeSwitchButton.cs:84`
+`WPF/Views/KxThemeSwitchButton.cs:85`

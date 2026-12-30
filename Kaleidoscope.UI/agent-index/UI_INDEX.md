@@ -1,6 +1,6 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.11.9｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.11.13｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
@@ -57,22 +57,22 @@
   `WPF/Views/KxShellDefaults.cs:33`
 - **KxShellInterop** `-` — 壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。｜别名：Win32 互操作 / 窗口句柄 / shell interop  
   `WPF/Views/KxShellInterop.cs:41`
-- **KxThemeRevealTransition** `-` — 主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（560ms，与按钮月相形变/涟漪同拍；收缩不挖按钮孔、按钮保持旧外观，收完才露出新主题），宿主只传换主题字典回调并按方向传 converge。｜别名：主题切换过渡 / 换肤动画 / 换肤过渡 / 圆形揭示 / 从按钮扩散 / 反向收缩 / 扩散换色 / theme reveal / reveal transition  
-  `WPF/Views/KxThemeRevealTransition.cs:86`
-- **KxThemeSwitchButton** `KxIconButton` — 顶栏主题开关：月亮↔太阳单链形变，只绑 IsDarkTheme，不要再绑切换命令；换肤过渡配合 KxThemeRevealTransition（切深色收缩时按钮被旧图完整盖住、保持旧外观，收完才露出深色太阳）。｜别名：主题切换 / 深浅色切换 / 暗黑模式 / 换肤按钮 / 月亮太阳 / theme toggle  
-  `WPF/Views/KxThemeSwitchButton.cs:84`
+- **KxThemeRevealTransition** `-` — 主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色圆片 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.13 起按钮总形变 0.82s，揭示先结束、按钮光芒/月相在其后继续），宿主只传换主题字典回调并按方向传 converge。｜别名：主题切换过渡 / 换肤动画 / 换肤过渡 / 圆形揭示 / 从按钮扩散 / 反向收缩 / 扩散换色 / theme reveal / reveal transition  
+  `WPF/Views/KxThemeRevealTransition.cs:92`
+- **KxThemeSwitchButton** `KxIconButton` — 顶栏主题开关：太阳↔月亮单链连续形变（太阳先收光芒→圆放大成满月→满月变月牙；反向月牙→满月→圆缩小→发散光芒，圆/月相段各 0.18s、光芒段单独加长 0.46s 共 0.82s，光芒中段叠外冲包络清晰可见，全程线描无填充），只绑 IsDarkTheme，不要再绑切换命令；换肤过渡配合 KxThemeRevealTransition（V2.11.12 起切深色收缩时在旧图上方叠旧底色+独立 SunMoonGlyph 图标镜像，按钮三段形变在旧背景上可见，收完才露出深色太阳；V2.11.13 起按钮形变在揭示结束后继续完成）。｜别名：主题切换 / 深浅色切换 / 暗黑模式 / 换肤按钮 / 月亮太阳 / theme toggle  
+  `WPF/Views/KxThemeSwitchButton.cs:85`
 - **KxToolGroup** `ItemsControl` — 把 2~5 个小控件装进一个玻璃胶囊（统一底/边框/圆角）。｜别名：工具组 / 图标组 / 玻璃胶囊 / toolbar  
   `WPF/Views/KxToolGroup.cs:38`
 - **KxWaterRippleLayer** `FrameworkElement` — 自绘水波背景装饰层（常驻波+点击波）。｜别名：水波纹 / 背景动画 / ripple / 装饰动效  
   `WPF/Views/KxWaterRippleLayer.cs:48`
 - **KxWpfFrost** `-` — WPF 侧毛玻璃背景工具。｜别名：毛玻璃 / 模糊 / 亚克力 / frost / blur  
   `WPF/Views/KxWpfFrost.cs:66`
-- **MoonPhaseGlyph** `FrameworkElement` — 设计稿 24 单位坐标系的月牙图形（主题按钮内部件，一般不当独立控件用）。｜别名：月牙 / 月亮图形 / 月相 / moon  
-  `WPF/Views/MoonPhaseGlyph.cs:46`
 - **NumericUpDownLite** `TextBox` — 轻量数字微调框（WinForms NumericUpDown 的 WPF 替身）。｜别名：数字微调 / 数字框 / 上下箭头 / numeric / spinner / 步进  
   `WPF/Views/NumericUpDownLite.cs:28`
 - **PasswordInput** `UserControl` — 密码输入控件，内嵌眼睛图标可切换明文。｜别名：密码输入 / 密码框带眼睛 / password / 切换明文  
   `WPF/Views/PasswordInput.cs:28`
+- **SunMoonGlyph** `FrameworkElement` — 设计稿 24 单位坐标系的太阳/月亮合一纯线描图形（无填充）：Radius 控制太阳圆 R4↔满月圆 R9，Phase 控制满月↔月牙，RayProgress 控制 8 条光芒收起/展开（中点叠 sin 外冲包络让运动可见，两端严格 r9~r11 静态外观不变），内置 PlayToSunAsync/PlayToMoonAsync 三段链式动画（圆/月相 0.18s、光芒段 0.46s，总 0.82s）；主题按钮内部件，一般不当独立控件用。｜别名：月牙 / 月亮图形 / 月相 / 太阳图形 / 太阳光芒 / 满月 / moon / sun / sun moon glyph  
+  `WPF/Views/SunMoonGlyph.cs:57`
 - **TitleBar** `UserControl` — 圆角自绘窗的标题条：品牌渐变底+图标+主副标题+三系统钮。｜别名：标题栏 / 标题条 / title bar / 拖拽区  
   `WPF/Views/TitleBar.cs:53`
 

@@ -7,12 +7,12 @@ category: "装饰"
 aliases: ["主题切换过渡", "换肤动画", "换肤过渡", "圆形揭示", "从按钮扩散", "反向收缩", "扩散换色", "theme reveal", "reveal transition"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeRevealTransition.cs"
-line: 86
+line: 92
 ---
 
 # KxThemeRevealTransition
 
-主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（560ms，与按钮月相形变/涟漪同拍；收缩不挖按钮孔、按钮保持旧外观，收完才露出新主题），宿主只传换主题字典回调并按方向传 converge。
+主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色圆片 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.13 起按钮总形变 0.82s，揭示先结束、按钮光芒/月相在其后继续），宿主只传换主题字典回调并按方向传 converge。
 
 **不要用于**：普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件
 
@@ -45,4 +45,4 @@ HoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C
 
 ## 源码
 
-`WPF/Views/KxThemeRevealTransition.cs:86`
+`WPF/Views/KxThemeRevealTransition.cs:92`
