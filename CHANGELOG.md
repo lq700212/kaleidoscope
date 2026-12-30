@@ -1,5 +1,79 @@
 # 版本改动记录
 
+## V2.11.16（2026-12-30）KxThemeRevealTransition：原生分层覆盖窗 + 双快照位图合成重写，消除软件渲染换肤卡顿
+
+### 改动（WPF 线 `2.11.15 → 2.11.16`）
+
+- **背景**：实机反馈主题切换揭示过渡卡顿。逐段定位（物理点击 + 分层窗 2560×1400 软件渲染）：
+  - 旧实现（V2.11.9~V2.11.14，整窗 Image 盖顶 + `RadialGradientBrush` 遮罩/柔光动画）**175~220ms/帧（约 5fps）**；
+  - 仅去掉渐变、让整窗覆盖层做 Opacity 动画仍需 130~170ms/帧——根因不是渐变计算，而是 WPF 在
+    软件渲染 / 分层透明窗下每帧重栅格化整棵视觉树并整窗呈递；
+  - 中间版 WPF 位图覆盖层（`WriteableBitmap` 局部脏区）每次整窗呈递仍约 27~29ms/帧（约 35fps）；
+    仅剩 `CompositionTarget.Rendering` 节拍时回调间隔 7.5~8ms。
+  结论：画面只要走 WPF 呈递管线就撞 28ms/帧地板，必须绕开 WPF 呈递。本轮彻底重写
+  （删除旧径向渐变路径，不保留新旧兼容分支/开关）。
+- **文件拆分（`Kaleidoscope.UI/WPF/Views/`）**：
+  - `KxThemeRevealTransition.cs`：公开 API（`TryPlayForApplication`/`TryPlay`/`CancelCurrent`）、
+    新旧快照捕获、`BuildButtonStage`/`ButtonStageInfo`、几何与配色解析（节奏曲线与参数不变，仍 560ms 双向揭示）；
+  - `KxThemeRevealTransition.Bitmap.cs`：`IRevealSession`、`StartReveal`/`StopReveal`/`CompleteSession`、
+    `RevealSynthesis`（与渲染介质无关的像素合成核心：1024 档 LUT、半径/柔光轨道、环带重写、矩形重算）
+    与 `WpfRevealSession`（WPF 位图覆盖层降级路径）；
+  - `KxThemeRevealTransition.Native.cs`：`NativeRevealSession`（主路径：原生分层覆盖窗）。
+- **双快照 + 位图合成（`RevealSynthesis`）**：
+  - 换肤前拍旧图、`applyTheme` 后拍新图，两张冻结快照转 32bpp 预乘 BGRA 字节；每帧按时间轴
+    查 LUT 只重写「上一帧边界 → 本帧边界」环带像素，`ParallelRowThreshold = 96` 时按行
+    `Parallel.For` + `ProcessRingRow` + `DrawSpan` 一阶差分递推 `dx²`，每帧合成成本从
+    175~220ms 降到 1.4~1.7ms；
+  - `BlendPixel` 保留圆角 shape alpha 修正（`shape = max(po[3], pn[3])`，圆角外沿避免透明边溢出）；
+  - `CopyOldTo`/`CopyNewTo`/`RecomputeRect` 供首帧、终态与按钮区域底色重算复用。
+- **原生分层覆盖窗主路径（`NativeRevealSession`）**：
+  - 独立 owned 顶层窗口（`WS_POPUP` + `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
+    WS_EX_NOACTIVATE`，点击穿透不抢焦点、不进任务栏/Alt-Tab），与主窗口内容根屏幕像素矩形 1:1 对齐；
+  - `CreateDIBSection` 32bpp top-down 预乘 BGRA 内存 + 兼容 DC；首帧整窗
+    `UpdateLayeredWindowIndirect`（`ULW_ALPHA`），之后每帧只提交「环带脏区 ∪ 按钮矩形」局部脏区；
+  - 动画期间将主窗口内容根 `_host` 设为 `Visibility.Hidden`，停掉主窗背后 WPF 软件呈递；
+    真实按钮太阳/月亮形变仍由 WPF 动画时钟正常推进 DP（不冻结按钮控件），覆盖窗每帧把
+    26×26 DIP 局部 stage（底板 + 独立 `SunMoonGlyph` 镜像，同步 `Phase`/`Radius`/`RayProgress`）
+    用 `RenderTargetBitmap` 离屏渲染后按预乘 alpha `OverlayBlend` 叠进 DIB，原位底色先用当前帧
+    LUT 重算（`RecomputeRect`），按钮形变与真实控件同源逐帧可见；
+  - **收尾防空白帧**：`t ≥ 1` 时 `BeginFinish` 先把覆盖窗整窗替换为新主题终态（`CopyNewTo` +
+    `PrepareFrameLuts(0)` + 终态按钮镜像 + 整窗提交），再恢复 `_host` 可见并进入 `_finishing`
+    驻留（`FinishTailMs = 300ms` 且至少再等 2 帧 `Rendering`），期间继续刷新按钮镜像同步
+    0.64s 形变的最后 80ms，之后 `CompleteSession` 销毁覆盖窗——修复主窗口尚未呈递时提前关
+    覆盖窗露出的整窗空白帧（抓帧末尾帧 ~20KB 空白底色 → ~47KB 正常新主题界面）；
+  - 任何 Win32/渲染异常按立即结束处理（`CompleteSession`），`Dispose` 幂等恢复宿主可见性并
+    释放 HWND/DIB/DC/RTB；窗口类进程内只注册一次，窗口过程鼠标穿透、不激活、不擦背景
+    （不发 `PostQuitMessage`）。
+- **降级路径（`WpfRevealSession`）**：仅当原生覆盖窗创建/提交失败时使用——隐藏宿主子元素 +
+  `WriteableBitmap` 整窗覆盖层，仍是位图合成（比旧径向渐变实现快约 6 倍），但受 WPF 呈递
+  地板限制约 27~29ms/帧（约 35fps）。
+- **实测（2560×1400 分层透明主窗，软件渲染，物理点击顶栏主题按钮双向 2 轮）**：
+  - 每场总耗时（含 300ms 收尾驻留）870~911ms、帧数 57~73；
+  - 动画阶段（t ≤ 570ms）帧间隔中位数 6.9~8.5ms、平均 7.7~9.5ms、p90 13.2~17.2ms、
+    >16ms 帧 3~7 个/场（偶发长尾在换肤初始呈递 0~200ms）；每帧合成 + 提交
+    avgWork 1.4~1.7ms、avgPres 0.9~1.2ms；
+  - 抓帧目检：深浅双向揭示圆边/柔光正常，过程帧与收尾帧均为正常新主题画面（无空白闪屏），
+    按钮太阳/月亮镜像形变连续；
+  - 与旧实现对比：单帧 175~220ms → 平均 <10ms 帧间隔，动画流畅无卡顿。
+- **与 V2.11.15 合线**：图标镜像尺寸兜底同步为 20px（与 `KxThemeSwitchButton.GlyphSize = 20` 一致）；
+  V2.11.15 已用于图标位 20px 改动，故本重写条目顺延为 V2.11.16。
+- **文档同步**：`WPF/README.md`、`WPF/AGENT_UI_GUIDE.md` §4.4、`agent-index/overrides.json`
+  与重建卡片，库版本 2.11.16。
+- **索引工具修复（`WPF/tools/kx_ui_audit.py` / `kx_ui_index.py`）**：`collect_library_classes`
+  对 partial 类去重（同名只保留一条，优先主文件 `Name.cs`，否则拆分后的三个 partial 文件会各出
+  一条重复类记录且索引指向错误文件），基类只在类声明头（到 `{` 之前）解析避免误抓嵌套类；
+  写生成物（UI_INDEX.md / ui-index.json / 卡片）固定 `newline="\n"`，不再在 Windows 下把全部
+  卡片行尾刷成 CRLF（否则每次重建都污染整库 120+ 卡片 diff）。
+
+#### 已验证
+
+- `Kaleidoscope.UI.csproj`（net472）与宿主 `AIris.WPF`（net472）MSBuild 0 error；
+- 索引 `kx_ui_index.py --build` / `--check`：类 67｜样式键 172｜别名覆盖 67/67 PASS；
+  `kx_ui_audit.py --strict` 0 命中 PASS；重建后仅 `KxThemeRevealTransition`/`KxThemeSwitchButton`
+  两张卡片有实际内容变更（无全库行尾污染）；
+- 物理点击顶栏主题按钮抓帧目检：浅↔深双向揭示、按钮镜像形变、收尾衔接正常；
+  `MainSetting.ini [Theme] IsDark` 往返落盘一致。
+
 ## V2.11.15（2026-12-30）KxThemeSwitchButton：图标位 14px → 20px，与同组 KxRefreshButton / KxPairPhoneButton 等大
 
 ### 改动（WPF 线 `2.11.14 → 2.11.15`）

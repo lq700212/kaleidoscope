@@ -2,52 +2,70 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9；V2.11.12 收缩方向实时投影按钮；V2.11.14 按钮形变改光芒外扩】。
+    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9；V2.11.12 收缩方向实时投影按钮；V2.11.14 按钮形变改光芒外扩；V2.11.16 整窗重写为双快照位图合成 + 原生分层覆盖窗】。
     ///
     /// 【干什么】
-    ///   点击顶栏主题开关时，先给当前界面拍一张旧主题快照盖在最上层，再立刻调用宿主传入的
-    ///   <c>applyTheme</c> 把主题字典换成新主题；随后用径向遮罩围绕 <see cref="KxThemeSwitchButton"/>
-    ///   圆心做圆形过渡：深→浅（太阳→月亮）从按钮向外扩散；浅→深（月亮→太阳）从四周向按钮圆心收缩。
-    ///   两个方向都配一圈跟着边界同步移动并渐隐的主色柔光带，整窗揭示 560ms（前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收）。
-    ///   V2.11.14 起按钮形变总长 0.64s（光芒外扩 / 圆放大主段 0.46s + 月相段 0.18s），揭示只负责整窗换色，
-    ///   揭示结束后按钮继续在已换好的主题上把余下的光芒 / 月相形变做完（不再要求两者同拍收尾）。
+    ///   点击顶栏主题开关时拍下「旧主题快照」→ 调宿主 <c>applyTheme</c> 换资源字典并拍下
+    ///   「新主题快照」→ 围绕 <see cref="KxThemeSwitchButton"/> 圆心做圆形过渡：
+    ///   深→浅（太阳→月亮）从按钮向外扩散；浅→深（月亮→太阳）从四周向按钮圆心收缩。
+    ///   两个方向都配一圈跟着边界同步移动并渐隐的主色柔光带，整窗揭示 560ms（前 140ms 贴按钮蓄力 +
+    ///   后 420ms 铺开柔收）。V2.11.14 起按钮形变总长 0.64s（光芒外扩 / 圆放大主段 0.46s +
+    ///   月相段 0.18s），揭示只负责整窗换色，揭示结束后按钮继续在已换好的主题上把余下形变做完。
+    ///
+    /// 【为什么整窗重写成双快照位图合成 + 原生分层覆盖窗（V2.11.16 性能根因修复）】
+    ///   旧实现（V2.11.9~V2.11.14）是「旧图 Image 盖顶 + RadialGradientBrush 作 OpacityMask 动画 +
+    ///   另一个 RadialGradientBrush 作柔光层动画」。在软件渲染 / 分层透明窗（WPF 的
+    ///   AllowsTransparency=true 强制 CPU 合成）下实测 **175~220ms/帧（约 5fps）**；
+    ///   去掉遮罩与柔光、只让整窗覆盖层做 Opacity 动画仍要 130~170ms/帧；即使只更新 64×64 脏区
+    ///   的 WPF WriteableBitmap 覆盖层，每次呈递仍约 27~29ms/帧——根因是 WPF 在软件渲染下
+    ///   整窗呈递有 ~28ms/帧的地板，**画面只要走 WPF 呈递管线就流畅不了**。
+    ///   本实现从根上换掉整条渲染链路（三文件分工：本文件 = 公开 API/快照捕获/按钮 stage 几何；
+    ///   `KxThemeRevealTransition.Bitmap.cs` = 位图合成核心 `RevealSynthesis` + 降级会话
+    ///   `WpfRevealSession`；`KxThemeRevealTransition.Native.cs` = 原生覆盖窗 `NativeRevealSession`）：
+    ///     ① 换肤瞬间拍「旧主题 / 新主题」两张冻结快照，转 32bpp 预乘 BGRA 字节；每帧在
+    ///        `CompositionTarget.Rendering` 里按 560ms 时间轴（缓动曲线与旧关键帧逐段一致）算出
+    ///        半径与柔光强度，查 1024 档预计算 LUT，只重写「上一帧边界 → 本帧边界」之间的环形带像素
+    ///        （按行求圆内外 x 区间 + 一阶差分递推，像素级并行），其余像素不动；
+    ///     ② 主路径把揭示画面直接合成进 `CreateDIBSection` 32bpp 内存，由独立 owned 原生分层
+    ///        覆盖窗 `UpdateLayeredWindowIndirect` 首帧整窗、后续脏区提交（DWM 直接合成分层表面）；
+    ///        动画期间把主窗口内容根 `_host` 设为 `Visibility.Hidden` 停掉主窗背后 WPF 软件呈递，
+    ///        真实按钮的太阳/月亮形变仍由 WPF 动画时钟推进 DP，覆盖窗每帧离屏渲染 26×26 DIP
+    ///        局部 stage（底板 + 独立 `SunMoonGlyph` 镜像同步三形态 DP）叠进 DIB；实测动画阶段
+    ///        帧间隔中位数 6.9~8.5ms、每帧合成+提交 ~2~3ms；
+    ///     ③ t ≥ 1 收尾：覆盖窗先整窗换成新主题终态并恢复 `_host` 可见，再驻留 `FinishTailMs`
+    ///        （300ms 且至少 2 帧 Rendering，期间镜像继续同步按钮 0.64s 形变尾段）等主窗口完成
+    ///        呈递才销毁覆盖窗，避免结尾露出空白一帧；
+    ///     ④ 原生覆盖窗创建/提交失败才降级 `WpfRevealSession`（隐藏宿主子元素 + `WriteableBitmap`
+    ///        整窗覆盖层，仍是位图合成，受 WPF 呈递地板约 27~29ms/帧）。
+    ///   代价：换肤瞬间同步拍新旧两张快照（本机 2560×1400 各约 60ms，比旧实现多拍一次新图），
+    ///   换来动画期不再重绘整棵视觉树。
     ///
     /// 【两个方向（`converge` 参数）】
-    ///   · <b>扩散（converge = false，默认；深→浅 / 太阳→月亮）</b>：旧图盖在最上层，圆心是
-    ///     刚好包住按钮的透明孔（按钮自身形变全程可见），透明孔从按钮轮廓向外涨到铺满窗口，
-    ///     把旧图推开、露出新主题。
-    ///   · <b>收缩（converge = true；浅→深 / 月亮→太阳）</b>：旧图<b>完整覆盖整窗</b>，外圆半径
-    ///     从全屏收到按钮圆心后移除覆盖层，新主题从窗口四周先露出来、逐步向按钮圆心合拢，
-    ///     旧画面像被吸回按钮圆心。V2.11.12 起：找到 <see cref="KxThemeSwitchButton"/> 时，
-    ///     在旧图**上方**叠一层「旧顶栏底色 + 按钮图标镜像（独立 SunMoonGlyph，旧前景色）」——底板擦掉旧图里的旧按钮，
-    ///     镜像把按钮正在播放的连续形变实时投影出来（不镜像按钮外壳，避免提前露出新主题深色圆壳），因此按钮在旧背景上完成月亮→太阳的形变、
-    ///     不会露出突兀的深色小洞，也不会再被旧图挡住看不见（V2.11.9 曾整块遮住按钮，
-    ///      实机表现是"改了动画没生效"）。收缩完成后覆盖层移除，露出真实新主题按钮，位置与终态一致。
-    ///   · 方向由宿主按实际切换方向传入（例如宿主切到深色时传 `converge: true`）；两个方向共用
-    ///     同一套总时长/柔边/光晕与节奏参数，互为倒放。
+    ///   · <b>扩散（converge = false，默认；深→浅 / 太阳→月亮）</b>：旧图铺满整窗，圆心是刚好包住
+    ///     按钮的透明孔（每帧合成时孔内切到新图），透明孔从按钮轮廓向外涨到铺满窗口，把旧图推开、
+    ///     露出新主题；按钮镜像用新主题配色（底板底色采自新图、图标前景取换肤后的新主题色）。
+    ///   · <b>收缩（converge = true；浅→深 / 月亮→太阳）</b>：旧图完整覆盖整窗（不挖按钮孔，避免
+    ///     中心提前露出新主题背景），外圆半径从全屏收到按钮圆心后移除覆盖层，新主题从窗口四周先
+    ///     露出来、逐步向按钮圆心合拢；旧图上方叠「旧按钮区底色圆片 + 旧前景色 SunMoonGlyph 镜像」
+    ///     （底板底色采自旧图、图标前景取换肤前的旧主题色），按钮形变全程可见，收完移除覆盖层露出
+    ///     真实新主题按钮（位置与终态一致）。
+    ///   · 方向由宿主按实际切换方向传入（切到深色传 `converge: true`）；两个方向共用同一套总时长 /
+    ///     柔边 / 光晕与节奏参数，互为倒放。
     ///
-    /// 【从按钮轮廓起跳，与形变同节奏（V2.11.7 实机反馈修复；V2.11.9 修正收缩提前变深；V2.11.12 收缩可见形变）】
-    ///   · 扩散的起始透明孔刚好包住按钮轮廓（按钮半径 + 1px 余量），圆心透明区全程覆盖按钮，
-    ///     按钮自身的太阳↔月亮形变完整可见，不会再被旧图快照盖住；
-    ///   · 收缩不挖孔（V2.11.8 挖孔让按钮提前露出深色，实机反馈突兀），改为在旧图上方叠
-    ///     「旧按钮区底色圆片 + 独立 SunMoonGlyph 图标镜像（旧前景色，绑定真实图标形态属性）」，旧背景不变、按钮形变全程可见；
-    ///   · 起始半径不为 0：扩散从按钮外缘（约 14px）接棒按钮涟漪（最大半径约 14.5px），
-    ///     不再像从右上角"拉窗帘"；
-    ///   · 节奏分两段贴合按钮起手：扩散是前 140ms 跟着按钮形变第一段起手（深→浅光芒外扩+圆放大主段 0.46s、
-    ///     浅→深月相段 0.18s）在按钮外缘蓄力晕开（透明孔 14→约 43px），
-    ///     随后 420ms `SineEase EaseInOut` 平缓铺满窗口、尾段柔收；
-    ///     收缩是它的倒放：前 420ms 从全屏 `SineEase EaseInOut` 收近按钮，最后 140ms
-    ///     `QuadraticEase EaseIn` 收束到按钮圆心、移除覆盖层；按钮总形变 0.64s，余下部分在揭示结束后继续；
-    ///   · 柔边放宽到半径的 14%（S 曲线渐隐）并取消独立粗描边圆环：改用一层贴着边界的
-    ///     主色柔光带（`RadialGradientBrush` 填充铺满层，随边界同步移动并渐隐），边界像光波
-    ///     漫开而不是一圈硬圆线；按钮自身的涟漪/形变就是这圈光波的起点/终点。
+    /// 【节奏（必须与旧关键帧一致，改前先读）】
+    ///   · 扩散：0→140ms 半径 `start → leadInEnd`（QuadraticEase EaseOut，贴按钮蓄力晕开）；
+    ///     140→560ms `leadInEnd → endRadius`（SineEase EaseInOut，平缓铺满窗口并柔收）；
+    ///     柔光透明度 0~84ms 保持 1，之后 QuadraticEase EaseIn 淡到 0；
+    ///   · 收缩为倒放：0→420ms `endRadius → leadInEnd`（SineEase EaseInOut）；
+    ///     420→560ms `leadInEnd → ConvergeEndRadius(0.5)`（QuadraticEase EaseIn 收束到圆心）；
+    ///     柔光透明度 0→112ms 由 QuadraticEase EaseOut 渐入到 1，之后 QuadraticEase EaseIn 淡到 0；
+    ///   · 柔边与柔光曲线全部收在 <see cref="ExpandMaskStops"/> / <see cref="ConvergeMaskStops"/> /
+    ///     <see cref="GlowStops"/> 三张表里（单一事实来源，位图 LUT 由它们生成）。
     ///
     /// 【怎么用】
     ///   宿主只写自己的换肤逻辑（替换资源字典 / 保存配置等），把"真正换字典"这一步作为回调传进来：
@@ -69,32 +87,28 @@ namespace Kaleidoscope.UI.Views
     ///   · 高级用法：自己指定捕获源与覆盖层宿主，用 <see cref="TryPlay"/>。
     ///   · 窗口关闭 / 切换页面 / 离屏截图前调用 <see cref="CancelCurrent"/> 清掉正在播的覆盖层。
     ///
-    /// 【为什么只拍旧图，不拍新图】
-    ///   换肤后真实视觉树已经是新主题了，只要旧图盖在上面、用遮罩从中心把它擦除即可；
-    ///   少一次全窗栅格化，也不需要等新主题渲染完再截第二张（避免中间闪一帧新主题）。
-    ///
     /// 【必须拍内容根（含底色的 Border）而不是内部 Grid】
-    ///   窗口底色通常挂在内容根的 Border.Background 上，只拍内部 Grid 会丢掉旧主题底色，
-    ///   换肤后整片背景会先闪成新主题。库自动取 <c>Window.Content</c> 做捕获源
-    ///   （推荐窗口根结构：<c>Border Background=… → Grid（覆盖层宿主）</c>，
-    ///   <see cref="ChromeBorderlessWindow"/> 宿主即此结构）。
+    ///   窗口底色通常挂在内容根的 Border.Background 上，只拍内部 Grid 会丢掉主题底色。
+    ///   库自动取 <c>Window.Content</c> 做捕获源（推荐窗口根结构：<c>Border Background=… →
+    ///   Grid（覆盖层宿主）</c>，<see cref="ChromeBorderlessWindow"/> 宿主即此结构）。
     ///
     /// 【单次同步链，不能插入渲染帧】
-    ///   捕获旧图 → 旧图入树 → applyTheme → 启动动画，必须在同一 UI 线程调用里同步完成，
+    ///   拍旧图 → applyTheme → 拍新图 → 挂合成覆盖层，必须在同一 UI 线程调用里同步完成，
     ///   中间绝不能 await / 让出线程，否则屏幕会先闪一下新主题再盖上旧图。
     ///
     /// 【失败必须兜底】
-    ///   捕获/准备阶段失败返回 false（此时尚未调用 applyTheme，调用方应立即自己换肤）；
-    ///   返回 true 表示 applyTheme 已被调用（无论装饰动画是否启动成功）；
-    ///   applyTheme 抛异常会撤掉覆盖层并原样抛出；装饰动画失败只清理装饰、保留新主题。
-    ///   连点或快捷键打断时自动先清理上一轮（代际号防止旧 Completed 回调误删新覆盖层）。
+    ///   拍旧图失败返回 false（尚未调用 applyTheme，调用方应立即自己换肤）；
+    ///   返回 true 表示 applyTheme 已被调用（无论位图会话是否准备成功——准备失败只降级为
+    ///   直接显示新主题、不播动画，不能回滚主题）；
+    ///   applyTheme 抛异常会原样抛出（此时尚未挂任何覆盖层、未隐藏任何元素）；
+    ///   连点或快捷键打断时自动先清理上一轮（<see cref="CancelCurrent"/>）。
     /// </summary>
-    public static class KxThemeRevealTransition
+    public static partial class KxThemeRevealTransition
     {
         /// <summary>
         /// 揭示动画总时长（毫秒）：前 140ms 蓄力贴按钮、后 420ms 铺开并柔收。
-        /// V2.11.14 起按钮太阳/月亮形变总长 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示只负责整窗换色，
-        /// 先于按钮形变结束；余下的光芒 / 月相形变在新主题上继续完成，视觉上更长更从容。
+        /// V2.11.14 起按钮太阳/月亮形变总长 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），
+        /// 揭示只负责整窗换色，先于按钮形变结束；余下的光芒 / 月相形变在新主题上继续完成。
         /// </summary>
         private const double DurationMs = 560.0;
 
@@ -144,20 +158,57 @@ namespace Kaleidoscope.UI.Views
         /// <summary>光晕主色最终回落值（宿主与库键板都取不到色时使用）。</summary>
         private static readonly Color DefaultAccent = Color.FromRgb(0x7C, 0x3A, 0xED);
 
-        /// <summary>递增代际：旧动画的 Completed 回调在被打断/替换后不得误删新覆盖层。</summary>
-        private static int _generation;
+        /// <summary>柔边 / 柔光曲线的一个停靠点（Offset = 半径占比 0~1，Alpha = 0~255）。</summary>
+        private readonly struct Stop
+        {
+            public readonly double Offset;
+            public readonly double Alpha;
 
-        private static Panel? _host;
-        private static Image? _overlay;
-        private static Rectangle? _glowLayer;
-        private static RadialGradientBrush? _mask;
-        private static RadialGradientBrush? _glowBrush;
+            public Stop(double offset, double alpha)
+            {
+                Offset = offset;
+                Alpha = alpha;
+            }
+        }
 
         /// <summary>
-        /// 收缩方向时叠在旧图上方的「按钮实时投影」层（Canvas：旧底色圆片 + 旧前景色独立 SunMoonGlyph 镜像）。
-        /// 旧图会原样保留顶栏背景，按钮自己的连续形变由这层实时显示出来。
+        /// 扩散方向（深→浅）遮罩的旧图不透明度曲线：中心透明（新图露出）→ 0.86 起 S 曲线上台 → 外缘 255（旧图）。
+        /// 与旧版 CreateMaskBrush 的 GradientStops 数值完全一致（位图 LUT 与文档共用这一张表）。
         /// </summary>
-        private static Canvas? _buttonStage;
+        private static readonly Stop[] ExpandMaskStops =
+        {
+            new Stop(0.0, 0),
+            new Stop(SolidEdgeStart, 0),
+            new Stop(SolidEdgeStart + 0.03, 12),
+            new Stop(SolidEdgeStart + 0.07, 64),
+            new Stop(SolidEdgeStart + 0.105, 170),
+            new Stop(1.0, 255)
+        };
+
+        /// <summary>收缩方向（浅→深）遮罩的旧图不透明度曲线：中心与 0.86 内全不透明 → S 曲线下降 → 外缘透明。</summary>
+        private static readonly Stop[] ConvergeMaskStops =
+        {
+            new Stop(0.0, 255),
+            new Stop(SolidEdgeStart, 255),
+            new Stop(SolidEdgeStart + 0.035, 170),
+            new Stop(SolidEdgeStart + 0.07, 64),
+            new Stop(SolidEdgeStart + 0.11, 12),
+            new Stop(1.0, 0)
+        };
+
+        /// <summary>
+        /// 主色柔光带 alpha 曲线：中心与 0.78 内透明、0.86~0.97 在边界附近形成光波、1.0 归零。
+        /// 与旧版 CreateGlowBrush 的 GradientStops 数值完全一致。
+        /// </summary>
+        private static readonly Stop[] GlowStops =
+        {
+            new Stop(0.0, 0),
+            new Stop(0.78, 0),
+            new Stop(0.86, 28),
+            new Stop(0.92, 110),
+            new Stop(0.97, 64),
+            new Stop(1.0, 0)
+        };
 
         /// <summary>
         /// 在应用里找到目标窗口并播放揭示过渡（宿主所有换肤入口的统一接线点）。
@@ -248,6 +299,11 @@ namespace Kaleidoscope.UI.Views
 
         /// <summary>
         /// 揭示过渡核心实现（公开 <see cref="TryPlay"/> 与 <see cref="TryPlayForApplication"/> 共用）。
+        /// <para>
+        /// 流程：打断上一轮 → 拍旧主题快照（失败返回 false，此时尚未换肤）→ 调 <paramref name="applyTheme"/>（抛异常原样抛出）
+        /// → 拍新主题快照 → 启动位图合成会话（<see cref="StartBitmapReveal"/>）。换肤后的准备工作失败只降级为
+        /// "直接显示新主题、不播动画"并返回 true，绝不回滚主题。
+        /// </para>
         /// </summary>
         /// <param name="startRadius">
         /// 遮罩 Radius 起始基准值：扩散方向决定起始透明按钮孔半径（= SolidEdgeStart × 该值），
@@ -260,7 +316,7 @@ namespace Kaleidoscope.UI.Views
         /// </param>
         /// <param name="button">
         /// 触发的主题按钮（<see cref="TryPlayForApplication"/> 自动查找；自定义 <see cref="TryPlay"/> 不传）。
-        /// 收缩方向用它做实时镜像，让按钮连续形变在旧图上可见。
+        /// 两个方向都用它做实时镜像，让按钮连续形变在旧图/新图上可见。
         /// </param>
         /// <param name="oldForeground">
         /// 换肤前按钮的前景色（旧主题配色）：收缩方向的图标镜像用它着色，避免形变图标提前变新主题色。
@@ -285,14 +341,14 @@ namespace Kaleidoscope.UI.Views
             Window? window = Window.GetWindow(host);
             if (window != null && window.WindowState == WindowState.Minimized) return false;
 
-            // 打断上一轮还在播的揭示：先清理再截图，否则旧覆盖层会被拍进新快照。
+            // 打断上一轮还在播的揭示：先清理并恢复被隐藏的原界面，否则旧覆盖层会被拍进新快照。
             CancelCurrent();
 
             FrameworkElement source = captureSource ?? host;
-            RenderTargetBitmap snapshot;
+            RenderTargetBitmap oldSnapshot;
             try
             {
-                snapshot = Capture(source, host);
+                oldSnapshot = Capture(source, host);
             }
             catch
             {
@@ -309,225 +365,84 @@ namespace Kaleidoscope.UI.Views
             if (start > endRadius * 0.25) start = endRadius * 0.25;
             double leadInEnd = start + Math.Min(LeadInExtraRadius, (endRadius - start) * 0.08);
 
-            Image overlay = new Image
-            {
-                Source = snapshot,
-                Stretch = Stretch.Fill,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                IsHitTestVisible = false,
-                Focusable = false,
-                SnapsToDevicePixels = true
-            };
-            RenderOptions.SetBitmapScalingMode(overlay, BitmapScalingMode.HighQuality);
-
-            // 收缩方向：旧图完整盖住整窗（不挖按钮透明孔，避免中心提前露出深色主题背景），
-            // 由装饰阶段在旧图之上叠「旧底色 + 按钮实时镜像」层显示形变；扩散方向靠遮罩中心的透明孔露出按钮。
-
-            // 径向遮罩（绝对坐标，以 host 左上角为原点）：
-            // · 扩散：中心透明（新主题露出）→ SolidEdgeStart（0.86）比例内透明 → 1.0 不透明（旧图保留），
-            //   动画把 Radius 从按钮轮廓涨到 endRadius，透明孔向外扩大；
-            // · 收缩：中心不透明（旧图保留，含按钮本身）→ 0.86 不透明 → 1.0 透明
-            //   （外圈新主题露出），动画把 Radius 从 endRadius 缩到 ConvergeEndRadius，旧图从四周向按钮收缩。
-            // 柔边内用近似 smoothstep 的多档 alpha，两个方向的渐变互为镜像，不会出现硬边圆弧。
-            RadialGradientBrush mask = CreateMaskBrush(origin, converge ? endRadius : start, converge);
-            overlay.OpacityMask = mask;
-
-            SpanAcross(host, overlay, OverlayZIndex);
-
-            // 关键时刻：旧图已经压在最上层，此时换主题字典，屏幕不会闪出新主题一帧。
+            // 关键时刻：同步换肤（此时屏幕仍停在旧主题画面，尚未让出 UI 线程，不会闪出新主题一帧）。
             try
             {
                 applyTheme();
             }
             catch
             {
-                // 换肤本身失败：撤掉覆盖层，异常交给调用方记录，不能静默吞掉。
-                RemoveChild(host, overlay);
+                // 换肤本身失败：未挂任何覆盖层/未改任何界面状态，异常交给调用方记录，不能静默吞掉。
                 throw;
             }
 
-            // 换肤已成功。下面都是装饰动画，出任何问题只清理装饰、不能回滚主题。
+            // 换肤已成功。下面准备位图揭示会话；出任何问题只降级为直接显示新主题、不播动画，不能回滚主题。
             try
             {
-                // 先登记已入树的覆盖层，后面任何一步抛异常时 CleanupCurrent 都能把它们撤干净。
-                int gen = ++_generation;
-                _host = host;
-                _overlay = overlay;
-                _mask = mask;
-
-                // 收缩方向：在旧图之上叠按钮实时投影层（旧按钮区底色圆片 + 独立 SunMoonGlyph 图标镜像）。
-                // 旧图继续保持旧背景，按钮的连续形变在旧背景上完整可见，收完移除覆盖层无缝衔接真实按钮。
-                if (converge && button != null)
-                {
-                    Canvas? buttonStage = BuildButtonStage(button, origin, host, snapshot, oldForeground);
-                    if (buttonStage != null)
-                    {
-                        _buttonStage = buttonStage;
-                        SpanAcross(host, buttonStage, OverlayZIndex + 2);
-                    }
-                }
-
-                // 柔光带：铺满层上的径向渐变，渐变半径与遮罩同源、同关键帧同步扩散，
-                // 在主色里形成一圈贴着扩散边界的半透明光波（中心与远处都透明）。
-                // 不用独立的粗描边圆环（硬圆弧=拉帘感），也不用 DropShadowEffect
-                // （全窗大小的元素挂 Effect 会整块位图化再模糊，每帧代价高、容易拖慢动画）。
-                Color accent = ResolveAccentColor(accentColorProvider);
-                // 柔光带初始半径必须与遮罩初始半径一致：扩散从按钮外缘起，收缩从全屏外圈起。
-                RadialGradientBrush glowBrush = CreateGlowBrush(origin, converge ? endRadius : start, accent);
-                Rectangle glowLayer = new Rectangle
-                {
-                    Fill = glowBrush,
-                    IsHitTestVisible = false,
-                    Focusable = false,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch
-                };
-                _glowLayer = glowLayer;
-                _glowBrush = glowBrush;
-                SpanAcross(host, glowLayer, OverlayZIndex + 1);
-
-                TimeSpan leadIn = TimeSpan.FromMilliseconds(LeadInMs);
-                TimeSpan duration = TimeSpan.FromMilliseconds(DurationMs);
-
-                // 半径轨道：扩散是前 140ms 在按钮外缘蓄力晕开（对应按钮形变第一段起手），
-                // 之后平缓加速铺满窗口并柔收（旧版 EaseOut 起手一帧掀半屏 = 拉帘感来源）；
-                // 收缩是它的倒放：先 420ms 从全屏收近按钮外圈，最后 140ms 加速收束到按钮圆心（收完移除覆盖层）。
-                DoubleAnimationUsingKeyFrames radiusX = CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge);
-                DoubleAnimationUsingKeyFrames radiusY = CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge);
-                radiusX.Completed += (s, e) =>
-                {
-                    // 被新一轮揭示打断/替换后，旧回调不得清掉新元素。
-                    if (gen == _generation)
-                        CleanupCurrent();
-                };
-                mask.BeginAnimation(RadialGradientBrush.RadiusXProperty, radiusX);
-                mask.BeginAnimation(RadialGradientBrush.RadiusYProperty, radiusY);
-
-                // 柔光带半径与遮罩严格同步（同一套关键帧数据），光波始终贴着柔边。
-                glowBrush.BeginAnimation(RadialGradientBrush.RadiusXProperty,
-                    CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge));
-                glowBrush.BeginAnimation(RadialGradientBrush.RadiusYProperty,
-                    CreateRadiusTrack(start, leadInEnd, endRadius, leadIn, duration, converge));
-
-                // 柔光渐隐：扩散全程从按钮外缘起亮、随后淡到 0（起点接按钮涟漪）；
-                // 收缩从 0 渐入（避免第一帧四角突然冒出紫光），收束尾段与边界一起淡出。
-                DoubleAnimationUsingKeyFrames glowFade = new DoubleAnimationUsingKeyFrames();
-                if (converge)
-                {
-                    glowFade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LeadInMs * 0.8)),
-                        new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(duration),
-                        new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-                }
-                else
-                {
-                    glowFade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LeadInMs * 0.6)),
-                        new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                    glowFade.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(duration),
-                        new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-                }
-                glowLayer.BeginAnimation(UIElement.OpacityProperty, glowFade);
-
+                // 资源字典替换后 DynamicResource 属性值已同步更新；UpdateLayout 确保布局/渲染数据在位图捕获前刷新，
+                // 否则新图可能拍到过渡前的旧配色。
+                try { source.UpdateLayout(); } catch { }
+                RenderTargetBitmap newSnapshot = Capture(source, host);
+                StartReveal(
+                    host, window, oldSnapshot, newSnapshot, origin, start, leadInEnd, endRadius,
+                    converge, button, oldForeground, accentColorProvider);
                 return true;
             }
             catch
             {
-                CleanupCurrent();
+                CancelCurrent();
                 return true;
             }
         }
 
         /// <summary>
         /// 立即结束并清理当前揭示过渡（窗口关闭 / 页面切换 / 打断重播 / 离屏截图兜底）。
-        /// 递增代际让旧动画回调失效，再停动画并把覆盖层与光晕移出视觉树。
+        /// 解绑渲染帧回调、关闭原生覆盖窗或移除 WPF 位图覆盖层，并恢复被临时隐藏的宿主原界面元素。
         /// </summary>
         public static void CancelCurrent()
         {
-            _generation++;
-            CleanupCurrent();
-        }
-
-        private static void CleanupCurrent()
-        {
-            Panel? host = _host;
-            Image? overlay = _overlay;
-            Rectangle? glowLayer = _glowLayer;
-            Canvas? buttonStage = _buttonStage;
-            RadialGradientBrush? mask = _mask;
-            RadialGradientBrush? glowBrush = _glowBrush;
-
-            _host = null;
-            _overlay = null;
-            _glowLayer = null;
-            _buttonStage = null;
-            _mask = null;
-            _glowBrush = null;
-
-            try
-            {
-                if (mask != null)
-                {
-                    mask.BeginAnimation(RadialGradientBrush.RadiusXProperty, null);
-                    mask.BeginAnimation(RadialGradientBrush.RadiusYProperty, null);
-                }
-                if (glowBrush != null)
-                {
-                    glowBrush.BeginAnimation(RadialGradientBrush.RadiusXProperty, null);
-                    glowBrush.BeginAnimation(RadialGradientBrush.RadiusYProperty, null);
-                }
-                if (glowLayer != null)
-                {
-                    glowLayer.BeginAnimation(UIElement.OpacityProperty, null);
-                }
-            }
-            catch { }
-
-            try
-            {
-                if (host != null)
-                {
-                    if (glowLayer != null) host.Children.Remove(glowLayer);
-                    if (buttonStage != null) host.Children.Remove(buttonStage);
-                    if (overlay != null) host.Children.Remove(overlay);
-                }
-            }
-            catch { }
+            StopReveal();
         }
 
         /// <summary>
-        /// 收缩方向在旧图上方搭「按钮实时投影」层【V2.11.12】。
+        /// 收缩方向 / 扩散方向通用的「按钮实时投影」层。
         ///
-        /// 【为什么】
-        ///   收缩时旧图必须完整覆盖窗口（挖按钮透明孔会让中心提前露出深色主题背景，实机反馈突兀），
-        ///   但整块盖住按钮又会让按钮的连续形变完全看不见（实机反馈"改了动画没生效"）。
-        ///   这里在旧图之上放一层 Canvas：先用采样到的旧按钮区底色圆片擦掉旧图里的旧按钮，
-        ///   再叠一个独立 <see cref="SunMoonGlyph"/> 镜像——它用旧主题前景色、形态属性单向绑定
-        ///   真实按钮的图标，按钮的连续形变逐帧反映到镜像上，背景保持旧主题外观。
+        /// 【为什么需要】
+        ///   过渡期间宿主原界面树被临时隐藏（只留整窗合成位图 + 本层），静态快照里的按钮图标不会动；
+        ///   这里在按钮位置叠一层 Canvas：先用采样到的按钮区底色圆片盖住快照里的静态图标，
+        ///   再叠一个独立 <see cref="SunMoonGlyph"/> 镜像——形态属性（Phase / Radius / RayProgress）
+        ///   单向绑定真实按钮图标的 DP，真实按钮的连续形变逐帧反映到镜像上。
+        ///   收缩方向传旧快照 + 旧前景色（旧背景上完成月亮→太阳）；扩散方向传新快照 + 新前景色
+        ///   （新背景上完成太阳→月亮）。
         ///
         /// 【为什么不用 VisualBrush 镜像整个按钮（V2.11.12 首版踩坑）】
         ///   ① 换肤后按钮 chrome（圆壳边框 / 悬停底 / 前景色）立即变成新主题配色，
         ///      镜像到旧浅色底上会看到一个深色粗边圆环——像按钮提前变深色，很突兀；
         ///   ② VisualBrush 用绝对 Viewbox 时坐标相对 Visual 根而不是按钮本身，取错区域会整块空白。
-        ///   独立 glyph 只复制图标本身并保留旧前景色，旧背景上就是原来那颗图标在演形变。
+        ///   独立 glyph 只复制图标本身并指定主题前景色，快照背景上就是那颗图标在演形变。
         ///
         /// 【怎么改】
         ///   · 底板只盖图标区（22px 圆 = 模板里的悬停柔光 Glow，按钮 26px 减去四周 2px），
         ///     保留外侧 26px 的按钮描边环不被盖掉，点击瞬间按钮外壳不闪；
-        ///   · 底色从旧快照按钮内环（半径 ≈ 按钮半径 × 0.76，图标外沿与圆壳描边之间）8 方向采样平均：
-        ///     悬停态采到旧浅紫柔光底，非悬停态采到旧顶栏底色；
-        ///   · 图标镜像用旧主题前景色绘制，三形态属性（Phase/Radius/RayProgress）单向绑定真实图标的 DP，
+        ///   · 底色从快照按钮内环（半径 ≈ 按钮半径 × 0.76，图标外沿与圆壳描边之间）8 方向采样平均：
+        ///     悬停态采到同主题柔光底，非悬停态采到同主题顶栏底色；
+        ///   · 图标镜像用指定主题前景色绘制，三形态属性（Phase/Radius/RayProgress）单向绑定真实图标 DP，
         ///     尺寸与描边粗细沿用真实图标；
-        ///   · 采样不到完全不透明像素 / 找不到图标 / 旧前景色为空时返回 null，退回原行为（不显示投影）。
+        ///   · 采样不到完全不透明像素 / 找不到图标 / 前景色为空时返回 null（该按钮位置退回静态快照图标）。
+        ///
+        /// 【localCoordinates 两种坐标模式（V2.11.16 原生覆盖窗引入）】
+        ///   · true = 局部坐标：stage 是固定边长正方形（plate / glyph 以 stage 中心为圆心）。
+        ///     原生分层覆盖窗每帧把 stage 渲染成小位图，再按「origin − Half」叠回窗口像素；
+        ///   · false = host 坐标：stage 不设宽高（在 host 里拉伸铺满），plate / glyph 直接放在按钮原点，
+        ///     供 WPF 位图降级路径直接挂进 host（与原实现一致）。
         /// </summary>
-        private static Canvas? BuildButtonStage(
+        private static ButtonStageInfo? BuildButtonStage(
             KxThemeSwitchButton button,
             Point origin,
             FrameworkElement host,
             RenderTargetBitmap snapshot,
-            Brush? oldForeground)
+            Brush? glyphForeground,
+            bool localCoordinates)
         {
             try
             {
@@ -536,15 +451,32 @@ namespace Kaleidoscope.UI.Views
                 if (w <= 0 || h <= 0) return null;
 
                 SunMoonGlyph? sourceGlyph = button.Content as SunMoonGlyph;
-                if (sourceGlyph == null || oldForeground == null) return null;
+                if (sourceGlyph == null || glyphForeground == null) return null;
 
                 // 底板只盖住图标区（22px 圆 = 模板里的悬停柔光层 Glow），
-                // 用旧快照按钮内环采样的底色填圆：悬停态就是旧浅紫柔光色，非悬停态就是顶栏底色；
+                // 用快照按钮内环采样的底色填圆：悬停态就是同主题柔光色，非悬停态就是顶栏底色；
                 // 保留外侧 26px 的按钮描边环（Ring）不被盖掉，点击瞬间按钮外壳不闪。
                 double glow = Math.Min(w, h) - 4.0;
                 if (glow < 12.0) glow = Math.Min(w, h);
                 Color fill = SampleButtonFill(snapshot, host, origin.X, origin.Y, Math.Min(w, h) * 0.5);
                 if (fill.A == 0) return null;
+
+                // 图标镜像：用指定主题前景色绘制，三形态属性与真实图标的 DP 同步。
+                double gw = sourceGlyph.ActualWidth > 0 ? sourceGlyph.ActualWidth : sourceGlyph.Width;
+                double gh = sourceGlyph.ActualHeight > 0 ? sourceGlyph.ActualHeight : sourceGlyph.Height;
+                if (double.IsNaN(gw) || gw <= 0) gw = 20.0;
+                if (double.IsNaN(gh) || gh <= 0) gh = 20.0;
+
+                double stageSize = 0.0;
+                double half = 0.0;
+                if (localCoordinates)
+                {
+                    // 局部 stage：底板 / glyph 四周留 2px 透明安全边（留白给圆角抗锯齿与 glyph 超框绘制）。
+                    stageSize = Math.Ceiling(Math.Max(glow, Math.Max(gw, gh)) + 4.0);
+                    half = stageSize * 0.5;
+                }
+                double baseX = localCoordinates ? half : origin.X;
+                double baseY = localCoordinates ? half : origin.Y;
 
                 Border plate = new Border
                 {
@@ -555,44 +487,58 @@ namespace Kaleidoscope.UI.Views
                     IsHitTestVisible = false,
                     Focusable = false
                 };
-                Canvas.SetLeft(plate, origin.X - glow * 0.5);
-                Canvas.SetTop(plate, origin.Y - glow * 0.5);
-
-                // 图标镜像：用旧前景色绘制，三形态属性单向绑定真实图标的 DP（动画实时同步）。
-                double gw = sourceGlyph.ActualWidth > 0 ? sourceGlyph.ActualWidth : sourceGlyph.Width;
-                double gh = sourceGlyph.ActualHeight > 0 ? sourceGlyph.ActualHeight : sourceGlyph.Height;
-                if (double.IsNaN(gw) || gw <= 0) gw = 20.0;
-                if (double.IsNaN(gh) || gh <= 0) gh = 20.0;
+                Canvas.SetLeft(plate, baseX - glow * 0.5);
+                Canvas.SetTop(plate, baseY - glow * 0.5);
 
                 SunMoonGlyph mirrorGlyph = new SunMoonGlyph
                 {
                     Width = gw,
                     Height = gh,
                     StrokeThickness = sourceGlyph.StrokeThickness,
-                    Stroke = oldForeground,
+                    Stroke = glyphForeground,
                     IsHitTestVisible = false,
                     Focusable = false
                 };
-                mirrorGlyph.SetBinding(
-                    SunMoonGlyph.PhaseProperty,
-                    new System.Windows.Data.Binding(nameof(SunMoonGlyph.Phase)) { Source = sourceGlyph, Mode = System.Windows.Data.BindingMode.OneWay });
-                mirrorGlyph.SetBinding(
-                    SunMoonGlyph.RadiusProperty,
-                    new System.Windows.Data.Binding(nameof(SunMoonGlyph.Radius)) { Source = sourceGlyph, Mode = System.Windows.Data.BindingMode.OneWay });
-                mirrorGlyph.SetBinding(
-                    SunMoonGlyph.RayProgressProperty,
-                    new System.Windows.Data.Binding(nameof(SunMoonGlyph.RayProgress)) { Source = sourceGlyph, Mode = System.Windows.Data.BindingMode.OneWay });
-                Canvas.SetLeft(mirrorGlyph, origin.X - gw * 0.5);
-                Canvas.SetTop(mirrorGlyph, origin.Y - gh * 0.5);
+                if (!localCoordinates)
+                {
+                    // WPF 降级路径挂进宿主树：用绑定实时跟随真实图标 DP；
+                    // 原生路径由 NativeRevealSession 每帧手动拷贝 DP（覆盖窗不走 WPF 渲染，无需绑定）。
+                    mirrorGlyph.SetBinding(
+                        SunMoonGlyph.PhaseProperty,
+                        new System.Windows.Data.Binding(nameof(SunMoonGlyph.Phase)) { Source = sourceGlyph, Mode = System.Windows.Data.BindingMode.OneWay });
+                    mirrorGlyph.SetBinding(
+                        SunMoonGlyph.RadiusProperty,
+                        new System.Windows.Data.Binding(nameof(SunMoonGlyph.Radius)) { Source = sourceGlyph, Mode = System.Windows.Data.BindingMode.OneWay });
+                    mirrorGlyph.SetBinding(
+                        SunMoonGlyph.RayProgressProperty,
+                        new System.Windows.Data.Binding(nameof(SunMoonGlyph.RayProgress)) { Source = sourceGlyph, Mode = System.Windows.Data.BindingMode.OneWay });
+                }
+                Canvas.SetLeft(mirrorGlyph, baseX - gw * 0.5);
+                Canvas.SetTop(mirrorGlyph, baseY - gh * 0.5);
 
                 Canvas stage = new Canvas
                 {
                     IsHitTestVisible = false,
                     Focusable = false
                 };
+                if (localCoordinates)
+                {
+                    stage.Width = stageSize;
+                    stage.Height = stageSize;
+                    stage.HorizontalAlignment = HorizontalAlignment.Left;
+                    stage.VerticalAlignment = VerticalAlignment.Top;
+                    stage.ClipToBounds = false;
+                }
                 stage.Children.Add(plate);
                 stage.Children.Add(mirrorGlyph);
-                return stage;
+                return new ButtonStageInfo
+                {
+                    Stage = stage,
+                    Size = stageSize,
+                    Half = half,
+                    MirrorGlyph = mirrorGlyph,
+                    SourceGlyph = sourceGlyph
+                };
             }
             catch
             {
@@ -601,8 +547,22 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
-        /// 从旧主题快照采样按钮圆内一圈（半径 ≈ 按钮半径 × 0.76，图标外沿与圆壳描边之间的底色：
-        /// 悬停态采到柔光浅紫底，非悬停态采到顶栏底色），8 方向平均后作为收缩投影底板的填充色。
+        /// 按钮镜像层的构建结果（<see cref="BuildButtonStage"/> 返回）：
+        /// <see cref="Stage"/> 是承载底板 + 太阳/月亮镜像的 Canvas，<see cref="Size"/>/<see cref="Half"/>
+        /// 仅在局部坐标模式下有意义（原生覆盖窗用它算小位图尺寸与居中偏移）。
+        /// </summary>
+        private sealed class ButtonStageInfo
+        {
+            public Canvas Stage = null!;
+            public double Size;
+            public double Half;
+            public SunMoonGlyph? MirrorGlyph;
+            public SunMoonGlyph? SourceGlyph;
+        }
+
+        /// <summary>
+        /// 从快照采样按钮圆内一圈（半径 ≈ 按钮半径 × 0.76，图标外沿与圆壳描边之间的底色：
+        /// 悬停态采到柔光底，非悬停态采到顶栏底色），8 方向平均后作为按钮镜像底板的填充色。
         /// 只取完全不透明像素；全采不到返回透明色（调用方放弃投影层）。
         /// </summary>
         private static Color SampleButtonFill(
@@ -643,111 +603,6 @@ namespace Kaleidoscope.UI.Views
             {
                 return Colors.Transparent;
             }
-        }
-
-        /// <summary>
-        /// 创建柔光带径向渐变：中心与远处都透明，只有运动边界附近（半径 78%~100%）
-        /// 叠一圈主色半透明光波，边界像光漫开而不是硬圆弧（扩散/收缩共用，半径由调用方按方向传入）。
-        /// </summary>
-        private static RadialGradientBrush CreateGlowBrush(Point origin, double radius, Color accent)
-        {
-            byte r = accent.R;
-            byte g = accent.G;
-            byte b = accent.B;
-            return new RadialGradientBrush
-            {
-                MappingMode = BrushMappingMode.Absolute,
-                Center = origin,
-                GradientOrigin = origin,
-                RadiusX = Math.Max(0.0, radius),
-                RadiusY = Math.Max(0.0, radius),
-                GradientStops =
-                {
-                    new GradientStop(Color.FromArgb(0, r, g, b), 0.0),
-                    new GradientStop(Color.FromArgb(0, r, g, b), 0.78),
-                    new GradientStop(Color.FromArgb(28, r, g, b), 0.86),
-                    new GradientStop(Color.FromArgb(110, r, g, b), 0.92),
-                    new GradientStop(Color.FromArgb(64, r, g, b), 0.97),
-                    new GradientStop(Color.FromArgb(0, r, g, b), 1.0)
-                }
-            };
-        }
-
-        /// <summary>
-        /// 创建径向遮罩：扩散=中心透明、外缘不透明（透明孔向外涨，旧图被推开）；
-        /// 收敛=中心不透明、外缘透明（旧图圆向内缩，外圈先露出新主题）。
-        /// 两个方向的渐变互为镜像，柔边内用近似 smoothstep 的多档 alpha，不会出现硬边圆弧。
-        /// </summary>
-        private static RadialGradientBrush CreateMaskBrush(Point origin, double initialRadius, bool converge)
-        {
-            double radius = Math.Max(0.0, initialRadius);
-            RadialGradientBrush brush = new RadialGradientBrush
-            {
-                MappingMode = BrushMappingMode.Absolute,
-                Center = origin,
-                GradientOrigin = origin,
-                RadiusX = radius,
-                RadiusY = radius
-            };
-
-            double s = SolidEdgeStart;
-            if (converge)
-            {
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.0));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), s));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(170, 0, 0, 0), s + 0.035));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(64, 0, 0, 0), s + 0.07));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(12, 0, 0, 0), s + 0.11));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 1.0));
-            }
-            else
-            {
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.0));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), s));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(12, 0, 0, 0), s + 0.03));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(64, 0, 0, 0), s + 0.07));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(170, 0, 0, 0), s + 0.105));
-                brush.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), 1.0));
-            }
-
-            return brush;
-        }
-
-        /// <summary>
-        /// 生成半径轨道（遮罩与柔光带共用同一套数值，保证边界严格重合）。
-        /// 扩散：0 → leadIn 按钮外缘蓄力晕开（QuadraticEase EaseOut），
-        /// leadIn → 总时长 平缓加速铺满窗口并柔收（SineEase EaseInOut）。
-        /// 收缩是它的倒放：0 → (总时长−leadIn) 由 SineEase EaseInOut 从全屏收近到按钮外圈，
-        /// 最后 leadIn 由 QuadraticEase EaseIn 加速收束到按钮圆心（ConvergeEndRadius），
-        /// 旧图不透明区随之缩成圆心一点后由清理回调移除。
-        /// </summary>
-        private static DoubleAnimationUsingKeyFrames CreateRadiusTrack(
-            double start,
-            double leadInEnd,
-            double endRadius,
-            TimeSpan leadIn,
-            TimeSpan duration,
-            bool converge)
-        {
-            DoubleAnimationUsingKeyFrames track = new DoubleAnimationUsingKeyFrames();
-            if (converge)
-            {
-                // 终点半径收到按钮圆心：不挖按钮孔，旧图整体缩到中心点后消失；按钮区域由
-                // 上方实时投影层（旧底色圆片 + 独立 SunMoonGlyph 图标镜像）呈现形变，收完移除覆盖层露出真实按钮。
-                track.KeyFrames.Add(new LinearDoubleKeyFrame(endRadius, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                track.KeyFrames.Add(new EasingDoubleKeyFrame(leadInEnd, KeyTime.FromTimeSpan(duration - leadIn),
-                    new SineEase { EasingMode = EasingMode.EaseInOut }));
-                track.KeyFrames.Add(new EasingDoubleKeyFrame(ConvergeEndRadius, KeyTime.FromTimeSpan(duration),
-                    new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-                return track;
-            }
-
-            track.KeyFrames.Add(new LinearDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            track.KeyFrames.Add(new EasingDoubleKeyFrame(leadInEnd, KeyTime.FromTimeSpan(leadIn),
-                new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-            track.KeyFrames.Add(new EasingDoubleKeyFrame(endRadius, KeyTime.FromTimeSpan(duration),
-                new SineEase { EasingMode = EasingMode.EaseInOut }));
-            return track;
         }
 
         /// <summary>
@@ -887,7 +742,7 @@ namespace Kaleidoscope.UI.Views
         /// <para>
         /// 【为什么要按 DPI 放大像素】RenderTargetBitmap 按物理像素栅格化；
         /// 125% 缩放下用 DIP 宽高截会发虚/裁掉右下角。按 DpiScale 放大像素并写入同一 DPI，
-        /// 放回 Image 时尺寸就与 host 的 DIP 宽高 1:1 对齐。
+        /// 位图按 host 的 DIP 宽高铺回时与物理像素 1:1 对齐。
         /// </para>
         /// </summary>
         private static RenderTargetBitmap Capture(FrameworkElement source, FrameworkElement sizingTarget)
@@ -916,6 +771,18 @@ namespace Kaleidoscope.UI.Views
         }
 
         /// <summary>
+        /// 把冻结快照拷成紧密排列的 Pbgra32 字节数组（stride = PixelWidth * 4），供位图合成逐帧读取。
+        /// </summary>
+        private static byte[] ReadPixels(RenderTargetBitmap bitmap, int stride)
+        {
+            int width = bitmap.PixelWidth;
+            int height = bitmap.PixelHeight;
+            byte[] buffer = new byte[stride * height];
+            bitmap.CopyPixels(buffer, stride, 0);
+            return buffer;
+        }
+
+        /// <summary>
         /// 把覆盖元素铺满整个根容器（Grid 要显式跨满所有行列，否则只会占第 0 行顶栏）。
         /// </summary>
         private static void SpanAcross(Panel panel, UIElement child, int zIndex)
@@ -928,15 +795,6 @@ namespace Kaleidoscope.UI.Views
                 Grid.SetColumnSpan(child, Math.Max(1, grid.ColumnDefinitions.Count));
             }
             panel.Children.Add(child);
-        }
-
-        private static void RemoveChild(Panel panel, UIElement child)
-        {
-            try
-            {
-                if (panel != null && child != null) panel.Children.Remove(child);
-            }
-            catch { }
         }
 
         /// <summary>

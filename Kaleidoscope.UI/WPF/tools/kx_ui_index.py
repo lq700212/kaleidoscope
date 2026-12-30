@@ -232,8 +232,8 @@ def build() -> dict:
     data["searchable"] = data["classes"] + searchable_keys
 
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "ui-index.json").write_text(json.dumps(data, ensure_ascii=False, indent=2),
-                                       encoding="utf-8")
+    with open(OUT / "ui-index.json", "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=2))
     write_index_md(data)
     write_cards(data)
     return data
@@ -276,7 +276,8 @@ def write_index_md(data: dict) -> None:
     lines += [f"## 未收录进检索的样式键 / 主题常量（{rest} 个）", "",
               "主题 Brush、圆角、投影等，见 `ui-index.json` 的 `keys`；"
               "同 key 在 DefaultDark/DefaultLight 各一份，宿主用 DynamicResource 引用。", ""]
-    (OUT / "UI_INDEX.md").write_text("\n".join(lines), encoding="utf-8")
+    with open(OUT / "UI_INDEX.md", "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
 
 
 def write_cards(data: dict) -> None:
@@ -308,7 +309,8 @@ def write_cards(data: dict) -> None:
                 body += [f"> 注意：源码注释写的命名空间 `{m.group(1)}` 与实际程序集命名空间 "
                          f"`{c['namespace']}` 不一致（注释已过时），编码时以 `{c['namespace']}` 为准。", ""]
         body += ["## 源码", "", f"`{c['file']}" + (f":{c['line']}" if c.get("line") else "") + "`", ""]
-        (sd / f"{c['name']}.md").write_text("\n".join(body), encoding="utf-8")
+        with open(sd / f"{c['name']}.md", "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(body))
 
 
 # ---------------------------------------------------------------------------

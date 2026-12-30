@@ -171,21 +171,31 @@ def collect_library_classes() -> List[Dict[str, object]]:
     """从 Views/*.cs 提取公开类与基类（控件清单）。
 
     附带行号：语义索引（kx_ui_index.py）要用它生成"源码定位"，避免卡片指向漂移。
+    partial 类（如 KxThemeRevealTransition.cs / .Bitmap.cs / .Native.cs）只保留一条，
+    优先主文件 `Name.cs`；基类只在类声明头（到 `{` 之前）解析，避免误抓声明体里的嵌套类。
     """
-    rows: List[Dict[str, object]] = []
     if not VIEWS_DIR.is_dir():
-        return rows
+        return []
+    by_name: Dict[str, Dict[str, object]] = {}
     for cs in sorted(VIEWS_DIR.glob("*.cs")):
         text = read_text(cs)
         for m in CLASS_RE.finditer(text):
             name = m.group(1)
-            tail = text[m.end(): m.end() + 200]
+            head_end = text.find("{", m.end())
+            if head_end < 0:
+                head_end = m.end() + 200
+            head = text[m.end():head_end]
             base = ""
-            bm = re.search(r":\s*([\w.<>]+)", tail)
+            bm = re.search(r":\s*([\w.<>]+)", head)
             if bm:
                 base = bm.group(1)
-            rows.append({"name": name, "base": base, "file": cs.name,
-                         "line": line_of(text, m.start())})
+            row = {"name": name, "base": base, "file": cs.name,
+                   "line": line_of(text, m.start())}
+            prev = by_name.get(name)
+            if prev is None or (prev["file"] != name + ".cs" and cs.name == name + ".cs"):
+                by_name[name] = row
+    rows = list(by_name.values())
+    rows.sort(key=lambda r: (r["file"], r["line"]))
     return rows
 
 

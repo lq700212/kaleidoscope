@@ -190,42 +190,50 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 派生：`KxThemeSwitchButton`（太阳↔月亮连续形变，全程线描无填充：光芒外扩缩短 + 太阳圆放大成满月并行 0.46s（圆到满月时光芒刚好在 r13 缩尽消失）→ 满月变月牙 0.18s，共 0.64s；反向为月牙→满月→圆缩小 + 光芒向内聚拢恢复；**V2.11.15 起图标位 20px 与 `KxIconButton.IconSize` 默认值一致**，与同组手机 / 刷新图标视觉等大）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
-**`KxThemeRevealTransition`（V2.11.9，RFIDPostPro 反哺）**
+**`KxThemeRevealTransition`（V2.11.9；V2.11.16 原生分层覆盖窗 + 双快照位图合成重写，RFIDPostPro 反哺）**
 - 主题切换的双向圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?, converge = false)`
-  自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照盖最上层 → 调宿主的
-  `applyTheme` 换资源字典 → 径向遮罩以顶栏 `KxThemeSwitchButton` 为圆心做圆形过渡；`TryPlay` 供自定义
-  捕获源/宿主/圆心；`CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧 Completed 回调误删）。
+  自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照 → 调宿主的
+  `applyTheme` 换资源字典 → 拍新主题快照 → 以顶栏 `KxThemeSwitchButton` 为圆心做圆形揭示；
+  `TryPlay` 供自定义捕获源/宿主/圆心；`CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧回调误删）。
+- 实现（V2.11.16 性能根因重写；三文件分工：`KxThemeRevealTransition.cs` 公开 API/捕获/按钮 stage、
+  `.Bitmap.cs` 位图合成核心 `RevealSynthesis` + 降级会话 `WpfRevealSession`、`.Native.cs` 原生覆盖窗 `NativeRevealSession`）：
+  - **双快照 + LUT 环带合成**：两张冻结快照转 32bpp 预乘 BGRA，每帧按时间轴查 1024 档 LUT 只重写
+    「上一帧边界 → 本帧边界」环带像素（`ParallelRowThreshold=96` 按行 `Parallel.For` + 一阶差分递推 `dx²`），
+    含圆角 shape alpha 修正；每帧合成约 1.4~1.7ms（旧径向渐变实现 175~220ms/帧）；
+  - **主路径 = 原生分层覆盖窗**：独立 owned 窗口（`WS_EX_LAYERED|TRANSPARENT|TOOLWINDOW|NOACTIVATE`，
+    点击穿透不抢焦点）+ `CreateDIBSection` 32bpp 内存 + 首帧整窗 / 后续 `UpdateLayeredWindowIndirect`
+    脏区提交；动画期间隐藏主窗口内容根 `_host` 停掉 WPF 软件呈递（按钮形变 DP 仍由 WPF 动画时钟
+    推进），覆盖窗每帧离屏渲染 26×26 DIP 局部 stage（底板 + 独立 `SunMoonGlyph` 镜像同步三形态 DP）
+    按预乘 alpha 叠到 DIB；实测动画阶段帧间隔中位数 6.9~8.5ms；
+  - **收尾防空白帧**：`t ≥ 1` 先把覆盖窗整窗换成新主题终态并恢复 `_host` 可见，再驻留
+    `FinishTailMs=300ms`（至少 2 帧 `Rendering`）继续刷新按钮镜像同步 0.64s 形变尾段，等主窗口完成
+    呈递才销毁覆盖窗；
+  - **降级路径 `WpfRevealSession`**（原生覆盖窗创建/提交失败时）：隐藏宿主子元素 + `WriteableBitmap`
+    整窗覆盖层，仍是位图合成（比旧径向渐变快约 6 倍），受 WPF 呈递地板限制约 27~29ms/帧。
 - 方向（`converge` 参数）：`false`（默认）= 正向扩散（深→浅 / 太阳→月亮），旧图被从按钮圆心向外推开的
-  透明孔擦除；`true` = 反向收缩（浅→深 / 月亮→太阳），旧图完整覆盖整窗（不挖按钮孔），渐变与扩散镜像
-  （中心不透明 → 外缘透明），外圆半径从全屏收到按钮圆心（`ConvergeEndRadius=0.5`）后移除覆盖层、新主题从窗口
-  四周先露出。**V2.11.12 起**收缩方向在旧图上方叠一层按钮实时投影（`OverlayZIndex + 2` 的 `Canvas`）：
-  22px 旧底色圆片擦掉旧图里的旧按钮（底色采样旧快照按钮内环：悬停态=旧浅紫柔光、非悬停=旧顶栏底色，
-  保留外侧 26px 按钮描边环），再叠独立 `SunMoonGlyph` 图标镜像（**旧主题前景色**，`Phase`/`Radius`/`RayProgress`
-  单向绑定真实图标），按钮连续形变在旧背景上逐帧可见、收完移除覆盖层无缝接新主题按钮。
-  **V2.11.14 起**按钮光芒改为外扩缩短、与圆放大并行，总形变 0.64s（光芒/圆主段 0.46s + 月相段 0.18s），
-  揭示 560ms 先结束、按钮在揭示后继续完成剩余光芒/月相形变
-  （镜像层与真实图标绑定同一组 DP，移除覆盖层时形态一致无缝衔接）。
-  （V2.11.9~2.11.11 收缩旧图把按钮整块遮住导致按钮形变看不见；V2.11.8 挖孔提前露深色又突兀，故改投影层。
-  不要用 `VisualBrush(button)` 镜像：换肤后按钮 chrome 立即变新主题配色会出现“白底灰框”，且
-  `ViewboxUnits=Absolute` 相对 Visual 根会取错空白区域。）
-- 动效口径（V2.11.7 起，V2.11.9 修正收缩、V2.11.12 收缩投影按钮）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
+  透明孔擦除；`true` = 反向收缩（浅→深 / 月亮→太阳），旧图完整覆盖整窗（不挖按钮孔），外圆半径从
+  全屏收到按钮圆心（`ConvergeEndRadius=0.5`）后移除覆盖层、新主题从窗口四周先露出。
+  **V2.11.12 起**收缩方向叠按钮实时投影（旧底色底板 + 独立 `SunMoonGlyph` 镜像，旧主题前景色，
+  形态 DP 同源同步真实图标），**V2.11.16 起**该投影由位图合成器/原生覆盖窗统一渲染（扩散方向用新主题
+  配色镜像）；**V2.11.14 起**按钮总形变 0.64s（光芒/圆主段 0.46s + 月相段 0.18s），揭示 560ms 先结束、
+  按钮在揭示后继续完成剩余光芒/月相形变（收尾驻留期间镜像继续同步）。
+- 动效口径（节奏不变）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px，遮罩 Radius 除以
   `SolidEdgeStart`；找不到按钮/`TryPlay` 退回 `DefaultStartRadius=16`），按钮自身太阳/月亮形变与涟漪
-  全程在新主题下可见；收缩方向不挖孔，旧图完整盖住窗口、只有按钮图标区由实时投影层显示形变
-  （真实按钮在旧图后方 0.64s 完成，收完覆盖层移除时与新主题按钮无缝衔接）；总时长 560ms 分两段——扩散前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，
-  `QuadraticEase EaseOut`，对应按钮形变第一段起手），随后 420ms `SineEase EaseInOut` 扩散铺满并柔收；
-  收缩为倒放（前 420ms `SineEase EaseInOut` 从全屏收近按钮，最后 140ms `QuadraticEase EaseIn`
-  加速收束到按钮圆心后移除覆盖层）；柔边 `SolidEdgeStart=0.86`（渐变内多档 alpha 近似 S 曲线）；贴边一圈主色
-  柔光带（铺满 `Rectangle` + `RadialGradientBrush`，半径与遮罩共用同一套关键帧同步移动，扩散尾段渐隐、
-  收缩从 0 渐入后尾段淡出）。
+  全程在新主题下可见；收缩方向不挖孔，旧图完整盖住窗口、只有按钮图标区由实时投影显示形变；
+  总时长 560ms 分两段——扩散前 140ms 贴按钮蓄力晕开（透明孔约 14→43px，`QuadraticEase EaseOut`，
+  对应按钮形变第一段起手），随后 420ms `SineEase EaseInOut` 扩散铺满并柔收；收缩为倒放（前 420ms
+  `SineEase EaseInOut` 从全屏收近按钮，最后 140ms `QuadraticEase EaseIn` 加速收束到按钮圆心后移除
+  覆盖层）；柔边 `SolidEdgeStart=0.86`（LUT 内多档 alpha 近似 S 曲线）；贴边一圈主色柔光带随边界
+  同步移动（扩散尾段渐隐、收缩从 0 渐入后尾段淡出）。
 - 与 `KxThemeSwitchButton` 的关联：圆心与默认光晕色来源自动从可见树里取 `KxThemeSwitchButton`
   （`RippleBrush` → `GlowBrush` → `HoverForeground`），找不到按钮回落内容中心；宿主不传色时再回落库键板
   `Brush.Shell.Primary` 与默认紫 `#7C3AED`。库内不出现任何宿主专有资源键 / x:Name。
-- 纪律：捕获源必须拍窗口内容根（含底色），不能拍内部 Grid（会丢旧底色闪新主题）；光晕用径向柔光带
-  （不用硬线描边圆环），**不用 `DropShadowEffect`**（全窗大小挂 Effect 每帧位图化会拖慢动画）；
-  `applyTheme` 与入树/启动动画必须同一同步调用链；捕获失败返回 false 由调用方直接换肤，
-  `applyTheme` 异常撤 overlay 后原样抛出。
+- 纪律：捕获源必须拍窗口内容根（含底色），不能拍内部 Grid（会丢旧底色闪新主题）；柔光为像素合成柔光带
+  （不用硬线描边圆环 / `DropShadowEffect`）；`applyTheme` 与入树/启动动画必须同一同步调用链；
+  捕获失败返回 false 由调用方直接换肤，`applyTheme` 异常撤覆盖层后原样抛出；原生覆盖窗异常自动
+  `CompleteSession` 并恢复宿主可见性，不残留顶层窗口。
 - 启动阶段窗口未显示/最小化 → `TryPlayForApplication` 返回 false（启动不播动画）。
-- RFIDPostPro 宿主用法：`ThemeService.Apply` 里 `KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), ResolveRevealAccentColor, converge: dark)`；
+- 宿主用法：`ThemeService.Apply/SetDark` 里 `KxThemeRevealTransition.TryPlayForApplication(() => ApplyCore(dark), ResolveRevealAccentColor, converge: dark)`；
   `MainWindow.OnClosed` 调 `CancelCurrent()`；离屏截图 harness 在换肤后调 `CancelCurrent()`。
 
 **`KxDonutChart` / `KxWaterRippleLayer` / `KxLiquidGlassBar`**

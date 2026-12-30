@@ -1,6 +1,6 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.11.15｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.11.16｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
@@ -57,9 +57,9 @@
   `WPF/Views/KxShellDefaults.cs:33`
 - **KxShellInterop** `-` — 壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。｜别名：Win32 互操作 / 窗口句柄 / shell interop  
   `WPF/Views/KxShellInterop.cs:41`
-- **KxThemeRevealTransition** `-` — 主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色圆片 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续），宿主只传换主题字典回调并按方向传 converge。｜别名：主题切换过渡 / 换肤动画 / 换肤过渡 / 圆形揭示 / 从按钮扩散 / 反向收缩 / 扩散换色 / theme reveal / reveal transition  
-  `WPF/Views/KxThemeRevealTransition.cs:92`
-- **KxThemeSwitchButton** `KxIconButton` — 顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；换肤过渡配合 KxThemeRevealTransition（V2.11.12 起切深色收缩时在旧图上方叠旧底色+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成）。｜别名：主题切换 / 深浅色切换 / 暗黑模式 / 换肤按钮 / 月亮太阳 / theme toggle  
+- **KxThemeRevealTransition** `-` — 主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层），宿主只传换主题字典回调并按方向传 converge。｜别名：主题切换过渡 / 换肤动画 / 换肤过渡 / 圆形揭示 / 从按钮扩散 / 反向收缩 / 扩散换色 / theme reveal / reveal transition  
+  `WPF/Views/KxThemeRevealTransition.cs:106`
+- **KxThemeSwitchButton** `KxIconButton` — 顶栏主题开关：太阳↔月亮单链连续形变（深→浅：光芒向外扩散并越来越短 + 太阳圆同步放大成满月，圆到满月 R9 时在 r13 缩尽消失→满月变月牙；浅→深：月牙→满月→圆缩小 + 光芒从外围聚拢恢复成 r9~r11；全程线描无填充，光芒/圆主段 0.46s、月相段 0.18s，共 0.64s），只绑 IsDarkTheme，不要再绑切换命令；V2.11.15 起图标位 14→20px（GlyphSize=20，与同组图标按钮视觉等大）；换肤过渡配合 KxThemeRevealTransition（V2.11.16 起揭示由原生分层覆盖窗位图合成驱动，切深色收缩时叠旧底色底板+独立 SunMoonGlyph 图标镜像，按钮连续形变在旧背景上可见，收完才露出深色太阳；V2.11.14 起按钮形变在揭示结束后继续完成，收尾驻留期间镜像继续同步）。｜别名：主题切换 / 深浅色切换 / 暗黑模式 / 换肤按钮 / 月亮太阳 / theme toggle  
   `WPF/Views/KxThemeSwitchButton.cs:87`
 - **KxToolGroup** `ItemsControl` — 把 2~5 个小控件装进一个玻璃胶囊（统一底/边框/圆角）。｜别名：工具组 / 图标组 / 玻璃胶囊 / toolbar  
   `WPF/Views/KxToolGroup.cs:38`

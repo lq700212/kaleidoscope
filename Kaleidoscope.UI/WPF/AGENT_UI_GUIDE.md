@@ -288,15 +288,22 @@ public partial class SomeDialog : ChromeDialogWindow
       return;       // 已播揭示过渡（回调已被调用）；可选第二参 Func<Color> 指定光晕主色
   ApplyCore(dark);  // 启动阶段窗口未显示/最小化时直接换
   ```
-  动效要点（V2.11.12）：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px），按钮自身太阳/月亮形变/涟漪全程可见；
-  收缩方向**不挖按钮孔**，旧图完整覆盖整窗并在旧图上方叠「旧按钮区 22px 底色圆片 + 独立 `SunMoonGlyph`
-  图标镜像（旧前景色，绑定真实图标 Phase/Radius/RayProgress）」——按钮连续形变在旧浅色背景上逐帧可见，
-  收完移除覆盖层才露出新主题按钮（V2.11.9 曾整块遮住按钮形变被实机反馈“像没生效”）；
-  **V2.11.14 起**按钮总形变 0.64s，揭示 560ms 只负责整窗换色、结束后按钮继续完成剩余光芒/月相形变；
-  总 560ms 分两段（扩散：前 140ms 贴按钮蓄力晕开 + 后 420ms `SineEase EaseInOut` 铺满柔收；
-  收缩倒放：前 420ms 从全屏收近 + 最后 140ms `QuadraticEase EaseIn` 收束到按钮圆心后移除覆盖层）；柔边
-  `SolidEdgeStart=0.86`，边界是一圈同步移动的主色柔光带（`RadialGradientBrush`，无硬描边圆环，
-  禁 `DropShadowEffect`）。
+  动效要点（V2.11.16 性能根因重写）：旧径向渐变遮罩实现软件渲染下 175~220ms/帧（~5fps），已整体换成
+  **双快照位图合成 + 原生分层覆盖窗**（拆 `KxThemeRevealTransition.cs` / `.Bitmap.cs` / `.Native.cs`
+  三文件，无旧路径兼容分支）：冻结新旧两张快照 → 每帧按时间轴查 1024 档 LUT 只重写环带像素
+  （`RevealSynthesis`，并行阈值 96）→ 独立 layered owned 窗口 `UpdateLayeredWindowIndirect` 脏区提交
+  （点击穿透不抢焦点），动画期间隐藏主窗口内容根 `_host` 停掉 WPF 软件呈递；原生失败才降级到
+  WPF 位图覆盖层 `WpfRevealSession`（~27~29ms/帧）。实测动画阶段帧间隔中位数 6.9~8.5ms。
+  揭示 560ms 结束后先整窗换新主题终态并恢复 `_host` 可见，再驻留 `FinishTailMs=300ms`（≥2 帧
+  `Rendering`）刷新按钮镜像同步 0.64s 形变尾段，等主窗口完成呈递才销毁覆盖窗（防结尾空白帧）。
+  方向与按钮口径不变：扩散起始透明孔包住按钮轮廓（按钮半径 + 1px），按钮自身太阳/月亮形变/涟漪全程可见；
+  收缩方向**不挖按钮孔**，旧图完整覆盖整窗并叠「旧按钮区底色底板 + 独立 `SunMoonGlyph` 图标镜像
+  （旧前景色，同步真实图标 Phase/Radius/RayProgress）」——按钮连续形变在旧浅色背景上逐帧可见，
+  收完移除覆盖层才露出新主题按钮；**V2.11.14 起**按钮总形变 0.64s，揭示 560ms 只负责整窗换色、
+  结束后按钮继续完成剩余光芒/月相形变；总 560ms 分两段（扩散：前 140ms 贴按钮蓄力晕开 + 后 420ms
+  `SineEase EaseInOut` 铺满柔收；收缩倒放：前 420ms 从全屏收近 + 最后 140ms `QuadraticEase EaseIn`
+  收束到按钮圆心后移除覆盖层）；柔边 `SolidEdgeStart=0.86`，边界是一圈同步移动的主色柔光带
+  （像素合成柔光带，无硬描边圆环，禁 `DropShadowEffect`）。
   窗口关闭 / 离屏截图前调 `KxThemeRevealTransition.CancelCurrent()`。详见
   `WPF/README.md` 的 `KxThemeRevealTransition` 段与 `cards/wpf/KxThemeRevealTransition.md`。
 

@@ -7,18 +7,18 @@ category: "装饰"
 aliases: ["主题切换过渡", "换肤动画", "换肤过渡", "圆形揭示", "从按钮扩散", "反向收缩", "扩散换色", "theme reveal", "reveal transition"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxThemeRevealTransition.cs"
-line: 92
+line: 106
 ---
 
 # KxThemeRevealTransition
 
-主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色圆片 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续），宿主只传换主题字典回调并按方向传 converge。
+主题切换双向圆形揭示过渡（静态助手）：深→浅从顶栏主题按钮轮廓向外扩散、浅→深从窗口四周向按钮圆心反向收缩（整窗 560ms = 前 140ms 贴按钮蓄力 + 后 420ms 铺开柔收；收缩不挖按钮孔，在旧图上方叠旧底色底板 + 独立 SunMoonGlyph 图标镜像（旧前景色）让按钮形变在旧背景上逐帧可见，收完才露出新主题；V2.11.14 起按钮总形变 0.64s（光芒外扩/圆放大主段 0.46s + 月相段 0.18s），揭示先结束、按钮光芒/月相在其后继续；V2.11.16 起重写为双快照 LUT 环带位图合成 + 独立原生分层覆盖窗 UpdateLayeredWindowIndirect 脏区提交，动画期隐藏主窗内容根停掉 WPF 软件呈递、收尾 300ms 驻留防空白帧，原生失败才降级 WPF 位图覆盖层），宿主只传换主题字典回调并按方向传 converge。
 
 **不要用于**：普通页面/路由切换动画（只用于深浅主题揭幕）；WinForms 宿主无此控件
 
 ## 为什么库里这么实现
 
-换肤后真实视觉树已经是新主题了，只要旧图盖在上面、用遮罩从中心把它擦除即可； 少一次全窗栅格化，也不需要等新主题渲染完再截第二张（避免中间闪一帧新主题）。
+旧实现（V2.11.9~V2.11.14）是「旧图 Image 盖顶 + RadialGradientBrush 作 OpacityMask 动画 + 另一个 RadialGradientBrush 作柔光层动画」。在软件渲染 / 分层透明窗（WPF 的 AllowsTransparency=true 强制 CPU 合成）下实测 **175~220ms/帧（约 5fps）**； 去掉遮罩与柔光、只让整窗覆盖层做 Opacity 动画仍要 130~170ms/帧；即使只更新 64×64 脏区 的 WPF WriteableBitmap 覆盖层，每次呈递仍约 27~29ms/帧——根因是 WPF 在软件渲染下 整窗呈递有 ~28ms/帧的地板，**画面只要走 WPF 呈递管线就流畅不了**。 本实现从根上换掉整条渲染链路（三文件分工：本文件 = 公开 API/快照捕获/按钮 stage 几何； `KxThemeRevealTransition.Bitmap.cs` = 位图合成核心 `RevealSynthesis` + 降级会话 `WpfRevealSession`；`KxThemeRevealTransition.Native.cs` = 原生覆盖窗 `NativeRevealSession`）： ① 换肤瞬间拍「旧主题 / 新主题」两张冻结快照，转 32bpp 预乘 BGRA 字节；每帧在
 
 ## 最小用法（摘自源码注释）
 
@@ -45,4 +45,4 @@ HoverForeground，再回落库键板 <c>Brush.Shell.Primary</c> 与默认紫 #7C
 
 ## 源码
 
-`WPF/Views/KxThemeRevealTransition.cs:92`
+`WPF/Views/KxThemeRevealTransition.cs:106`
