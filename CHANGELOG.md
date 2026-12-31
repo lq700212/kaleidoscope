@@ -1,5 +1,50 @@
 # 版本改动记录
 
+## V2.11.19（2026-12-31）KxThemeRevealTransition：旧图改 PrintWindow 捕获 + 四角 alpha 重建 + 快照像素缓冲复用，缩短换肤同步阻塞
+
+### 改动（WPF 线 `2.11.18 → 2.11.19`）
+
+- **背景（实机反馈）**：V2.11.18 之后仍有卡顿、不够丝滑、怀疑掉帧。临时探针（3 轮浅↔深、`CompositionTarget.Rendering`
+  帧间隔统计）确认动画中段多数帧 16ms 左右但 p90 仍 21~31ms，且每次换肤同步链耗时 93~128ms
+  （旧图 RTB 约 40~54ms + 换肤 + `UpdateLayout` + 新图 RTB 约 40~54ms + `StartReveal`），
+  其间分配 2 张约 7.4MB 的 `byte[]` 大对象堆数组，带来额外 GC 压力。
+- **新增 `KxThemeRevealTransition.Capture.cs`（快照捕获从主文件拆出）**：
+  - 统一快照表示 `SnapshotData`（`Pixels` / `PixelWidth` / `PixelHeight` / `DpiX` / `DpiY`），
+    字节为紧密排列的 32bpp 预乘 BGRA（stride = PixelWidth × 4），`StartReveal` / `BuildButtonStage` /
+    `SampleButtonFill` 直接使用，不再从 `BitmapSource` 二次 `CopyPixels`；
+  - `CaptureOldSnapshot`：**旧图优先 `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT=2)`** 直接抓窗口合成表面
+    （本机 1800×1030@125% 实测 12.9~25.0ms，比 RTB 40~54ms 省 20~30ms；窗口失焦/被遮挡/移出屏幕仍能抓到）；
+    仅当 `GetWindowRect` 与 host 物理像素、屏幕坐标完全一致且能确定根圆角（`source.Clip` 的
+    `RectangleGeometry` 或 `Border.CornerRadius`）时采用，否则或失败/异常一律回退 `CaptureWithRtb`；
+    PrintWindow 输出 alpha 恒为 255（RGB 已预乘），仅四角按圆角椭圆几何做 4×4 超采样重建 alpha、
+    alpha=0 同时清零 RGB（实测四角与 RTB 的 alpha 平均绝对差 3.63 → 0.20）；
+  - `CaptureNewSnapshot`：换肤后窗口表面尚未重呈递，PrintWindow 仍返回旧图（实测强制 Render /
+    `RedrawWindow` / 等一帧 Rendering 都无改善或耗时持平），新图继续走同步 RTB；
+  - `TryResolveCornerRadiiDip` 支持逐角半径（Clip 按统一椭圆夹到半边长，Border 取四角 CornerRadius）。
+- **快照像素缓冲池**：`s_oldSnapshotBuffer` / `s_newSnapshotBuffer` 两块静态缓冲分别容纳旧/新快照，
+  尺寸不变时零分配复用（仅窗口尺寸变化时重建），消除每次换肤 2 次 LOH 大对象分配；单 UI 线程顺序调用，
+  `StopReveal` 同步释放会话，复用安全。
+- **清理**：删除临时计时 trace（`_RevealTrace.cs` 及所有 mark 打点），`FinishTailMs` 保持 `120.0`；
+  主文件 `KxThemeRevealTransition.cs` 删除旧私有 `Capture()`/`ReadPixels()` 与 `System.Windows.Media.Imaging` 引用；
+  `.Bitmap.cs` 删除 `ReadPixels`；`.Native.cs` 删除 trace 相关字段与计时残留（保留 `_clock` / `finishElapsed`）。
+- **节奏与语义不变**：揭示 560ms、按钮形变 0.64s、双 stage 权重混合、收尾 120ms 驻留、原生覆盖窗降级路径均不动。
+
+#### 已验证
+
+- 构建：`dotnet build src\RFIDPostPro.App\RFIDPostPro.App.csproj --nologo -v q` 0 error（仅既有警告）；
+  `dotnet build tools\_RevealProbe\RevealProbe.csproj` 0 error（临时探针已删除）。
+- 临时探针实测（`00_ExeBuild\RFIDPostPro.exe` 同款主窗，1800×1030 @125% DPI，1920×1080@60Hz）：
+  - 分步耗时（3 轮）：旧图 PrintWindow 16~25ms（原 RTB 约 40~54ms）、`applyCore` 5~7ms、
+    `UpdateLayout` 16~18ms、新图 RTB 40~42ms、`StartReveal` 7~8ms（首轮 16.9ms），同步链合计 85~125ms；
+  - 动画阶段（t < 780ms）帧间隔中位数 16.1~16.3ms、p90 17.6~18.5ms（V2.11.18 p90 21~31ms），
+    绝大多数帧落在 15~18ms；偶发个别 27~35ms 尖刺；t≈790~830ms 的 31~46ms 尖刺为收尾恢复主窗可见后
+    WPF 首次整窗呈递（此时覆盖窗已整窗新主题终态，无视觉变化），之后空闲期约 30ms 间隔为无动画时的
+    呈递节拍，非揭示期掉帧；
+  - 更换缓冲池后同步链期间不再产生快照数组大对象分配。
+- 其他捕获方案已排除：ScreenBitBlt（受前台窗口遮挡）、VisualBrush RTB（83~88ms）、
+  PrintWindow(0/1) 内容不正确（与 RTB 差异 247）、换肤后 PrintWindow 拿不到新图。
+- 真机双向切换目检（浅→深、深→浅）通过：四角圆角正确、按钮太阳/月亮态与收尾无旧浅色圆盘/残影。
+
 ## V2.11.18（2026-12-31）KxThemeRevealTransition：双按钮 stage 按揭示权重混合 + 收尾改新主题终态，修浅→深收尾浅色圆盘/衔接生硬与卡顿
 
 ### 改动（WPF 线 `2.11.17 → 2.11.18`）

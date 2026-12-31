@@ -2,12 +2,11 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace Kaleidoscope.UI.Views
 {
     /// <summary>
-    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9；V2.11.12 收缩方向实时投影按钮；V2.11.14 按钮形变改光芒外扩；V2.11.16 整窗重写为双快照位图合成 + 原生分层覆盖窗；V2.11.18 双按钮 stage 权重混合 + 收尾新主题终态 + 保留换肤后 UpdateLayout 刷新新快照】。
+    /// KxThemeRevealTransition —— 深浅主题切换的圆形揭示过渡（WPF）【V2.11.9；V2.11.12 收缩方向实时投影按钮；V2.11.14 按钮形变改光芒外扩；V2.11.16 整窗重写为双快照位图合成 + 原生分层覆盖窗；V2.11.18 双按钮 stage 权重混合 + 收尾新主题终态 + 保留换肤后 UpdateLayout 刷新新快照；V2.11.19 旧图改 PrintWindow 捕获 + 四角 alpha 重建，缩短换肤同步阻塞】。
     ///
     /// 【干什么】
     ///   点击顶栏主题开关时拍下「旧主题快照」→ 调宿主 <c>applyTheme</c> 换资源字典并拍下
@@ -42,8 +41,11 @@ namespace Kaleidoscope.UI.Views
     ///        镜像并局部提交，形变走完即零工作）等主窗口完成呈递才销毁覆盖窗，避免结尾露出空白一帧；
     ///     ④ 原生覆盖窗创建/提交失败才降级 `WpfRevealSession`（隐藏宿主子元素 + `WriteableBitmap`
     ///        整窗覆盖层，仍是位图合成，受 WPF 呈递地板约 27~29ms/帧）。
-    ///   代价：换肤瞬间同步拍新旧两张快照（本机 1800×1030 @125% 各约 38~45ms，比旧实现多拍一次新图），
-    ///   换来动画期不再重绘整棵视觉树。
+    ///   代价：换肤瞬间同步拍新旧两张快照。V2.11.19 起旧主题快照优先用 `PrintWindow(PW_RENDERFULLCONTENT)`
+    ///   直接抓窗口表面（本机 1800×1030 @125% 约 12.9~25.0ms，比 RenderTargetBitmap 的 ~40~54ms
+    ///   省 20~30ms），只在窗口矩形/host 尺寸位置一致且能确定根圆角时采用，四角按圆角几何重建 alpha，
+    ///   条件不满足或失败一律回退 RTB；新主题快照换肤后窗口表面尚未重呈递，必须继续走 RTB
+    ///   （见 `KxThemeRevealTransition.Capture.cs`）。换来动画期不再重绘整棵视觉树。
     ///
     /// 【两个方向（`converge` 参数）】
     ///   · <b>扩散（converge = false，默认；深→浅 / 太阳→月亮）</b>：旧图铺满整窗，圆心是刚好包住
@@ -347,10 +349,10 @@ namespace Kaleidoscope.UI.Views
             CancelCurrent();
 
             FrameworkElement source = captureSource ?? host;
-            RenderTargetBitmap oldSnapshot;
+            SnapshotData oldSnapshot;
             try
             {
-                oldSnapshot = Capture(source, host);
+                oldSnapshot = CaptureOldSnapshot(source, host);
             }
             catch
             {
@@ -387,7 +389,7 @@ namespace Kaleidoscope.UI.Views
                 //  结束时才瞬间变色，用户观感就是“切换动效没有了”）。必须在这里同步刷新，
                 // 实测同步阻塞约 18~44ms，是保证新快照正确的必要代价。
                 source.UpdateLayout();
-                RenderTargetBitmap newSnapshot = Capture(source, host);
+                SnapshotData newSnapshot = CaptureNewSnapshot(source, host);
                 StartReveal(
                     host, window, oldSnapshot, newSnapshot, origin, start, leadInEnd, endRadius,
                     converge, button, oldForeground, accentColorProvider);
@@ -446,7 +448,7 @@ namespace Kaleidoscope.UI.Views
             KxThemeSwitchButton button,
             Point origin,
             FrameworkElement host,
-            RenderTargetBitmap snapshot,
+            SnapshotData snapshot,
             Brush? glyphForeground,
             bool localCoordinates)
         {
@@ -572,9 +574,11 @@ namespace Kaleidoscope.UI.Views
         /// 从快照采样按钮圆内一圈（半径 ≈ 按钮半径 × 0.76，图标外沿与圆壳描边之间的底色：
         /// 悬停态采到柔光底，非悬停态采到顶栏底色），8 方向平均后作为按钮镜像底板的填充色。
         /// 只取完全不透明像素；全采不到返回透明色（调用方放弃投影层）。
+        /// V2.11.19 起快照已统一成紧密 Pbgra32 字节数组（`SnapshotData.Pixels`），直接按偏移取点，
+        /// 不再向 RenderTargetBitmap 申请整块 CopyPixels（旧版两次 stage 共两次外接方框拷贝）。
         /// </summary>
         private static Color SampleButtonFill(
-            RenderTargetBitmap snapshot,
+            SnapshotData snapshot,
             FrameworkElement host,
             double centerX,
             double centerY,
@@ -584,26 +588,11 @@ namespace Kaleidoscope.UI.Views
             {
                 int pixelWidth = snapshot.PixelWidth;
                 int pixelHeight = snapshot.PixelHeight;
+                byte[] pixels = snapshot.Pixels;
+                int stride = pixelWidth * 4;
                 double scaleX = host.ActualWidth > 0 ? pixelWidth / host.ActualWidth : 1.0;
                 double scaleY = host.ActualHeight > 0 ? pixelHeight / host.ActualHeight : 1.0;
                 double ring = buttonRadius * 0.76;
-                // 一次把按钮外接方框拷进缓冲再取 8 个采样点（原先 8 次单像素 CopyPixels 跨层调用
-                // 每次都有封送/锁定开销，两次 stage 共 16 次，实测能吃掉好几毫秒同步时间）。
-                double reach = (buttonRadius + 1.0) * Math.Max(scaleX, scaleY);
-                int x0 = (int)Math.Floor(centerX * scaleX - reach);
-                int y0 = (int)Math.Floor(centerY * scaleY - reach);
-                int x1 = (int)Math.Ceiling(centerX * scaleX + reach);
-                int y1 = (int)Math.Ceiling(centerY * scaleY + reach);
-                if (x0 < 0) x0 = 0;
-                if (y0 < 0) y0 = 0;
-                if (x1 > pixelWidth) x1 = pixelWidth;
-                if (y1 > pixelHeight) y1 = pixelHeight;
-                if (x1 <= x0 || y1 <= y0) return Colors.Transparent;
-                int boxW = x1 - x0;
-                int boxH = y1 - y0;
-                int boxStride = boxW * 4;
-                byte[] box = new byte[boxStride * boxH];
-                snapshot.CopyPixels(new Int32Rect(x0, y0, boxW, boxH), box, boxStride, 0);
 
                 int r = 0, g = 0, b = 0, n = 0;
                 for (int i = 0; i < 8; i++)
@@ -611,12 +600,12 @@ namespace Kaleidoscope.UI.Views
                     double angle = (i * Math.PI / 4.0) + Math.PI / 8.0;
                     int px = (int)Math.Round((centerX + Math.Cos(angle) * ring) * scaleX);
                     int py = (int)Math.Round((centerY + Math.Sin(angle) * ring) * scaleY);
-                    if (px < x0 || py < y0 || px >= x1 || py >= y1) continue;
-                    int off = (py - y0) * boxStride + (px - x0) * 4;
-                    if (box[off + 3] != 255) continue;
-                    b += box[off];
-                    g += box[off + 1];
-                    r += box[off + 2];
+                    if (px < 0 || py < 0 || px >= pixelWidth || py >= pixelHeight) continue;
+                    int off = py * stride + px * 4;
+                    if (pixels[off + 3] != 255) continue;
+                    b += pixels[off];
+                    g += pixels[off + 1];
+                    r += pixels[off + 2];
                     n++;
                 }
 
@@ -759,51 +748,6 @@ namespace Kaleidoscope.UI.Views
             {
                 return DefaultStartRadius;
             }
-        }
-
-        /// <summary>
-        /// 把当前界面捕获成一张冻结位图。
-        /// <para>
-        /// 【为什么要按 DPI 放大像素】RenderTargetBitmap 按物理像素栅格化；
-        /// 125% 缩放下用 DIP 宽高截会发虚/裁掉右下角。按 DpiScale 放大像素并写入同一 DPI，
-        /// 位图按 host 的 DIP 宽高铺回时与物理像素 1:1 对齐。
-        /// </para>
-        /// </summary>
-        private static RenderTargetBitmap Capture(FrameworkElement source, FrameworkElement sizingTarget)
-        {
-            double width = sizingTarget.ActualWidth;
-            double height = sizingTarget.ActualHeight;
-
-            double scaleX = 1.0;
-            double scaleY = 1.0;
-            try
-            {
-                DpiScale dpi = VisualTreeHelper.GetDpi(source);
-                if (dpi.DpiScaleX > 0) scaleX = dpi.DpiScaleX;
-                if (dpi.DpiScaleY > 0) scaleY = dpi.DpiScaleY;
-            }
-            catch { }
-
-            int pixelWidth = Math.Max(1, (int)Math.Ceiling(width * scaleX));
-            int pixelHeight = Math.Max(1, (int)Math.Ceiling(height * scaleY));
-
-            RenderTargetBitmap bitmap = new RenderTargetBitmap(
-                pixelWidth, pixelHeight, 96.0 * scaleX, 96.0 * scaleY, PixelFormats.Pbgra32);
-            bitmap.Render(source);
-            bitmap.Freeze();
-            return bitmap;
-        }
-
-        /// <summary>
-        /// 把冻结快照拷成紧密排列的 Pbgra32 字节数组（stride = PixelWidth * 4），供位图合成逐帧读取。
-        /// </summary>
-        private static byte[] ReadPixels(RenderTargetBitmap bitmap, int stride)
-        {
-            int width = bitmap.PixelWidth;
-            int height = bitmap.PixelHeight;
-            byte[] buffer = new byte[stride * height];
-            bitmap.CopyPixels(buffer, stride, 0);
-            return buffer;
         }
 
         /// <summary>

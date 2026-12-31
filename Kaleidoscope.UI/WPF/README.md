@@ -190,13 +190,14 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
 - 派生：`KxThemeSwitchButton`（太阳↔月亮连续形变，全程线描无填充：光芒外扩缩短 + 太阳圆放大成满月并行 0.46s（圆到满月时光芒刚好在 r13 缩尽消失）→ 满月变月牙 0.18s，共 0.64s；反向为月牙→满月→圆缩小 + 光芒向内聚拢恢复；**V2.11.17 起图标位默认 14px**——覆盖 `IconSize` 默认值，`KxIconButton` 其它按钮仍默认 20；需要与同组手机 / 刷新图标（20px）视觉等大的宿主在实例上显式设 `IconSize="20"`，司南顶栏即此做法）/ `KxRefreshButton` / `KxSettingsButton`（字体齿轮 MDL2 E713）/
   `KxPairPhoneButton`；动效参数收在 `Shared/KxIconButtonCore.cs`（两栈单源）。
 
-**`KxThemeRevealTransition`（V2.11.9；V2.11.16 原生分层覆盖窗 + 双快照位图合成重写；V2.11.18 双按钮 stage 权重混合 + 收尾新主题终态，RFIDPostPro 反哺）**
+**`KxThemeRevealTransition`（V2.11.9；V2.11.16 原生分层覆盖窗 + 双快照位图合成重写；V2.11.18 双按钮 stage 权重混合 + 收尾新主题终态；V2.11.19 旧图 PrintWindow 捕获 + 四角 alpha 重建 + 快照缓冲复用，RFIDPostPro 反哺）**
 - 主题切换的双向圆形揭示过渡（静态类，非控件）：`TryPlayForApplication(applyTheme, accentColorProvider?, converge = false)`
   自动找可见应用窗口 → 拍 `Window.Content`（含底色的 Border/根元素）旧主题快照 → 调宿主的
   `applyTheme` 换资源字典 → 拍新主题快照 → 以顶栏 `KxThemeSwitchButton` 为圆心做圆形揭示；
   `TryPlay` 供自定义捕获源/宿主/圆心；`CancelCurrent` 打断/窗口关闭/离屏截图前清理（代际号防旧回调误删）。
-- 实现（V2.11.16 性能根因重写；三文件分工：`KxThemeRevealTransition.cs` 公开 API/捕获/按钮 stage、
-  `.Bitmap.cs` 位图合成核心 `RevealSynthesis` + 降级会话 `WpfRevealSession`、`.Native.cs` 原生覆盖窗 `NativeRevealSession`）：
+- 实现（V2.11.16 性能根因重写；V2.11.19 起四文件分工：`KxThemeRevealTransition.cs` 公开 API/按钮 stage/几何、
+  `.Capture.cs` 快照捕获、`.Bitmap.cs` 位图合成核心 `RevealSynthesis` + 降级会话 `WpfRevealSession`、
+  `.Native.cs` 原生覆盖窗 `NativeRevealSession`）：
   - **双快照 + LUT 环带合成**：两张冻结快照转 32bpp 预乘 BGRA，每帧按时间轴查 1024 档 LUT 只重写
     「上一帧边界 → 本帧边界」环带像素（`ParallelRowThreshold=96` 按行 `Parallel.For` + 一阶差分递推 `dx²`），
     含圆角 shape alpha 修正；每帧合成约 1.4~1.7ms（旧径向渐变实现 175~220ms/帧）；
@@ -210,10 +211,17 @@ grep -n -A 30 'x:Key="KxLangButton"' ThirdParty/Kaleidoscope/Kaleidoscope.UI/WPF
     不再按收缩终态半径重涂旧浅色 stage）并恢复 `_host` 可见，再驻留 `FinishTailMs=120ms`（至少 2 帧
     `Rendering`；仅真实按钮形变 DP 还在变化时重渲镜像并局部提交，形变走完后零工作），等主窗口完成
     呈递才销毁覆盖窗；
-  - **同步耗时（V2.11.18）**：换肤后拍新快照前必须保留 `UpdateLayout()` 同步刷新 `DynamicResource`
+  - **同步耗时（V2.11.18 口径）**：换肤后拍新快照前必须保留 `UpdateLayout()` 同步刷新 `DynamicResource`
     （实测 18~44ms；删掉会导致新快照仍为旧主题、过渡期间只播旧图，用户反馈“切换动效没有了”），
-    `SampleButtonFill` 单次矩形 `CopyPixels` 采样；实测 1800×1030 @125% 下 SYNC 总阻塞约 136ms
-    （浅→深）/ 97ms（深→浅），主要剩两次整窗快照捕获与必要的资源刷新；
+    `SampleButtonFill` 单次矩形 `CopyPixels` 采样；V2.11.18 时 SYNC 总阻塞约 136ms（浅→深）/ 97ms（深→浅）；
+  - **快照捕获与缓冲复用（V2.11.19）**：旧图改 `PrintWindow(PW_RENDERFULLCONTENT=2)` 直抓窗口合成表面
+    （1800×1030 @125% 12.9~25ms，比 RTB 40~54ms 省 20~30ms；失焦/遮挡/移屏仍可抓）；只在窗口矩形与
+    host 物理尺寸/屏幕位置一致、且能确定根圆角（`source.Clip` 的 `RectangleGeometry` 或
+    `Border.CornerRadius`）时采用，四角按圆角椭圆 4×4 超采样重建 alpha（alpha=0 清 RGB），条件不满足/
+    失败/异常回退 RTB；新图换肤后窗口表面尚未重呈递，继续走 RTB；旧/新快照各复用一块静态像素缓冲
+    （尺寸不变零分配，避免 2×~7.4MB LOH 数组），`SnapshotData.Pixels` 直接供合成与按钮 stage 使用；
+    同步链实测 85~125ms（旧图 16~25 / apply 5~7 / `UpdateLayout` 16~18 / 新图 40~42 / `StartReveal` 7~8ms），
+    动画期帧间隔中位 16.1ms、p90 17.6~18.5ms；
   - **降级路径 `WpfRevealSession`**（原生覆盖窗创建/提交失败时）：隐藏宿主子元素 + `WriteableBitmap`
     整窗覆盖层，仍是位图合成（比旧径向渐变快约 6 倍），受 WPF 呈递地板限制约 27~29ms/帧；
     V2.11.18 起按钮镜像同口径为新旧两层 stage（新在下、旧在上按半径线性淡出）。

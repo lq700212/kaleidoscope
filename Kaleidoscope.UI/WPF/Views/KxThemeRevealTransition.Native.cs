@@ -122,7 +122,7 @@ namespace Kaleidoscope.UI.Views
             /// V2.11.18：300 → 120ms。形变尾段只剩 80ms，且驻留期只在真实按钮形变 DP 真的变化时才
             /// 重渲/局部提交（形变走完即零工作），不再长时间与主窗恢复后的整窗呈递争抢 UI 线程。
             /// </summary>
-            private const double FinishTailMs = 120.0;
+            private static readonly double FinishTailMs = 120.0;
 
             // 按钮镜像离屏渲染（局部 stage 固定尺寸，新旧两套 RTB 与像素缓冲各一套，避免每帧分配）
             private RenderTargetBitmap? _oldStageRtb;

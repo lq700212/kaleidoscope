@@ -44,8 +44,8 @@ namespace Kaleidoscope.UI.Views
         private static void StartReveal(
             Panel host,
             Window? window,
-            RenderTargetBitmap oldSnapshot,
-            RenderTargetBitmap newSnapshot,
+            SnapshotData oldSnapshot,
+            SnapshotData newSnapshot,
             Point origin,
             double start,
             double leadInEnd,
@@ -63,10 +63,11 @@ namespace Kaleidoscope.UI.Views
 
             int pixelWidth = oldSnapshot.PixelWidth;
             int pixelHeight = oldSnapshot.PixelHeight;
-            int stride = pixelWidth * 4;
 
-            byte[] oldPixels = ReadPixels(oldSnapshot, stride);
-            byte[] newPixels = ReadPixels(newSnapshot, stride);
+            // V2.11.19：两张快照在捕获时已转成紧密排列的 Pbgra32 字节（stride = PixelWidth × 4），
+            // 这里直接复用，不再从位图对象二次 CopyPixels。
+            byte[] oldPixels = oldSnapshot.Pixels;
+            byte[] newPixels = newSnapshot.Pixels;
 
             double widthDip = host.ActualWidth;
             double heightDip = host.ActualHeight;

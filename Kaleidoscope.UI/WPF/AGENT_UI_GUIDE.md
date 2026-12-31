@@ -290,16 +290,22 @@ public partial class SomeDialog : ChromeDialogWindow
       return;       // 已播揭示过渡（回调已被调用）；可选第二参 Func<Color> 指定光晕主色
   ApplyCore(dark);  // 启动阶段窗口未显示/最小化时直接换
   ```
-  动效要点（V2.11.16 性能根因重写，V2.11.18 修浅→深收尾浅色圆盘并优化同步阻塞）：旧径向渐变遮罩实现
+  动效要点（V2.11.16 性能根因重写，V2.11.18 修浅→深收尾浅色圆盘并优化同步阻塞，V2.11.19 旧图 PrintWindow
+  捕获 + 四角 alpha 重建 + 快照缓冲复用）：旧径向渐变遮罩实现
   软件渲染下 175~220ms/帧（~5fps），已整体换成
-  **双快照位图合成 + 原生分层覆盖窗**（拆 `KxThemeRevealTransition.cs` / `.Bitmap.cs` / `.Native.cs`
-  三文件，无旧路径兼容分支）：冻结新旧两张快照 → 每帧按时间轴查 1024 档 LUT 只重写环带像素
+  **双快照位图合成 + 原生分层覆盖窗**（拆 `KxThemeRevealTransition.cs` / `.Capture.cs` / `.Bitmap.cs` /
+  `.Native.cs` 四文件，无旧路径兼容分支）：冻结新旧两张快照 → 每帧按时间轴查 1024 档 LUT 只重写环带像素
   （`RevealSynthesis`，并行阈值 96）→ 独立 layered owned 窗口 `UpdateLayeredWindowIndirect` 脏区提交
   （点击穿透不抢焦点），动画期间隐藏主窗口内容根 `_host` 停掉 WPF 软件呈递；原生失败才降级到
-  WPF 位图覆盖层 `WpfRevealSession`（~27~29ms/帧）。实测动画阶段帧间隔中位数 6.9~8.5ms。
+  WPF 位图覆盖层 `WpfRevealSession`（~27~29ms/帧）。
   **V2.11.18**：换肤后拍新快照前保留同步 `UpdateLayout()` 刷新 `DynamicResource`（18~44ms；删掉会让
   新快照仍是旧主题、揭示结束才瞬间变色），`SampleButtonFill` 改单次矩形 `CopyPixels`；环带完全在
   窗口外时 `UpdateRingCore` 早退。
+  **V2.11.19**：旧图优先 `PrintWindow(PW_RENDERFULLCONTENT=2)` 直抓窗口表面（12.9~25ms，RTB 40~54ms；
+  需窗口矩形与 host 物理尺寸/位置一致且根圆角可确定，四角按圆角几何 4×4 超采样重建 alpha），
+  不满足/失败回退 RTB；新图换肤后表面未重呈递仍走 RTB；旧/新快照各复用一块静态像素缓冲（避免
+  2×~7.4MB LOH 分配），`StartReveal` 直接复用 `SnapshotData.Pixels`；同步链 85~125ms、动画期帧间隔
+  中位 16.1ms / p90 17.6~18.5ms。
   揭示 560ms 结束后先整窗换新主题终态（按钮区只用新主题 stage）并恢复 `_host` 可见，再驻留
   `FinishTailMs=120ms`（≥2 帧 `Rendering`；仅按钮形变 DP 还在变化时刷新镜像并局部提交，形变走完后
   零工作），等主窗口完成呈递才销毁覆盖窗（防结尾空白帧）。
