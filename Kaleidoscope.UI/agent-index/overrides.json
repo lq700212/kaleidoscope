@@ -491,7 +491,13 @@
     "category": "容器",
     "aliases": ["阴影卡片", "投影卡片", "浮动卡片", "Popup 卡片", "弹层卡片", "菜单卡片", "圆角阴影", "阴影留白", "shadow card"],
     "not_for": "只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）",
-    "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。"
+    "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化；模板自动给 PART_Card 挂 KxRoundedClip.ContentClip 裁内缘圆角（V2.11.20），子元素方角背景不会盖圆角。"
+  },
+  "KxShadowPopup": {
+    "category": "容器",
+    "aliases": ["阴影弹层", "Popup 留白补偿", "下拉弹层", "弹出卡片容器", "阴影卡片弹窗", "shadow popup"],
+    "not_for": "普通 ComboBox 下拉（用 KxSelectBox）；不需要阴影留白补偿的普通 Popup",
+    "intent": "自动补偿 KxShadowCard 阴影留白的 Popup（V2.11.20）：Child 为 KxShadowCard 时按 EffectiveShadowMargin 自动设 HorizontalOffset/VerticalOffset，可见卡片左对齐目标左缘、顶边距目标底边 Gap（默认 4），随主题留白（浅 36/深 44）自动跟随；偏移归控件管，不要在宿主手算 -margin。"
   },
   "KpiCard": {
     "category": "容器",

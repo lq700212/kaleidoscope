@@ -13,21 +13,18 @@
 // 【结构（三块）】
 //   输入框：圆角 Border + 内容 ContentPresenter（SelectionBoxItem 四件套）+ 矢量箭头 Path
 //           + 覆盖整块的透明 ToggleButton；悬停/键盘聚焦/展开时叠加 AccentBrush 描边层。
-//   下拉层：Popup（AllowsTransparency + Placement=Bottom）内放库控件 KxShadowCard——
-//           投影只挂在独立投影层（不被 HWND 裁切、正文不被位图化），Padding=4 作内衬，
-//           里面是 ScrollViewer + ItemsPresenter。
+//   下拉层：KxShadowPopup（V2.11.20，自动补偿留白的 Popup）内放库控件 KxShadowCard——
+//           投影只挂在独立投影层（不被 HWND 裁切、正文不被位图化），Popup 偏移由
+//           KxShadowPopup 按 EffectiveShadowMargin 自动补偿（见 KxShadowPopup.cs 注释），
+//           Padding=4 作内衬，里面是 ScrollViewer + ItemsPresenter。
 //   条目：  GetContainerForItemOverride 返回 KxSelectItem；PrepareContainerForItemOverride
 //           把本控件的 RowHoverBrush / SelectedBrush / SelectedForegroundBrush 绑定给容器。
 //
-// 【Popup 偏移为什么要代码补偿（关键坑位）】
-//   KxShadowCard 为了容纳投影会在内容外自动留一圈白（EffectiveShadowMargin，随 Shadow 的
-//   Blur/Depth 变化：浅色 36、深色 44）。Popup 的定位原点与 HorizontalOffset/VerticalOffset
-//   都以 Child 外框左上角为准——若偏移留 0，可见卡片会比输入框右/下偏出一圈。
-//   所以 OnApplyTemplate / 留白变化 / 尺寸变化 / 展开前都重算：
-//     HorizontalOffset = -margin, VerticalOffset = 4 - margin，
-//   让可见卡片本体左边贴输入框左边、顶边离输入框底 4px。
-//   同时把卡片内 ScrollViewer.MinWidth 设为 ActualWidth 减去卡片内边距与边框，保证下拉
+// 【下拉最小宽（关键坑位）】
+//   把卡片内 ScrollViewer.MinWidth 设为 ActualWidth 减去卡片内边距与边框，保证下拉
 //   至少与输入框同宽（仅卡片 CardWidth=NaN 自适应时；内容更宽可继续撑开）。
+//   偏移补偿不在这里算：模板 PART_Popup 用的是 KxShadowPopup，留白变化（浅 36 / 深 44）
+//   由它自己监听并重算，宿主与控件都不再各写一份。
 //
 // 【零主题键】所有颜色都是依赖属性，默认值是浅色安全的中性色（仿 KxDateTimePicker），
 //   不引用 Brush.Shell.* 或宿主的方案 E 键名；宿主直接传自己的主题 Brush 即可切肤。
@@ -53,10 +50,8 @@
 // =========================================================================
 
 using System;
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -69,9 +64,6 @@ namespace Kaleidoscope.UI.Views;
 /// </summary>
 public class KxSelectBox : ComboBox
 {
-    /// <summary>下拉卡片顶边与输入框底边的视觉间距（DIP）。</summary>
-    private const double PopupGap = 4;
-
     private static readonly Brush DefaultAccent = Brushes.MediumPurple;
     private static readonly Brush DefaultArrow = Freeze(new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)));
     private static readonly Brush DefaultPanel = Brushes.White;
@@ -119,11 +111,8 @@ public class KxSelectBox : ComboBox
         nameof(CornerRadius), typeof(CornerRadius), typeof(KxSelectBox),
         new FrameworkPropertyMetadata(new CornerRadius(8)));
 
-    private Popup? _popup;
     private KxShadowCard? _card;
     private ScrollViewer? _scrollViewer;
-    private DependencyPropertyDescriptor? _cardMarginDescriptor;
-    private EventHandler? _cardMarginChangedHandler;
 
     static KxSelectBox()
     {
@@ -223,32 +212,15 @@ public class KxSelectBox : ComboBox
     }
 
     // =====================================================================
-    // 模板与 Popup 定位补偿
+    // 模板：下拉最小宽同步（Popup 留白偏移由模板里的 KxShadowPopup 自己补偿）
     // =====================================================================
 
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        // 模板可能被重新应用（换肤/手工换 Template）：先解除旧卡片的留白监听，避免悬挂引用。
-        DetachCardListener();
-
-        _popup = GetTemplateChild("PART_Popup") as Popup;
         _card = GetTemplateChild("PART_Card") as KxShadowCard;
         _scrollViewer = GetTemplateChild("PART_ScrollViewer") as ScrollViewer;
-
-        if (_card != null)
-        {
-            // EffectiveShadowMargin 是只读 DP（随 Shadow 的 Blur/Depth 在模板应用后才算出来），
-            // 必须监听变化才能把 Offset 从 0 修正到 -36 / -44。
-            _cardMarginDescriptor = DependencyPropertyDescriptor.FromProperty(
-                KxShadowCard.EffectiveShadowMarginProperty, typeof(KxShadowCard));
-            if (_cardMarginDescriptor != null)
-            {
-                _cardMarginChangedHandler = OnCardMarginChanged;
-                _cardMarginDescriptor.AddValueChanged(_card, _cardMarginChangedHandler);
-            }
-        }
 
         UpdatePopupLayout();
     }
@@ -257,38 +229,11 @@ public class KxSelectBox : ComboBox
 
     private void OnSizeChanged(object? sender, SizeChangedEventArgs e) => UpdatePopupLayout();
 
-    private void OnCardMarginChanged(object? sender, EventArgs e) => UpdatePopupLayout();
-
-    private void DetachCardListener()
-    {
-        if (_cardMarginDescriptor != null && _card != null && _cardMarginChangedHandler != null)
-        {
-            _cardMarginDescriptor.RemoveValueChanged(_card, _cardMarginChangedHandler);
-        }
-        _cardMarginDescriptor = null;
-        _cardMarginChangedHandler = null;
-    }
-
     /// <summary>
-    /// 把 Popup 偏移补偿到「可见卡片本体贴输入框」，并按输入框实际宽度同步下拉最小宽度。
+    /// 按输入框实际宽度同步下拉最小宽度（卡片自适应宽度时才撑；CardWidth 锁定时交给宿主）。
     /// </summary>
     private void UpdatePopupLayout()
     {
-        if (_popup != null)
-        {
-            double marginLeft = 0;
-            double marginTop = 0;
-            if (_card != null)
-            {
-                marginLeft = _card.EffectiveShadowMargin.Left;
-                marginTop = _card.EffectiveShadowMargin.Top;
-            }
-            // Popup 偏移原点在 KxShadowCard 外框（含阴影留白）左上角：
-            // 左移 -margin 让卡片本体左缘对齐输入框左缘，上移 gap - margin 让卡片顶离输入框底 gap。
-            _popup.HorizontalOffset = -marginLeft;
-            _popup.VerticalOffset = PopupGap - marginTop;
-        }
-
         if (_card != null && _scrollViewer != null)
         {
             if (double.IsNaN(_card.CardWidth))

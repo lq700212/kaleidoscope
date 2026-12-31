@@ -1,5 +1,34 @@
 # 版本改动记录
 
+## V2.11.20（2026-12-31）新增 KxShadowPopup（自动补偿阴影留白）+ KxShadowCard 内容内缘圆角裁剪
+
+### 改动（WPF 线 `2.11.19 → 2.11.20`）
+
+- **新增控件 `KxShadowPopup`（继承 `Popup`，`WPF/Views/KxShadowPopup.cs`）**：
+  - 背景（RFIDPostPro 登录弹窗历史账号下拉圆角被裁切）：宿主把 `KxShadowCard` 直接当 `Popup.Child` 时，
+    Popup 定位原点是 Child 外框（含阴影留白 `EffectiveShadowMargin`）左上角；`Shadow` 按投影
+    Blur/Depth 自动算留白（浅色 `Fx.DialogShadow` 36 / 深色 44），不补偿时可见卡片向右下各偏出一圈留白；
+    留白还随主题切换变化，宿主写死常量会漂。此前 `KxSelectBox` 在控件内部手抄过同一段补偿逻辑，
+    宿主自己写 Popup 只能照抄。
+  - 行为：`Child` 为 `KxShadowCard` 时监听其 `EffectiveShadowMargin`（`DependencyPropertyDescriptor`）
+    并在 `Opened` / `Gap` 变化时重算 `HorizontalOffset = -margin.Left`、
+    `VerticalOffset = Gap - margin.Top`（默认 `Placement=Bottom` 左对齐、`Gap=4`）；
+    `Child` 非 `KxShadowCard` 时不碰宿主自设偏移。
+  - `KxSelectBox` 模板 `PART_Popup` 改用 `KxShadowPopup`（`Gap=4`），删除控件内重复的留白补偿字段 / 方法
+    （`PopupGap`、`_popup`、`_cardMarginDescriptor`、`DetachCardListener` 等），只保留下拉最小宽同步。
+- **`KxShadowCard` 模板 `PART_Card` 挂 `views:KxRoundedClip.ContentClip="True"`**：卡片内容自动获得内缘圆角裁剪
+  （半径 = 圆角 − 边框 − 内边距，随主题/内边距/Child 同步），子元素的方角背景不再盖掉卡片圆角；
+  有 `Padding` 的内容（如 `Padding=6` 的下拉卡片）内缘半径为 0，不会误裁内容。
+- **文档/索引**：`overrides.json` 补 `KxShadowPopup` 条目并更新 `KxShadowCard` 说明；
+  `WPF/AGENT_UI_GUIDE.md`、`WPF/README.md` 的 Popup 示例改用 `KxShadowPopup`。
+
+#### 已验证
+
+- 宿主构建 `dotnet build src\RFIDPostPro.App\RFIDPostPro.App.csproj` 0 error；
+  `tools\UiShot` 浅色/深色登录弹窗历史下拉真机截图：四角圆润、阴影完整、左缘对齐账号框、顶边间距 4px；
+  `KxSelectBox` 下拉真机目检偏移/宽正常（选择框最小宽同步保留）。
+- `python tools\i18n\verify_packs.py` 全 PASS；`tests\RFIDPostPro.Tests` 全 PASS。
+
 ## V2.11.19（2026-12-31）KxThemeRevealTransition：旧图改 PrintWindow 捕获 + 四角 alpha 重建 + 快照像素缓冲复用，缩短换肤同步阻塞
 
 ### 改动（WPF 线 `2.11.18 → 2.11.19`）

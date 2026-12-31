@@ -1,11 +1,11 @@
 # Kaleidoscope.UI 控件索引（自动生成，勿手改）
 
-> 库版本 2.11.19｜类 67｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
+> 库版本 2.11.20｜类 68｜可检索样式键 56｜生成命令 `python WPF/tools/kx_ui_index.py --build`
 >
 > **Agent 用法**：先 `--find "<需求>"` → 命中后读 `cards/<栈>/<名字>.md` 拿最小示例 →
 > 完整源码与调用方用 codegraph。本页是兜底：`--find` 未命中时才从头扫一遍。
 
-## WPF 控件类（Kaleidoscope.UI.Views）（34）
+## WPF 控件类（Kaleidoscope.UI.Views）（35）
 
 - **ChromeBorderlessWindow** `Window` — WPF 无边框主窗基类：WindowChrome 拖拽区+最大化工作区修正+根框圆角。｜别名：无边框主窗 / 主窗口 / 自绘标题栏 / borderless / 定制窗体  
   `WPF/Views/ChromeBorderlessWindow.cs:76`
@@ -46,13 +46,15 @@
 - **KxScreenFit** `-` — 窗口按屏幕工作区等比缩放（小屏适配），内容 LayoutTransform、标题条不缩。｜别名：屏幕适配 / 小屏适配 / 窗口缩放 / DPI / 分辨率适配  
   `WPF/Views/KxScreenFit.cs:54`
 - **KxSelectBox** `ComboBox` — 零主题键圆角下拉选择框（控件）：输入框 + KxShadowCard 下拉卡片（独立投影 + 自动留白）+ 圆角条目容器 KxSelectItem；配色全走依赖属性，保留原生 ComboBox API。｜别名：圆角下拉 / 圆角下拉框 / 下拉选择 / 下拉框 / 组合框 / select / combobox / 零主题键下拉 / 展开卡片  
-  `WPF/Views/KxSelectBox.cs:70`
+  `WPF/Views/KxSelectBox.cs:65`
 - **KxSelectItem** `ComboBoxItem` — KxSelectBox 的默认条目容器：透明底圆角 7，悬停按 RowHoverBrush、选中按 SelectedBrush + SelectedForegroundBrush，三个配色由宿主下拉控件自动绑定。｜别名：下拉条目 / 下拉选项 / 选项容器 / 圆角条目 / select item / 选中项  
   `WPF/Views/KxSelectItem.cs:28`
 - **KxSettingsButton** `KxIconButton` — 顶栏设置按钮：字体齿轮字形（MDL2 E713），点击续转+悬停预转一齿。｜别名：设置按钮 / 齿轮按钮 / 配置入口 / settings  
   `WPF/Views/KxSettingsButton.cs:50`
-- **KxShadowCard** `ContentControl` — 圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。｜别名：阴影卡片 / 投影卡片 / 浮动卡片 / Popup 卡片 / 弹层卡片 / 菜单卡片 / 圆角阴影 / 阴影留白 / shadow card  
+- **KxShadowCard** `ContentControl` — 圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化；模板自动给 PART_Card 挂 KxRoundedClip.ContentClip 裁内缘圆角（V2.11.20），子元素方角背景不会盖圆角。｜别名：阴影卡片 / 投影卡片 / 浮动卡片 / Popup 卡片 / 弹层卡片 / 菜单卡片 / 圆角阴影 / 阴影留白 / shadow card  
   `WPF/Views/KxShadowCard.cs:50`
+- **KxShadowPopup** `Popup` — 自动补偿 KxShadowCard 阴影留白的 Popup（V2.11.20）：Child 为 KxShadowCard 时按 EffectiveShadowMargin 自动设 HorizontalOffset/VerticalOffset，可见卡片左对齐目标左缘、顶边距目标底边 Gap（默认 4），随主题留白（浅 36/深 44）自动跟随；偏移归控件管，不要在宿主手算 -margin。｜别名：阴影弹层 / Popup 留白补偿 / 下拉弹层 / 弹出卡片容器 / 阴影卡片弹窗 / shadow popup  
+  `WPF/Views/KxShadowPopup.cs:47`
 - **KxShellDefaults** `-` — 随宿主走的壳参数缺省值（UseContentClip 弹窗四角全圆、ShadowMargin 投影留白）。｜别名：壳参数 / 全局开关 / 内容圆角裁剪开关 / shell defaults  
   `WPF/Views/KxShellDefaults.cs:33`
 - **KxShellInterop** `-` — 壳层 Win32 互操作封装（拖动/最大化/DPI），一般不直接用。｜别名：Win32 互操作 / 窗口句柄 / shell interop  

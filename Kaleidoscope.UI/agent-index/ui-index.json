@@ -599,7 +599,7 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxSelectBox.cs",
-      "line": 70,
+      "line": 65,
       "purpose": "圆角下拉选择框：库控件的零主题键版本，宿主传配色即可；原生 ComboBox API 全部保留",
       "why": "",
       "example": "",
@@ -702,7 +702,7 @@
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。",
+      "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化；模板自动给 PART_Card 挂 KxRoundedClip.ContentClip 裁内缘圆角（V2.11.20），子元素方角背景不会盖圆角。",
       "aliases": [
         "阴影卡片",
         "投影卡片",
@@ -715,6 +715,33 @@
         "shadow card"
       ],
       "not_for": "只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）",
+      "category": "容器"
+    },
+    {
+      "name": "KxShadowPopup",
+      "base": "Popup",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShadowPopup.cs",
+      "line": 47,
+      "purpose": "Popup 的 Child 是 <see cref=\"KxShadowCard\"/> 时，自动把卡片的 <see cref=\"KxShadowCard.EffectiveShadowMargin\"/> 补偿进 <see cref=\"Popup.HorizontalOffset\"/> <see cref=\"Popup.VerticalOffset\"/>，让「可见卡片本体」（不含投影留白的外框） 左缘对齐目标控件左缘、顶边距目标控件底边 <see cref=\"Gap\"/>，无需宿主手算。",
+      "why": "· KxShadowCard 为了容纳投影，会在卡片本体外自动留一圈「阴影留白」 （按投影 Blur/Depth 算：浅色 Fx.DialogShadow=36、深色=44）； · Popup 的定位原点是 Child 外框（含留白）的左上角，HorizontalOffset/VerticalOffset 也以它为基准——直接放 KxShadowCard 不补偿时，可见卡片会比目标控件向右下各偏出一圈留白； · 留白还会随主题切换在 36 ↔ 44 之间变化，宿主写死 -36 之类的常量迟早漂移。 本控件监听卡片留白变化并随 Opened / Gap 变化重算，宿主只写 Gap。 （V2.10.9 的 KxSelectBox 在控件内部手抄过同一段补偿逻辑；V2.11.20 起下沉到这里， KxSelectBox 模板与宿主 Popup 共用一份。）",
+      "example": "&lt;ui:KxShadowPopup PlacementTarget=\"{Binding ElementName=TargetBox}\"\nStaysOpen=\"False\" AllowsTransparency=\"True\" PopupAnimation=\"Fade\"\nGap=\"4\"&gt;\n&lt;ui:KxShadowCard CornerRadius=\"13\" Padding=\"6\"\nBackground=\"{DynamicResource PanelBrush}\"\nBorderBrush=\"{DynamicResource CardLineBrush}\"\nBorderThickness=\"1\"\nShadow=\"{DynamicResource Fx.DialogShadow}\"&gt;\n…内容…\n&lt;/ui:KxShadowCard&gt;\n&lt;/ui:KxShadowPopup&gt;",
+      "props": [
+        "Gap"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "自动补偿 KxShadowCard 阴影留白的 Popup（V2.11.20）：Child 为 KxShadowCard 时按 EffectiveShadowMargin 自动设 HorizontalOffset/VerticalOffset，可见卡片左对齐目标左缘、顶边距目标底边 Gap（默认 4），随主题留白（浅 36/深 44）自动跟随；偏移归控件管，不要在宿主手算 -margin。",
+      "aliases": [
+        "阴影弹层",
+        "Popup 留白补偿",
+        "下拉弹层",
+        "弹出卡片容器",
+        "阴影卡片弹窗",
+        "shadow popup"
+      ],
+      "not_for": "普通 ComboBox 下拉（用 KxSelectBox）；不需要阴影留白补偿的普通 Popup",
       "category": "容器"
     },
     {
@@ -2816,7 +2843,7 @@
       "file": "WPF/Themes/ShellStyles.xaml"
     }
   ],
-  "version": "2.11.19",
+  "version": "2.11.20",
   "searchable": [
     {
       "name": "ChromeBorderlessWindow",
@@ -3417,7 +3444,7 @@
       "kind": "class",
       "stack": "wpf",
       "file": "WPF/Views/KxSelectBox.cs",
-      "line": 70,
+      "line": 65,
       "purpose": "圆角下拉选择框：库控件的零主题键版本，宿主传配色即可；原生 ComboBox API 全部保留",
       "why": "",
       "example": "",
@@ -3520,7 +3547,7 @@
       ],
       "events": [],
       "namespace": "Kaleidoscope.UI.Views",
-      "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。",
+      "intent": "圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化；模板自动给 PART_Card 挂 KxRoundedClip.ContentClip 裁内缘圆角（V2.11.20），子元素方角背景不会盖圆角。",
       "aliases": [
         "阴影卡片",
         "投影卡片",
@@ -3533,6 +3560,33 @@
         "shadow card"
       ],
       "not_for": "只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）",
+      "category": "容器"
+    },
+    {
+      "name": "KxShadowPopup",
+      "base": "Popup",
+      "kind": "class",
+      "stack": "wpf",
+      "file": "WPF/Views/KxShadowPopup.cs",
+      "line": 47,
+      "purpose": "Popup 的 Child 是 <see cref=\"KxShadowCard\"/> 时，自动把卡片的 <see cref=\"KxShadowCard.EffectiveShadowMargin\"/> 补偿进 <see cref=\"Popup.HorizontalOffset\"/> <see cref=\"Popup.VerticalOffset\"/>，让「可见卡片本体」（不含投影留白的外框） 左缘对齐目标控件左缘、顶边距目标控件底边 <see cref=\"Gap\"/>，无需宿主手算。",
+      "why": "· KxShadowCard 为了容纳投影，会在卡片本体外自动留一圈「阴影留白」 （按投影 Blur/Depth 算：浅色 Fx.DialogShadow=36、深色=44）； · Popup 的定位原点是 Child 外框（含留白）的左上角，HorizontalOffset/VerticalOffset 也以它为基准——直接放 KxShadowCard 不补偿时，可见卡片会比目标控件向右下各偏出一圈留白； · 留白还会随主题切换在 36 ↔ 44 之间变化，宿主写死 -36 之类的常量迟早漂移。 本控件监听卡片留白变化并随 Opened / Gap 变化重算，宿主只写 Gap。 （V2.10.9 的 KxSelectBox 在控件内部手抄过同一段补偿逻辑；V2.11.20 起下沉到这里， KxSelectBox 模板与宿主 Popup 共用一份。）",
+      "example": "&lt;ui:KxShadowPopup PlacementTarget=\"{Binding ElementName=TargetBox}\"\nStaysOpen=\"False\" AllowsTransparency=\"True\" PopupAnimation=\"Fade\"\nGap=\"4\"&gt;\n&lt;ui:KxShadowCard CornerRadius=\"13\" Padding=\"6\"\nBackground=\"{DynamicResource PanelBrush}\"\nBorderBrush=\"{DynamicResource CardLineBrush}\"\nBorderThickness=\"1\"\nShadow=\"{DynamicResource Fx.DialogShadow}\"&gt;\n…内容…\n&lt;/ui:KxShadowCard&gt;\n&lt;/ui:KxShadowPopup&gt;",
+      "props": [
+        "Gap"
+      ],
+      "events": [],
+      "namespace": "Kaleidoscope.UI.Views",
+      "intent": "自动补偿 KxShadowCard 阴影留白的 Popup（V2.11.20）：Child 为 KxShadowCard 时按 EffectiveShadowMargin 自动设 HorizontalOffset/VerticalOffset，可见卡片左对齐目标左缘、顶边距目标底边 Gap（默认 4），随主题留白（浅 36/深 44）自动跟随；偏移归控件管，不要在宿主手算 -margin。",
+      "aliases": [
+        "阴影弹层",
+        "Popup 留白补偿",
+        "下拉弹层",
+        "弹出卡片容器",
+        "阴影卡片弹窗",
+        "shadow popup"
+      ],
+      "not_for": "普通 ComboBox 下拉（用 KxSelectBox）；不需要阴影留白补偿的普通 Popup",
       "category": "容器"
     },
     {

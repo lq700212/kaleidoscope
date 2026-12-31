@@ -64,7 +64,7 @@
 │  ├─ 状态胶囊（OK/WARN/NG）       → KxChip + KxChipText（圆角矩形）或 StatusChip + StatusChipText（药丸）
 │  ├─ 状态灯 / 提示框              → KxStatusDot / KxInfoBox
 │  ├─ 卡片 / KPI / 图标方块        → KxCard / KpiCard / KxIconBox
-│  ├─ Popup / 菜单 / 浮层圆角阴影卡 → KxShadowCard（自动留白 + 独立投影层，别手写 Margin 留白）
+│  ├─ Popup / 菜单 / 浮层圆角阴影卡 → KxShadowPopup + KxShadowCard（自动留白/偏移补偿 + 独立投影层，别手写 Margin 留白）
 │  └─ 细滚动条                     → KxSlimScrollBar
 │
 ├─ 数据 / 图表 / 图像
@@ -371,15 +371,18 @@ Tag 语义统一：`Ok` / `Warn` / `Ng` / `Err` / `Pri`。语义色走 Dim 键�
 <!-- 单个方角元素手动裁剪（不想挂 Border 时） -->
 <DataGrid ui:KxRoundedClip.Radius="12" ... />
 
-<!-- Popup 浮层：直接用 KxShadowCard 当 Child，不要手写 Grid Margin 留白 + 投影层 -->
-<Popup StaysOpen="False" AllowsTransparency="True">
+<!-- Popup 浮层：用 KxShadowPopup + KxShadowCard，不要手写 Grid Margin 留白 + 投影层；
+     也不要自己算 -margin 偏移：KxShadowPopup 按卡片 EffectiveShadowMargin 自动补偿
+     （可见卡片左对齐目标左缘、顶边距目标底边 Gap），浅 36 / 深 44 随主题自动跟 -->
+<ui:KxShadowPopup PlacementTarget="{Binding ElementName=Anchor}" StaysOpen="False"
+                  AllowsTransparency="True" Gap="4">
   <ui:KxShadowCard CardWidth="212" CornerRadius="13" Padding="6"
                    Background="{DynamicResource PanelBrush}"
                    BorderBrush="{DynamicResource CardLineBrush}"
                    Shadow="{DynamicResource Fx.DialogShadow}">
     <StackPanel>…菜单内容…</StackPanel>
   </ui:KxShadowCard>
-</Popup>
+</ui:KxShadowPopup>
 
 <Border Style="{StaticResource KpiCard}">
   <StackPanel>

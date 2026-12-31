@@ -7,7 +7,7 @@ category: "输入"
 aliases: ["圆角下拉", "圆角下拉框", "下拉选择", "下拉框", "组合框", "select", "combobox", "零主题键下拉", "展开卡片"]
 namespace: "Kaleidoscope.UI.Views"
 file: "WPF/Views/KxSelectBox.cs"
-line: 70
+line: 65
 ---
 
 # KxSelectBox
@@ -22,4 +22,4 @@ line: 70
 
 ## 源码
 
-`WPF/Views/KxSelectBox.cs:70`
+`WPF/Views/KxSelectBox.cs:65`

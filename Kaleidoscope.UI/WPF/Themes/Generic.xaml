@@ -309,7 +309,9 @@
          PART_Shadow     → 同圆角空 Border + Shadow 投影，IsHitTestVisible=False
                            （阴影被限制在弹出窗口内不裁切；投影与正文分层，文字不被位图化）
          PART_Card       → 真正的卡片（背景/描边/内边距），不挂 Effect
-                           CardWidth/CardHeight 固定的是这一层尺寸（NaN=自适应）
+                           CardWidth/CardHeight 固定的是这一层尺寸（NaN=自适应）；
+                           ContentClip 自动给内容挂内缘圆角裁剪（V2.11.20），
+                           子元素的方角背景不会盖掉卡片圆角
 
        默认色走库键板 Brush.Shell.* + Fx.WinShadow；自有键板宿主显式传四件：
        Background / BorderBrush / Shadow / CornerRadius（Padding 按需）。
@@ -341,7 +343,8 @@
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
                     Padding="{TemplateBinding Padding}"
-                    SnapsToDevicePixels="True">
+                    SnapsToDevicePixels="True"
+                    views:KxRoundedClip.ContentClip="True">
               <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 RecognizesAccessKey="True"/>
@@ -452,9 +455,9 @@
          · 输入框：Frame 圆角底 + AccentEdge 聚焦/悬停/展开描边层（触发器只切
            Visibility，不依赖触发器 Setter 里的动态绑定）+ 内容与矢量箭头 +
            覆盖整块的透明 ToggleButton；
-         · 下拉层：Popup（AllowsTransparency + Placement=Bottom）里直接放
-           KxShadowCard，独立投影层自动留白；Popup 偏移与下拉最小宽由控件代码
-           按 EffectiveShadowMargin / ActualWidth 补偿；
+         · 下拉层：KxShadowPopup（V2.11.20，自动补偿 KxShadowCard 留白的 Popup，
+           AllowsTransparency + Placement=Bottom）里直接放 KxShadowCard，
+           独立投影层自动留白；下拉最小宽由控件代码按 ActualWidth 补偿；
          · 条目：KxSelectItem（由 GetContainerForItemOverride 生成）。
        ===================================================================== -->
   <Style TargetType="{x:Type views:KxSelectBox}">
@@ -528,12 +531,13 @@
               </ToggleButton.Template>
             </ToggleButton>
 
-            <Popup x:Name="PART_Popup"
-                   AllowsTransparency="True"
-                   Placement="Bottom"
-                   IsOpen="{TemplateBinding IsDropDownOpen}"
-                   Focusable="False"
-                   PopupAnimation="Fade">
+            <views:KxShadowPopup x:Name="PART_Popup"
+                                 AllowsTransparency="True"
+                                 Placement="Bottom"
+                                 Gap="4"
+                                 IsOpen="{TemplateBinding IsDropDownOpen}"
+                                 Focusable="False"
+                                 PopupAnimation="Fade">
               <views:KxShadowCard x:Name="PART_Card"
                                   Background="{TemplateBinding PanelBrush}"
                                   BorderBrush="{TemplateBinding BorderBrush}"
@@ -551,7 +555,7 @@
                   <ItemsPresenter/>
                 </ScrollViewer>
               </views:KxShadowCard>
-            </Popup>
+            </views:KxShadowPopup>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">

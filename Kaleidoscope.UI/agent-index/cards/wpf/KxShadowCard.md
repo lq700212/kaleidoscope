@@ -12,7 +12,7 @@ line: 50
 
 # KxShadowCard
 
-圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化。
+圆角+独立投影层+自动阴影留白的通用卡片容器，Popup/页面/弹窗共用，避免 DropShadowEffect 被窗口矩形裁切或正文被位图化；模板自动给 PART_Card 挂 KxRoundedClip.ContentClip 裁内缘圆角（V2.11.20），子元素方角背景不会盖圆角。
 
 **不要用于**：只需要普通无投影内容块（用 KxCard 样式键）；弹窗整体骨架（用 ChromeDialogWindow）
 

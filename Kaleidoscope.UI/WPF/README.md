@@ -65,7 +65,7 @@
 | 状态胶囊（OK/WARN/NG 徽标） | **形状两档**：圆角矩形档 `KxChip` + `KxChipText`（CornerRadius=7，多数宿主首选）；纯药丸档 `StatusChip` + `StatusChipText`（半圆端，HJVision 口径）——两档同 Tag 语义（Ok/Warn/Ng/Err/**Pri**），禁宿主手写 CornerRadius（AIris 曾 7 处手写 99"太尖锐"返工） | 语义色走 Dim 键板，深浅主题自动跟随 |
 | 状态灯圆点 / 提示框 | `KxStatusDot`（Tag 同上） / `KxInfoBox`（Tag=Ok/Warn/Ng/Pri） | |
 | 卡片 / KPI / 圆环 | `KxCard`（圆角+投影）/ `KpiCard`+`KpiLabel`+`KpiValue`+`KpiSub` / `KxRingBg`+`KxRingValue` / `KxIconBox` | 卡内放方角子元素（DataGrid/图片）在卡片 Border 上挂 `KxRoundedClip.ContentClip="True"` 自动裁内容（V2.10.8，半径=圆角−边框−内边距，自动跟随主题/Child）；单个元素手动裁才用 `KxRoundedClip.Radius` |
-| 圆角+独立投影的浮层卡片（Popup / 菜单 / 弹层） | `KxShadowCard`（控件，V2.10.6） | 自动阴影留白（按投影 Blur/Depth 计算）+ 独立投影层，正文不挂 Effect；`CornerRadius` / `Shadow` / `CardWidth` / `CardHeight` 可配，Popup 里直接当 Child 用 |
+| 圆角+独立投影的浮层卡片（Popup / 菜单 / 弹层） | `KxShadowCard`（控件，V2.10.6；V2.11.20 起模板自动内容内缘圆角裁剪）+ `KxShadowPopup`（控件，V2.11.20） | 自动阴影留白（按投影 Blur/Depth 计算）+ 独立投影层，正文不挂 Effect；`CornerRadius` / `Shadow` / `CardWidth` / `CardHeight` 可配。Popup 里用 `KxShadowPopup` 包 `KxShadowCard` 当 Child：自动补偿留白偏移（`HorizontalOffset=-margin.Left`、`VerticalOffset=Gap-margin.Top`，随浅/深主题 36↔44 自动跟），宿主不要再手算 `-margin`；`Child` 非 `KxShadowCard` 时不碰自设偏移 |
 | 数据表格 | `BrandGridHeader`/`BrandGridRow`/`BrandGridCell` | ListView/GridView 列头+行样式 |
 | 表单标签体系 | `FormLabel86`/`FormLabel118`/`RequiredMark`/`HintText`/`HintWarnText`/`SectionTitle` | 86/118=标签列宽两种口径 |
 | 开关 / 勾选 / 单选 | `KxSwitch` / `KxCheckBox` / `KxRadioButton` / `KxGridCheckBox` / `KxThemeSwitch`（深浅主题切换滑动轨道） | |
